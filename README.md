@@ -21,7 +21,7 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
 
-Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
+Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. The **Sand timer** shows a large countdown next to the rings and turns red for the final five seconds. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
 
 See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallback shortcuts. Check results before trading. Text recognition can miss items and market estimates can be stale.
 

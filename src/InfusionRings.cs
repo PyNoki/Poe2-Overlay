@@ -7,6 +7,7 @@ public sealed class InfusionSettings
 {
     public bool Enabled { get; set; }
     public bool TrackFrenzy { get; set; }
+    public bool TrackSand { get; set; }
     public bool Split { get; set; }
     public bool HideEmpty { get; set; }
     public int IceMax { get; set; }
@@ -32,6 +33,7 @@ public sealed class InfusionSettings
     {
         Enabled = true;
         TrackFrenzy = true;
+        TrackSand = true;
         IceMax = 4;
         LightningMax = 3;
         FireMax = 3;
@@ -70,6 +72,8 @@ internal static class InfusionRings
     internal static readonly Color Lightning = Color.FromArgb(200, 152, 255);
     internal static readonly Color Fire = Color.FromArgb(255, 166, 61);
     internal static readonly Color Frenzy = Color.FromArgb(91, 255, 142);
+    internal static readonly Color Sand = Color.FromArgb(255, 216, 120);
+    private const int SandWarningSeconds = 5;
     private enum Element { Ice, Lightning, Fire, Frenzy }
 
     private sealed class Band
@@ -103,11 +107,12 @@ internal static class InfusionRings
         float scale = unit * settings.Scale / 100f;
         bool fourthArc = settings.TrackFrenzy && !settings.Split;
         int right = (int)Math.Ceiling((fourthArc ? 255 : 220) * scale + settings.Horizontal * unit);
-        int inset = settings.TrackRage || settings.TrackGlory ? 16 : 49;
+        int inset = settings.TrackSand ? 8 : settings.TrackRage || settings.TrackGlory ? 16 : 49;
         int left = settings.Split ? -right : (int)Math.Floor(inset * scale + settings.Horizontal * unit);
         int y = (int)Math.Round(settings.Vertical * unit);
         int height = (int)Math.Ceiling((fourthArc ? 205 : 165) * scale);
-        return Rectangle.FromLTRB(left, y - height, right, y + height);
+        int above = settings.TrackSand ? Math.Max(height, (int)Math.Ceiling((SandOffset(settings) + 27) * scale)) : height;
+        return Rectangle.FromLTRB(left, y - above, right, y + height);
     }
 
     internal static Bitmap Render(Size client, InfusionSettings settings, InfusionStacks stacks)
@@ -142,6 +147,56 @@ internal static class InfusionRings
         if (settings.TrackGlory && stacks.Glory >= 0 && (stacks.Glory > 0 || !settings.HideEmpty))
             DrawMeter(g, spacing + 73, settings.TrackRage ? -112 : -75, "GLORY",
                 Color.FromArgb(255, 212, 100), stacks.Glory);
+        if (settings.TrackSand && stacks.SandSeconds > 0)
+            DrawSand(g, spacing + 69, -SandOffset(settings), stacks.SandSeconds);
+        g.Restore(state);
+    }
+
+    // Keep the countdown in the same place when an enabled resource goes empty.
+    private static int SandOffset(InfusionSettings settings)
+    {
+        return 84 + (settings.TrackRage ? 37 : 0) + (settings.TrackGlory ? 37 : 0);
+    }
+
+    private static void DrawSand(Graphics g, float x, float y, int seconds)
+    {
+        var state = g.Save();
+        g.TranslateTransform(x, y);
+        bool urgent = seconds <= SandWarningSeconds;
+        Color accent = urgent ? Color.FromArgb(255, 100, 74) : Sand;
+        var frame = new[] { new Point(-55, 0), new Point(-46, -21), new Point(46, -21),
+            new Point(55, 0), new Point(46, 21), new Point(-46, 21) };
+        using (var backing = new LinearGradientBrush(new Rectangle(-55, -22, 110, 44),
+            urgent ? Color.FromArgb(163, 38, 25) : Color.FromArgb(74, 55, 26),
+            urgent ? Color.FromArgb(70, 8, 12) : Color.FromArgb(17, 15, 18), LinearGradientMode.Vertical))
+        using (var outline = new Pen(Color.FromArgb(230, 3, 6, 12), 5))
+        using (var rim = new Pen(accent, 2))
+        using (var sand = new SolidBrush(urgent ? Color.FromArgb(255, 213, 181) : Sand))
+        using (var glass = new Pen(sand, 2))
+        {
+            g.DrawPolygon(outline, frame);
+            g.FillPolygon(backing, frame);
+            g.DrawPolygon(rim, frame);
+            // Hourglass with a narrow waist and a small mound of sand.
+            g.DrawLine(glass, -43, -11, -25, -11);
+            g.DrawLine(glass, -43, 11, -25, 11);
+            g.DrawPolygon(glass, new[] { new Point(-41, -11), new Point(-41, -6), new Point(-35, 0),
+                new Point(-41, 6), new Point(-41, 11), new Point(-27, 11), new Point(-27, 6),
+                new Point(-33, 0), new Point(-27, -6), new Point(-27, -11) });
+            g.FillPolygon(sand, new[] { new Point(-39, 9), new Point(-34, 4), new Point(-29, 9) });
+        }
+        using (var glyph = new GraphicsPath())
+        using (var font = new FontFamily("Segoe UI"))
+        using (var format = StringFormat.GenericTypographic)
+        {
+            string time = String.Format("{0}:{1:00}", seconds / 60, seconds % 60);
+            glyph.AddString(time, font, (int)FontStyle.Bold, 33, PointF.Empty, format);
+            RectangleF box = glyph.GetBounds();
+            g.TranslateTransform(13, 0);
+            if (box.Width > 66) g.ScaleTransform(66 / box.Width, 1);
+            g.TranslateTransform(-box.X - box.Width / 2, -box.Y - box.Height / 2);
+            g.FillPath(Brushes.White, glyph);
+        }
         g.Restore(state);
     }
 

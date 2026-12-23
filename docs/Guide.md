@@ -86,7 +86,13 @@ Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Us
 - Drag **Transparency** to fade all rings and badges. At 0% they retain their original brightness. At 100% they disappear and scanning pauses. The setting saves when you release the slider.
 - Adjust **Size**, **Horizontal offset** and **Vertical offset** to position the rings. Positive offsets move them outward and down. **Split rings across both sides** puts Ice and Frenzy on the left and Lightning and Fire on the right. **Reset layout** restores 0% transparency and keeps your limits and tracking preferences.
 
-Poe2 Overlay checks the top strip of the focused game about six times a second. It follows buff icons anywhere along the first row, reads the count above the timer and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection. Clear **Show buff rings in PoE2** to stop tracking.
+Poe2 Overlay checks the top strip of the focused game about six times a second. It follows buff icons anywhere along the first row, reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection. Clear **Show buff rings in PoE2** to stop tracking.
+
+### Sand timer
+
+**Infusions → Sand timer** starts enabled. Keep the gold swirl and the time directly under it visible in the top buff row. The hourglass beside your character shows the remaining minutes and seconds, turns red at **0:05** and disappears when the buff ends. It works even if you have no infusions.
+
+The overlay reads the game's countdown, so refreshing the buff updates the time. If it can still see the icon but briefly loses the digits, it continues from the last reading for up to 1.25 seconds. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
 
 ### Rage and Glory
 

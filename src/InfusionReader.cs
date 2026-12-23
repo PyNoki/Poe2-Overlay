@@ -6,9 +6,10 @@ using System.Runtime.InteropServices;
 internal struct InfusionStacks : IEquatable<InfusionStacks>
 {
     public static readonly InfusionStacks Empty = new InfusionStacks();
-    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory;
+    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds;
 
-    public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0)
+    public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0,
+        int sandSeconds = 0)
     {
         Ice = ice;
         Lightning = lightning;
@@ -16,18 +17,20 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         Frenzy = frenzy;
         Rage = rage;
         Glory = glory;
+        SandSeconds = sandSeconds;
     }
 
     public bool HasActiveBuff(InfusionSettings settings)
     {
         return Ice > 0 || Lightning > 0 || Fire > 0 || (settings.TrackFrenzy && Frenzy > 0) ||
-            (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0);
+            (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0) ||
+            (settings.TrackSand && SandSeconds > 0);
     }
 
     public bool Equals(InfusionStacks other)
     {
         return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire &&
-            Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory;
+            Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory && SandSeconds == other.SandSeconds;
     }
 
     public override bool Equals(object obj)
@@ -37,7 +40,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override int GetHashCode()
     {
-        return ((((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy) * 31 + Rage) * 31 + Glory;
+        return (((((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy) * 31 + Rage) * 31 + Glory) * 31 + SandSeconds;
     }
 
     public static bool operator ==(InfusionStacks a, InfusionStacks b) { return a.Equals(b); }
@@ -45,8 +48,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override string ToString()
     {
-        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}",
-            Ice, Lightning, Fire, Frenzy, Rage, Glory);
+        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s",
+            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds);
     }
 }
 
@@ -92,14 +95,15 @@ internal static class InfusionReader
         { -11, 13,  42, 122,  0 }, {  -6,   8, 215, 225,  0 }
     };
 
-    public static Size StripSize(Size client)
+    public static Size StripSize(Size client, bool trackSand = true)
     {
-        return new Size(client.Width, (int)Math.Ceiling(client.Height * 94.0 / 1360));
+        // The countdown sits lower than the stack counter.
+        return new Size(client.Width, (int)Math.Ceiling(client.Height * (trackSand ? 108.0 : 94.0) / 1360));
     }
 
     // A missing icon is zero. An unreadable plate
     // returns -1 so the caller can handle it separately from a spent stack.
-    public static InfusionStacks Read(Bitmap strip, int clientHeight, bool trackFrenzy = true)
+    public static InfusionStacks Read(Bitmap strip, int clientHeight, bool trackFrenzy = true, bool trackSand = true)
     {
         double scale = clientHeight / 1360.0;
         if (clientHeight < 480 || strip.Height < 92 * scale || strip.Width < 76 * scale)
@@ -110,12 +114,19 @@ internal static class InfusionReader
         try
         {
             return new InfusionStacks(Find(pixels, scale, Cold), Find(pixels, scale, Lightning),
-                Find(pixels, scale, Fire), trackFrenzy ? Find(pixels, scale, Frenzy) : 0);
+                Find(pixels, scale, Fire), trackFrenzy ? Find(pixels, scale, Frenzy) : 0,
+                sandSeconds: trackSand ? SandTimer.Read(pixels, scale) : 0);
         }
         finally { strip.UnlockBits(pixels); }
     }
 
     private static int Find(BitmapData pixels, double scale, int[,] signature)
+    {
+        Point center = FindIcon(pixels, scale, signature);
+        return center.IsEmpty ? 0 : ReadCount(pixels, center, scale);
+    }
+
+    internal static Point FindIcon(BitmapData pixels, double scale, int[,] signature)
     {
         // Scan across the row because collecting or spending a buff changes slot order.
         int count = signature.GetLength(0);
@@ -151,10 +162,10 @@ internal static class InfusionReader
                 }
             }
         }
-        return center.IsEmpty ? 0 : ReadCount(pixels, center, scale);
+        return center;
     }
 
-    private static int Green(BitmapData pixels, int x, int y)
+    internal static int Green(BitmapData pixels, int x, int y)
     {
         return Marshal.ReadByte(pixels.Scan0, y * pixels.Stride + x * 3 + 1);
     }
@@ -219,22 +230,35 @@ internal static class InfusionReader
         "12320" + "42142" + "51044" + "53144" + "12243" + "10141" + "33420"  // 9
     };
 
-    private static int Classify(BitmapData pixels, int left, int top, int width, int height)
+    internal static int[] DigitInk(BitmapData pixels, int left, int top, int width, int height)
     {
         // Average each cell by pixel coverage so that thin strokes survive rescaling.
         var ink = new int[35];
         for (int y = 0; y < height * 7; y++)
             for (int x = 0; x < width * 5; x++)
                 ink[(y / height) * 5 + x / width] += Green(pixels, left + x / 5, top + y / 7);
+        for (int i = 0; i < ink.Length; i++) ink[i] /= width * height;
+        return ink;
+    }
+
+    private static int DigitError(int[] ink, string pattern)
+    {
+        int error = 0;
+        for (int i = 0; i < ink.Length; i++)
+        {
+            int diff = ink[i] - (pattern[i] - '0') * 51;
+            error += diff * diff;
+        }
+        return error;
+    }
+
+    private static int Classify(BitmapData pixels, int left, int top, int width, int height)
+    {
+        var ink = DigitInk(pixels, left, top, width, height);
         int best = 35 * 90 * 90, result = -1;
         for (int d = 0; d < Digits.Length; d++)
         {
-            int error = 0;
-            for (int i = 0; i < ink.Length; i++)
-            {
-                int diff = ink[i] / (width * height) - (Digits[d][i] - '0') * 51;
-                error += diff * diff;
-            }
+            int error = DigitError(ink, Digits[d]);
             if (error < best)
             {
                 best = error;

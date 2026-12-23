@@ -6,7 +6,7 @@ using System.Xml.Serialization;
 
 // Offline tests only. Optional arguments: screenshot path, Ice count, Lightning count,
 // and the original client height if the screenshot contains only the top strip.
-// Append --fire N and/or --frenzy N to also check the Fire and Frenzy counts.
+// Append --fire N, --frenzy N or --sand N to check additional counts and seconds.
 internal static class InfusionTest
 {
     private static void Check(bool ok, string message)
@@ -20,7 +20,7 @@ internal static class InfusionTest
     {
         try
         {
-            int? fire = null, frenzy = null;
+            int? fire = null, frenzy = null, sand = null;
             while (args.Length >= 5)
             {
                 string option = args[args.Length - 2];
@@ -28,12 +28,14 @@ internal static class InfusionTest
                     fire = int.Parse(args[args.Length - 1]);
                 else if (option == "--frenzy" && !frenzy.HasValue)
                     frenzy = int.Parse(args[args.Length - 1]);
+                else if (option == "--sand" && !sand.HasValue)
+                    sand = int.Parse(args[args.Length - 1]);
                 else
                     throw new ArgumentException("Unknown or duplicate option " + option);
                 Array.Resize(ref args, args.Length - 2);
             }
             if (args.Length != 0 && args.Length != 3 && args.Length != 4)
-                throw new ArgumentException("Expected screenshot path, Ice, Lightning, [original height] [--fire N] [--frenzy N].");
+                throw new ArgumentException("Expected screenshot path, Ice, Lightning, [original height] [--fire N] [--frenzy N] [--sand N].");
             TestSettings();
             TestTransparency();
             TestRings();
@@ -43,6 +45,8 @@ internal static class InfusionTest
             RageReaderTest.Run();
             GloryReaderTest.Run();
             FrenzyReaderTest.Run();
+            SandTimerTest.Run();
+            TestSandCountdown();
             using (var empty = new Bitmap(800, 94, PixelFormat.Format24bppRgb))
             {
                 using (var g = Graphics.FromImage(empty))
@@ -51,7 +55,7 @@ internal static class InfusionTest
                 Check(InfusionReader.Read(empty, 2160) == InfusionStacks.Empty, "Incomplete strip must be ignored.");
             }
             if (args.Length > 0)
-                TestCapture(args, fire, frenzy);
+                TestCapture(args, fire, frenzy, sand);
             Console.WriteLine("PASS");
             return 0;
         }
@@ -65,6 +69,7 @@ internal static class InfusionTest
     private static void CheckNewDefaults(InfusionSettings settings)
     {
         Check(settings.TrackFrenzy && settings.FrenzyMax == 3, "Frenzy should start enabled with three charges.");
+        Check(settings.TrackSand, "The sand timer should start enabled.");
         Check(!settings.TrackRage && settings.RageMax == 30, "Rage should start disabled with a limit of 30.");
         Check(!settings.TrackGlory && settings.GlorySlot == 0 && settings.GloryReference == "",
             "Glory should start disabled without a reference.");
@@ -97,6 +102,7 @@ internal static class InfusionTest
             old.Infusions.LightningMax = 5;
             old.Infusions.FireMax = 6;
             old.Infusions.TrackFrenzy = false;
+            old.Infusions.TrackSand = false;
             old.Infusions.FrenzyMax = 7;
             old.Infusions.TrackRage = true;
             old.Infusions.RageMax = 48;
@@ -112,6 +118,7 @@ internal static class InfusionTest
             Check(saved.Infusions.Transparency == 37, "Ring transparency did not round trip.");
             Check(saved.Infusions.FireMax == 6, "Fire stack limit did not round trip.");
             Check(!saved.Infusions.TrackFrenzy && saved.Infusions.FrenzyMax == 7, "Frenzy settings did not round trip.");
+            Check(!saved.Infusions.TrackSand, "Sand timer setting did not round trip.");
             Check(saved.Infusions.TrackRage && saved.Infusions.RageMax == 48, "Rage settings did not round trip.");
             Check(saved.Infusions.TrackGlory && saved.Infusions.GlorySlot == 5 && saved.Infusions.GloryReference == "AAEC/w==",
                 "Glory slot or reference did not round trip.");
@@ -268,25 +275,64 @@ internal static class InfusionTest
         }
     }
 
-    private static void TestCapture(string[] args, int? fire, int? frenzy)
+    private static void TestSandCountdown()
+    {
+        var timer = new SandCountdown();
+        Check(timer.Observe(16, 0) == 16 && timer.Observe(15, 950) == 15, "Sand timer lost a second.");
+        Check(timer.Observe(55, 1110) == 15 && timer.Observe(15, 1270) == 15, "Spurious timer jump.");
+        Check(timer.Observe(-1, 1430) == 15 && timer.Observe(-1, 2330) == 14, "Briefly unreadable timer.");
+        Check(timer.Observe(-1, 2600) == 0, "Stale sand timer did not clear.");
+        Check(timer.Observe(5, 2760) == 5 && timer.Observe(16, 2920) == 5 && timer.Observe(16, 3080) == 16,
+            "Sand refresh was ignored.");
+        Check(timer.Observe(0, 3240) == 0 && timer.Observe(-1, 3400) == 0, "Missing buff must clear immediately.");
+        var options = new InfusionSettings { HideEmpty = true };
+        var active = new InfusionStacks(0, 0, 0, sandSeconds: 16);
+        var warning = new InfusionStacks(0, 0, 0, sandSeconds: 5);
+        Check(active != warning && active.HasActiveBuff(options), "Sand alone should keep the overlay visible.");
+        var client = new Size(1920, 1360);
+        foreach (bool split in new[] { false, true })
+        foreach (bool resources in new[] { false, true })
+        {
+            options.Split = split;
+            options.TrackRage = options.TrackGlory = resources;
+            options.TrackSand = true;
+            var bounds = InfusionRings.Bounds(client, options);
+            int x = 69 - bounds.Left, y = -(resources ? 158 : 84) - bounds.Top;
+            using (var regular = InfusionRings.Render(client, options, active))
+            using (var urgent = InfusionRings.Render(client, options, warning))
+            using (var empty = InfusionRings.Render(client, options, InfusionStacks.Empty))
+            {
+                Color gold = regular.GetPixel(x, y - 21), red = urgent.GetPixel(x, y - 21);
+                Check(gold.R > 200 && gold.G > 160 && red.R > 200 && red.G < 140, "Sand warning colour missing.");
+                Check(empty.GetPixel(x, y).A == 0, "Expired sand timer visible.");
+            }
+            options.TrackSand = false;
+            Check(!active.HasActiveBuff(options), "Disabled sand timer kept overlay active.");
+        }
+    }
+
+    private static void TestCapture(string[] args, int? fire, int? frenzy, int? sand)
     {
         using (var picture = new Bitmap(args[0]))
         {
             int height = args.Length == 4 ? int.Parse(args[3]) : picture.Height;
             int ice = int.Parse(args[1]), lightning = int.Parse(args[2]);
-            var size = InfusionReader.StripSize(new Size(picture.Width, height));
+            var size = InfusionReader.StripSize(new Size(picture.Width, height), sand.HasValue);
             Check(picture.Height >= size.Height, "The screenshot is missing part of the buff row.");
             using (var strip = picture.Clone(new Rectangle(Point.Empty, size), PixelFormat.Format24bppRgb))
             {
-                var actual = InfusionReader.Read(strip, height);
-                Console.WriteLine("{0}   Ice {1}   Lightning {2}   Fire {3}   Frenzy {4}",
-                    Path.GetFileName(args[0]), actual.Ice, actual.Lightning, actual.Fire, actual.Frenzy);
+                var actual = InfusionReader.Read(strip, height, trackSand: sand.HasValue);
+                Console.WriteLine("{0}   Ice {1}   Lightning {2}   Fire {3}   Frenzy {4}{5}",
+                    Path.GetFileName(args[0]), actual.Ice, actual.Lightning, actual.Fire, actual.Frenzy,
+                    sand.HasValue ? "   Sand " + actual.SandSeconds + "s" : "");
                 Check(actual.Ice == ice && actual.Lightning == lightning,
                     "Unexpected stack counts. Expected Ice " + ice + " and Lightning " + lightning + ".");
                 if (fire.HasValue)
                     Check(actual.Fire == fire.Value, "Expected Fire " + fire.Value + ".");
                 if (frenzy.HasValue)
                     Check(actual.Frenzy == frenzy.Value, "Expected Frenzy " + frenzy.Value + ".");
+                if (sand.HasValue)
+                    Check(actual.SandSeconds == sand.Value, "Expected Sand " + sand.Value + "s.");
             }
         }
     }

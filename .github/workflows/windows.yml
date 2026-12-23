@@ -51,7 +51,7 @@ jobs:
           "$hash  Poe2Overlay-Setup.exe" | Set-Content .\dist\SHA256SUMS.txt -Encoding ascii
           $version = [Reflection.AssemblyName]::GetAssemblyName("$PWD\Poe2Overlay.exe").Version.ToString(3)
           $notes = ".\docs\Release-v$version.md"
-          'Download **Poe2Overlay-Setup.exe** below and run it on 64-bit Windows. If the overlay is open, right-click its tray icon and choose **Exit** first. Upgrades keep your settings.' | Set-Content .\dist\Notes.md
+          'On v1.1.1 or newer, choose **Settings → Check for updates → Update now**. For manual installation on 64-bit Windows, exit the overlay from the system tray if it is open, then download and run **Poe2Overlay-Setup.exe** below. Upgrades keep your settings.' | Set-Content .\dist\Notes.md
           if (Test-Path -LiteralPath $notes) {
             Add-Content .\dist\Notes.md ""
             Get-Content -LiteralPath $notes | Add-Content .\dist\Notes.md

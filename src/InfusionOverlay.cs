@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -11,12 +12,15 @@ internal sealed class InfusionOverlay : GameOverlay
     private Rectangle lastClient;
     private InfusionStacks lastStacks;
     private InfusionSettings lastSettings;
+    private readonly SandCountdown sand = new SandCountdown();
+    private readonly Stopwatch clock = Stopwatch.StartNew();
 
     public InfusionOverlay() : base("PoE2 buff rings") { }
 
     public void ClearRings()
     {
         revision++;
+        sand.Clear();
         if (Visible)
             Hide();
     }
@@ -37,7 +41,7 @@ internal sealed class InfusionOverlay : GameOverlay
         reading = true;
         try
         {
-            var strip = new Rectangle(client.Location, InfusionReader.StripSize(client.Size));
+            var strip = new Rectangle(client.Location, InfusionReader.StripSize(client.Size, settings.TrackSand));
             var screen = Screen.FromHandle(game).Bounds;
             if (strip.Y < screen.Y || strip.Bottom > screen.Bottom)
             {
@@ -52,7 +56,7 @@ internal sealed class InfusionOverlay : GameOverlay
                     return InfusionStacks.Empty;
                 InfusionStacks buffs;
                 using (Bitmap image = VendorScreenCapture.Capture(strip))
-                    buffs = InfusionReader.Read(image, client.Height, settings.TrackFrenzy);
+                    buffs = InfusionReader.Read(image, client.Height, settings.TrackFrenzy, settings.TrackSand);
                 int rage = -1, glory = -1;
                 if (settings.TrackRage)
                 {
@@ -64,7 +68,7 @@ internal sealed class InfusionOverlay : GameOverlay
                     using (var icon = CaptureRegion(game, client, screen, GloryReader.Area(client.Size, settings.GlorySlot)))
                         if (icon != null) glory = GloryReader.Read(icon, settings.GloryReference);
                 }
-                return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory);
+                return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSeconds);
             });
 
             if (IsDisposed || request != revision)
@@ -75,6 +79,11 @@ internal sealed class InfusionOverlay : GameOverlay
                 ClearRings();
                 return;
             }
+            if (client != lastClient || lastSettings != settings) sand.Clear();
+            int seconds = sand.Observe(stacks.SandSeconds, clock.ElapsedMilliseconds);
+            if (seconds != stacks.SandSeconds)
+                stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
+                    stacks.Rage, stacks.Glory, seconds);
             Present(client, settings, stacks);
         }
         catch (InvalidOperationException) { ClearRings(); }
