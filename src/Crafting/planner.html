@@ -25,7 +25,7 @@
       <div class="actions">
         <button id="marketButton">Currency prices</button>
         <button id="compare">Saved crafts <span id="count">0</span></button>
-        <button id="paste" class="primary">Import item</button>
+        <button id="paste" class="primary">Paste target</button>
       </div>
     </div>
   </header>
@@ -33,30 +33,36 @@
   <main class="wrap">
     <aside>
       <section>
-        <div class="line"><h2>Workbench</h2><button class="text" id="clear">New item</button></div>
-        <label class="field">Worked examples<select id="examples"></select></label>
-        <div id="review"></div>
+        <div class="line"><h2 id="source">Custom craft</h2><button class="text" id="clear">New custom craft</button></div>
+        <p id="intro">Paste a finished item with Ctrl+V or choose a base and add your own target modifiers.</p>
         <div class="fields">
           <label class="field">Equipment<select id="pool"></select></label>
           <label class="field">Base<select id="base"></select></label>
-          <label class="field">Rarity<select id="rarity"><option>Normal</option><option>Magic</option><option>Rare</option></select></label>
+          <label class="field">Start from<select id="rarity"><option value="Normal">White · blank base</option><option value="Magic">Blue · Magic starter</option><option id="inProgress" value="Rare" hidden>Rare · in progress</option></select></label>
           <label class="field">Item level<input type="number" id="level" min="1" max="100"></label>
         </div>
-        <div class="line ruled"><h3>Current modifiers</h3><small id="slots"></small></div>
-        <div id="mods"></div>
-        <button class="add" id="addMod">+ Add current modifier</button>
-        <div class="line ruled"><h3>Target tiers</h3><small>Selected tier or better</small></div>
-        <p>Mark Keep tier above for each existing modifier you need. All targets must be met together.</p>
+        <div id="augments"></div>
+        <div id="starter" hidden>
+          <div class="line ruled"><h3 id="starterTitle">Blue starter</h3><small id="slots"></small></div>
+          <div id="starterHelp"></div>
+          <div id="mods"></div>
+          <button class="add" id="addMod">+ Add starter modifier</button>
+          <button class="text" id="pasteBlue">Paste a blue starter</button>
+        </div>
+        <div class="line ruled"><h3>Target modifiers</h3><small id="targetSlots"></small></div>
+        <p>Choose the lowest tier you’ll accept. T1 is best.</p>
         <div id="targets"></div>
         <button class="add" id="addTarget">+ Add target modifier</button>
+        <div id="review"></div>
         <details><summary>Routing options</summary>
           <label><input type="checkbox" id="rare"> Require Rare before finishing</label>
           <label><input type="checkbox" id="astrid"> Astrid’s Creativity already socketed</label>
           <label><input type="checkbox" id="homogeneous"> I own legacy Homogenising omens</label>
           <label><input type="checkbox" id="repair"> Try one rescue on a blocked item</label>
-          <label class="field">Maximum per step in ex<input type="number" min="0" step="any" id="limit" placeholder="No limit"></label>
+          <label class="field">Maximum per step (<span id="limitUnit">ex</span>)<input type="number" min="0" step="any" id="limit" placeholder="No limit"></label>
           <p>Includes omens. This limits each action separately. Unpriced actions are skipped when a limit applies.</p>
         </details>
+        <label class="field">Worked examples<select id="examples"></select></label>
       </section>
     </aside>
     <article>
@@ -64,11 +70,15 @@
       <div id="result" aria-live="polite"></div>
       <section id="sale">
         <div class="line"><h2>Sale values</h2><div class="actions"><button class="text" id="comps">Price from listings</button><button class="text" id="trade">Check trade ↗</button></div></div>
-        <p>Enter three net prices in Exalted Orbs to rank by profit. Blank fields rank by chance to finish.</p>
+        <div class="line">
+          <p>Enter three net prices to rank by profit. Blank fields rank by chance to finish.</p>
+          <label class="field">Costs and values<select id="moneyUnit"><option value="div">Divine Orbs</option><option value="ex">Exalted Orbs</option></select></label>
+        </div>
+        <small id="rateInfo"></small>
         <div class="fields triple">
-          <label class="field">Sell now<input type="number" id="now" min="0" step="any" placeholder="ex"></label>
-          <label class="field">Finished<input type="number" id="win" min="0" step="any" placeholder="ex"></label>
-          <label class="field">Failed exit<input type="number" id="miss" min="0" step="any" placeholder="ex"></label>
+          <label class="field">Sell now (<span id="nowUnit">ex</span>)<input type="number" id="now" min="0" step="any"></label>
+          <label class="field">Finished (<span id="winUnit">ex</span>)<input type="number" id="win" min="0" step="any"></label>
+          <label class="field">Failed exit (<span id="missUnit">ex</span>)<input type="number" id="miss" min="0" step="any"></label>
         </div>
         <div id="band"></div>
         <div class="line"><p id="valuation"></p><button id="refresh" class="text">Recalculate</button></div>
@@ -91,7 +101,7 @@
       </section>
       <section class="notes">
         <details><summary>How to read the plan</summary>
-          <p>Import an English item with Ctrl+C in game, or choose a base. Check all explicit affixes, including crafted and fractured ones. Set the worst tier you will accept for each target. T1 is best. The route needs every target.</p>
+          <p>Copy a finished English item in game, then paste it as your target. The planner looks for its explicit modifiers at the selected tiers or better. It does not reproduce exact rolls, fractures or implicits. Start with a white base or specify the affixes already on a blue starter. For a custom craft, choose your own target modifiers.</p>
           <p>Follow one step at a time. Click your actual outcome to advance and recalculate. A stop ends the priced route. You can evaluate a blocked item again as a new rescue attempt. This tool never sends input to the game.</p>
           <p>Natural roll odds use the combined eligible weight of both open sides. Matching modifier groups exclude one another. Tags only affect the optional Homogenising model, which assumes any shared explicit tag qualifies. Greater and Perfect floors keep the best available tier of otherwise excluded families.</p>
           <p>Each route considers Transmutation, Augmentation, Regal and Exalted variants, directional omens, compatible Magic essences and a single Perfect essence finish. On blocked starts it considers one Annulment, Chaos or single Forgemark rescue. Stop if a finish removes a target. Recheck after every roll.</p>

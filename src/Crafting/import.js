@@ -17,7 +17,10 @@ const CraftImport = (() => {
         else if (rarity === 'Magic' && (' '+name+' ').includes(' '+key+' ')) {
           const start = (' '+name+' ').indexOf(' '+key+' ');
           const before = name.slice(0,start).trim(), after = name.slice(start+key.length).trim();
-          const known = (part,side) => !part || all(pool).some(m=>m.side===side && norm(m.name)===part);
+          // A Magic title can name an augment-only affix. It identifies the
+          // base, but only a separate rune line can unlock that affix pool.
+          const known = (part,side) => !part || [...all(pool),...(pool.augments || []).flatMap(a=>a.mods)]
+            .some(m=>m.side===side && norm(m.name)===part);
           if (known(before,'prefix') && known(after,'suffix')) matches.push({pool,base});
         }
       }
@@ -95,7 +98,27 @@ const CraftImport = (() => {
     return budget<0 ? [] : common || [];
   }
 
-  function parse(text,data) {
+  // Read explicit pool changes before matching stats, even if the rune is
+  // printed after the affected affix. A stat alone cannot identify a rune.
+  function readAugments(lines,pool,warnings) {
+    const names=new Set(), consumed=new Set(), choices=pool.augments || [];
+    for (const line of lines) {
+      const text=norm(line).replace(/\s*\((?:rune|enchant(?:ment)?|socketed|augment)\)$/,'')
+        .replace(/ - unscalable value$/,'');
+      const kind=text.match(/^can roll (.+?) modifiers\.?$/)?.[1];
+      const named=text.match(/^\{\s*(?:rune|enchant(?:ment)?|socketed|augment)(?: modifier)?\s+"([^"]+)"/)?.[1]
+        || text.match(/^(?:rune|socketed|augment):\s*(.+)$/)?.[1];
+      const matches=choices.filter(a=>kind ? norm(a.kind)===kind : norm(a.name)===(named || text));
+      if (!kind && !named && !matches.length) continue;
+      if (!line.startsWith('{')) consumed.add(line);
+      if (matches.length===1) names.add(matches[0].name);
+      else warnings.add('Could not match the augment “'+line+'”. Verify the modifier pool before planning.');
+    }
+    if (names.size) warnings.add('Confirm that your starting base has '+[...names].join(' and ')+' socketed before rolling.');
+    return {names:[...names],consumed};
+  }
+
+  function parse(text,data,{target=false}={}) {
     if (typeof text!=='string' || !text.trim() || text.length>65536)
       return {error:'Paste one English item copied in game.'};
     const input=text.split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
@@ -104,8 +127,9 @@ const CraftImport = (() => {
     if (!match || input.length>250 || input.some(s=>s.length>1000) ||
         input.filter(s=>/^rarity:/i.test(s)).length!==1)
       return {error:'Paste one complete English Normal, Magic or Rare item.'};
-    const locked=input.find(s=>/^(?:unidentified|corrupted|mirrored|sanctified|unmodifiable|cannot be modified)(?: item)?$/i.test(s));
-    if (locked) return {error:locked+' items cannot be planned. Choose identified, modifiable gear.'};
+    if (input.some(s=>/^unidentified(?: item)?$/i.test(s))) return {error:'Identify the item before copying its affixes.'};
+    const flags=[...new Set(input.filter(s=>/^(?:corrupted|mirrored|sanctified|unmodifiable|cannot be modified)(?: item)?$/i.test(s)))];
+    if (flags.length && !target) return {error:flags[0]+' items cannot be planned. Choose identified, modifiable gear.'};
     const rarity=match[1][0].toUpperCase()+match[1].slice(1).toLowerCase();
     const split=input.findIndex(divider);
     const titles=input.slice(+hasClass+1,split);
@@ -119,26 +143,33 @@ const CraftImport = (() => {
     if (pos<=split || !level || level>100 || input.filter(s=>/^item level:/i.test(s)).length!==1)
       return {error:'A single Item Level from 1 to 100 is required.'};
 
-    const catalog=all(pool).filter(m=>m.level<=level).map(mod=>({mod,stats:mod.text.split('\n').map(s=>stat(s,true))}));
-    const result={pool:pool.name,base,level,rarity,mods:[],fractures:[],crafted:[],warnings:[],lines:[]};
     const warnings=new Set();
+    const details=input.slice(pos+1).filter(s=>!/^note:/i.test(s));
+    const {names:augments,consumed}=readAugments([...input.slice(split+1,pos),...details],pool,warnings);
+    const active=augments.length ? (typeof Crafter!=='undefined' ? Crafter : require('./engine.js')).withAugments(pool,augments) : pool;
+    const catalog=all(active).filter(m=>m.level<=level).map(mod=>({mod,stats:mod.text.split('\n').map(s=>stat(s,true))}));
+    const result={pool:pool.name,base,level,rarity,augments,mods:[],fractures:[],crafted:[],warnings:[],lines:[]};
+    if (target) {
+      result.flags=flags;
+      if (flags.length) warnings.add('This item is marked “'+flags.join(', ')+'” and cannot be modified. Use its affixes as targets on a separate modifiable base.');
+    }
     const blocks=[];
     let block=null;
-    for (const line of input.slice(pos+1)) {
+    for (const line of details) {
       if (divider(line)) { block=null; continue; }
-      if (/^(?:note:|fractured(?: item)?$|split$)/i.test(line)) continue;
+      if (flags.includes(line) || consumed.has(line) || /^(?:fractured(?: item)?|split)$/i.test(line)) continue;
       if (!block?.header && /^grants skill: level \d+ /i.test(line)) continue;
       if (line.startsWith('{')) {
         block={header:line,lines:[]};
         blocks.push(block);
-      } else if (!/\((?:rune|implicit|enchant(?:ment)?|socketed)\)$/i.test(line)) {
+      } else if (!/\((?:rune|implicit|enchant(?:ment)?|socketed|augment)\)$/i.test(line)) {
         if (!block) { block={lines:[]}; blocks.push(block); }
         block.lines.push(line);
       }
     }
     for (const {header,lines} of blocks) {
       const full=norm(header || '');
-      if (/^\{\s*(?:implicit|enchant(?:ment)?|rune|socketed)\b/.test(full)) continue;
+      if (/^\{\s*(?:implicit|enchant(?:ment)?|rune|socketed|augment)\b/.test(full)) continue;
       const h=full.match(/^\{\s*(?:(fractured|crafted|essence) )?(prefix|suffix) modifier\b.*\}$/);
       const tier=full.match(/\btier:\s*(\d+)\b/);
       if (header && (!h || (full.includes('tier:') && !tier))) {
@@ -167,11 +198,16 @@ const CraftImport = (() => {
     }
     if (rarity==='Normal' && result.mods.length) return {error:'Normal gear cannot have explicit affixes. Verify this copy.'};
     if (result.lines.length) warnings.add('Some lines were ambiguous, incomplete or unsupported. Account for each explicit modifier before planning.');
-    if (result.crafted.length) warnings.add('Check each crafted modifier. Special sources may have different blocking and removal rules.');
-    if (!result.fractures.length && input.some(s=>/^fractured(?: item)?$/i.test(s)))
+    if (result.crafted.length) warnings.add(target ? 'Check how to obtain the crafted target tiers. The new base starts without these crafts.'
+      : 'Check each crafted modifier. Special sources may have different blocking and removal rules.');
+    const fractured=input.some(s=>/^fractured(?: item)?$/i.test(s));
+    if (target && (result.fractures.length || fractured))
+      warnings.add('The copied fracture does not transfer to the starting base. Only its modifier tier is a target.');
+    else if (!result.fractures.length && fractured)
       warnings.add('The item is fractured. Mark every locked modifier before continuing.');
-    if (rarity!=='Normal' && !result.mods.length) warnings.add('No explicit affixes matched. Confirm the item state manually.');
-    if (input.some(s=>/can roll .+ modifiers|additional crafted modifiers|additional (?:suffix|prefix)/i.test(s)))
+    if (rarity!=='Normal' && !result.mods.length) warnings.add(target ? 'No explicit affixes matched. Select target tiers manually.'
+      : 'No explicit affixes matched. Confirm the item state manually.');
+    if (details.some(s=>!consumed.has(s) && /can roll .+ modifiers|additional crafted modifiers|additional (?:suffix|prefix)/i.test(s)))
       warnings.add('Check for altered modifier pools or slot limits. Special rules may change the odds.');
     result.warnings=[...warnings];
     return result;

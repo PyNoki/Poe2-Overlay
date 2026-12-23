@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const data=require('../src/Resources/CraftData.json');
 const {parse}=require('../src/Crafting/import.js');
 const read=text=>parse(text,data);
+const target=text=>parse(text,data,{target:true});
 const sword='Item Class: One Hand Swords\nRarity: Rare\nAzure Thorn\nShortsword\n--------\nItem Level: 82\n--------\n';
 const ring='Rarity: Rare\nBlue Wind\nGold Ring\n--------\nItem Level: 82\n--------\n';
 
@@ -16,7 +17,7 @@ const advanced=read(('\uFEFF'+sword.replace('Item Level','Physical Damage: 80-16
   '--------\nFractured Item\n--------\nNote: ~b/o 2 divine').replace(/\n/g,'\r\n'));
 assert.deepEqual(advanced,{
   base:'Shortsword',pool:'One Hand Swords',level:82,rarity:'Rare',mods:['617','625','943'],
-  fractures:['617'],crafted:[],lines:[],warnings:[]
+  augments:[],fractures:['617'],crafted:[],lines:[],warnings:[]
 });
 
 const plain=read('Item Class: One-Handed Swords\nRarity: Magic\nMerciless Charred Shortsword of the Titan\n'+
@@ -78,6 +79,62 @@ for (const bad of ['', 'nonsense', sword+sword, sword.replace('Rare','Unique'),s
   ...['Corrupted','Mirrored','Sanctified','Unidentified','Unmodifiable'].map(flag=>sword+flag)]) {
   assert.ok(read(bad).error);
 }
+
+// A locked item can supply target tiers but can never be a starting item.
+for (const flag of ['Corrupted','Mirrored','Sanctified','Unmodifiable','Cannot be modified']) {
+  const copy=sword+'175% increased Physical Damage\n--------\n'+flag;
+  assert.ok(read(copy).error);
+  const goal=target(copy);
+  assert.deepEqual(goal.flags,[flag]);
+  assert.deepEqual(goal.mods,['617']);
+  assert.deepEqual(goal.lines,[]);
+  assert.ok(goal.warnings.some(s=>s.includes('separate modifiable base')));
+  assert.ok(target(copy+'\nUnidentified').error);
+  assert.ok(target(copy.replace('Rare','Unique')).error);
+}
+const template=target(sword+'{ Fractured Prefix Modifier "Merciless" (Tier: 1) }\n'+
+  '175(170-179)% increased Physical Damage\n--------\nFractured Item\n--------\nMirrored\nCorrupted');
+assert.deepEqual(template.flags,['Mirrored','Corrupted']);
+assert.deepEqual(template.mods,['617']);
+assert.deepEqual(template.fractures,['617']);
+assert.ok(template.warnings.some(s=>s.includes('does not transfer')));
+assert.deepEqual(template.lines,[]);
+assert.deepEqual(target(sword+overlap+'\nCorrupted').lines,[overlap]);
+const unknown=target(sword+'Can roll Unknown modifiers (rune)\n--------\n175% increased Physical Damage');
+assert.deepEqual(unknown.augments,[]);
+assert.deepEqual(unknown.mods,['617']);
+assert.ok(unknown.warnings.some(s=>s.includes('Unknown modifiers')));
+// A matching rune must be present before identifying a rune-only tier.
+const gloves='Item Class: Gloves\nRarity: Magic\nAncient Mitts of the Hunt\n--------\nItem Level: 82\n--------\n';
+const projectile='+2 to Level of all Projectile Skills';
+const roll='Can roll Marksman modifiers';
+const hunt="Kolr's Hunt";
+for (const evidence of [roll,roll+' (rune)',roll+' (enchant)','Rune: '+hunt,
+  '{ Rune Modifier "Kolr’s Hunt" }\n'+roll, '{ Enchantment Modifier }\n'+roll]) {
+  const copy=gloves+evidence+'\n--------\n'+projectile;
+  const goal=target(copy+'\nCorrupted');
+  assert.deepEqual(goal.augments,[hunt]);
+  assert.deepEqual(goal.mods,['17747']);
+  assert.deepEqual(goal.lines,[]);
+  assert.ok(goal.warnings.some(s=>s.includes(hunt)));
+  assert.deepEqual(read(copy).mods,['17747']);
+}
+const explicit=gloves+'{ Suffix Modifier "of the Hunt" (Tier: 1) }\n'+projectile;
+assert.deepEqual(target(explicit+'\n--------\n'+roll+' (rune)').mods,['17747']);
+for (const missing of [explicit,gloves+projectile,gloves+projectile+'\nNote: '+hunt]) {
+  const goal=target(missing);
+  assert.deepEqual(goal.augments,[]);
+  assert.deepEqual(goal.mods,[]);
+  assert.ok(goal.lines.includes(projectile));
+}
+assert.deepEqual(target(gloves.replace('82','64')+roll+' (rune)\n'+projectile).mods,[]);
+assert.deepEqual(target(sword+roll+' (rune)').augments,[]);
+const decay=gloves.replace('of the Hunt','of Decay')+'Can roll Decay modifiers (rune)\n--------\n'+
+  '{ Suffix Modifier "of Decay" (Tier: 1) }\nLeech 9% of Physical Attack Damage as Life';
+assert.deepEqual(target(decay).mods,[]);
+assert.deepEqual(target(decay+'\nLeech Life 20% faster').mods,['17709']);
+assert.deepEqual(target(decay+'\nLeech Life 20% slower').mods,['17710']);
+
 // Every exported base resolves to its own pool. This also tests real
 // overlapping names such as Shortsword and Charred Shortsword.
 for (const pool of data.pools) for (const base of pool.bases) {

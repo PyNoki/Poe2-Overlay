@@ -14,7 +14,7 @@ internal static class CraftDashboard
 {
     internal static Button LaunchButton(PriceCheckPanel price, ScoutMarket scout, PriceFavoritesMarket exchange, CraftPanel panel)
     {
-        var button = CraftPanel.MakeButton("Open planner", true);
+        var button = CraftPanel.MakeButton("Custom craft", true);
         button.AccessibleDescription = "Open the local craft planner with a price snapshot for the Price check league.";
         var bases = new BasePriceMarket();
         var shutdown = new CancellationTokenSource();

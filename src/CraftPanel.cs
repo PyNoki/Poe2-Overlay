@@ -32,11 +32,11 @@ internal sealed class CraftPanel : UserControl
             layout.RowStyles.Add(i == 4 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
         var instruction = LabelFor(Muted);
-        instruction.Text = "Hover an item in PoE2 and press Ctrl+C. Paste here with Ctrl+V. Use Ctrl+Alt+C for advanced details.";
+        instruction.Text = "Hover the item you want to make in PoE2. Press Ctrl+C, then Ctrl+V here. Use Ctrl+Alt+C for advanced details.";
         layout.Controls.Add(instruction, 0, 0);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
         launch = CraftDashboard.LaunchButton(price, scout, exchange, this);
-        var paste = MakeButton("Paste item", false);
+        var paste = MakeButton("Paste target", false);
         paste.Click += delegate { ReadClipboardItem(); };
         clear = MakeButton("Clear", false);
         clear.Click += delegate { ResetItem(null); };
@@ -82,7 +82,7 @@ internal sealed class CraftPanel : UserControl
     internal void ReadClipboardItem()
     {
         try { PasteText(Clipboard.GetText(TextDataFormat.UnicodeText)); }
-        catch (ExternalException) { ResetItem("The clipboard is busy. Try Paste item again."); }
+        catch (ExternalException) { ResetItem("The clipboard is busy. Try Paste target again."); }
     }
 
     internal void PasteText(string text)
@@ -110,12 +110,12 @@ internal sealed class CraftPanel : UserControl
         int level;
         bool gear = new[] { "Normal","Magic","Rare" }.Contains(item.Rarity, StringComparer.OrdinalIgnoreCase)
             && Int32.TryParse(item.ItemLevel, out level) && level >= 1 && level <= 100;
-        bool locked = item.Flags.Any(flag => flag != "Fractured") ||
-            text.Split('\n').Any(line => String.Equals(line.Trim(), "Sanctified", StringComparison.OrdinalIgnoreCase));
-        PlannerText = gear && !locked ? text : null;
-        status.Text = locked ? "Use identified, modifiable equipment. This item can still be viewed in Price check."
+        // A mirrored or corrupted item can still describe the desired affixes.
+        // The planner always starts a copy on a separate, modifiable base.
+        PlannerText = gear && !item.HasUnidentifiedFlag ? text : null;
+        status.Text = item.HasUnidentifiedFlag ? "Identify this item before copying its target modifiers."
             : !gear ? "Planning requires Normal, Magic or Rare gear with an item level. Try Price check."
-            : "Open the planner to review affixes and choose target tiers. The item is included in the local dashboard file.";
+            : "Set the target tiers, then start from a blank white base or a blue starter. The local planner file includes this copy.";
         UpdateLaunch();
     }
 
@@ -126,7 +126,7 @@ internal sealed class CraftPanel : UserControl
         preview.Clear();
         clear.Enabled = priceCheck.Enabled = false;
         heading.Text = "Master Crafter";
-        summary.Text = "Paste an item or start with a base in the planner.";
+        summary.Text = "Paste a finished item to plan a copy, or choose Custom craft to enter your own modifiers.";
         status.Text = error ?? "The planner opens in your browser. Currency quotes use your Price check league.";
         UpdateLaunch();
     }
@@ -135,6 +135,6 @@ internal sealed class CraftPanel : UserControl
     {
         if (Busy) return;
         launch.Enabled = item == null || PlannerText != null;
-        launch.Text = PlannerText == null ? "Open planner" : "Plan this item";
+        launch.Text = PlannerText == null ? "Custom craft" : "Plan a copy";
     }
 }

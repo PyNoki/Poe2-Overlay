@@ -79,25 +79,60 @@ function describe(id, tier, weight) {
     };
 }
 
-function naturalMods(pool) {
+function rollableMods(pool, influence) {
     const byFamily = new Map();
     for (const [id, weight] of Object.entries(db.classmods[pool.id])) {
         const g = group(id);
         // The class table also lists corruption, desecration and influence outcomes.
-        if (db.enums.influences[g.influence] !== 'NONE' || (g.type !== 1 && g.type !== 2)) continue;
+        if (g.influence !== influence || (g.type !== 1 && g.type !== 2)) continue;
+        // https://poe2db.tw/us/Version_1.0.0 retired both Thrud prefixes.
+        // They still have positive CoE weights but zero game spawn weights.
+        if (/^DestructionInfluence(Speed|Critical)ModifierEffect$/.test(mod(id).key)) continue;
         assert.equal(db.enums.domains[g.domain], 'ITEM');
         assert(Number.isInteger(weight) && weight > 0);
-        if (!byFamily.has(g.id)) byFamily.set(g.id, []);
-        byFamily.get(g.id).push({ id, weight });
+        // Katla's faster and slower Life Leech share CoE group 438 and
+        // level 45. Each has a single tier. Keep their blocking group but
+        // never satisfy a faster-leech target with a slower-leech roll.
+        const family = g.id === 438 && influence === 1006 ? '438-' + id : String(g.id);
+        if (!byFamily.has(family)) byFamily.set(family, []);
+        byFamily.get(family).push({ id, weight });
     }
     const mods = [];
-    for (const family of byFamily.values()) {
+    for (const [key, family] of byFamily) {
         // Rank within this pool before the player's level filter. T1 is best.
         family.sort((a, b) => mod(b.id).minlvl - mod(a.id).minlvl);
         assert.equal(new Set(family.map(m => mod(m.id).minlvl)).size, family.length);
-        family.forEach(({ id, weight }, i) => mods.push(describe(id, i + 1, weight)));
+        family.forEach(({ id, weight }, i) => mods.push({ ...describe(id, i + 1, weight), family: key }));
     }
     return mods;
+}
+
+// CoE assigns an influence to each of the six "Can roll ... modifiers"
+// socket effects. Join the rune item to that influence, using the class
+// table for tier eligibility and weights. These are extra rollable affixes,
+// separate from both ordinary rolls and the rune's own bonded bonus.
+// See https://poe2db.tw/us/Runes_of_Aldur_items and the individual rune pages.
+const runes = [
+    [1002, 5274, 'Time'], [1003, 5278, 'Soul'], [1004, 5276, 'Berserk'],
+    [1005, 5275, 'Marksman'], [1006, 5279, 'Decay'], [1007, 5277, 'Destruction']
+];
+function augmentPools(pool) {
+    const augments = [];
+    for (const [influence, item, keyPrefix] of runes) {
+        const rune = db.socketables.entries.find(r => r.item === item);
+        const name = labels[get(db.items, item).label];
+        assert(rune.bound && name);
+        const effect = pool.group === 7 || pool.group === 8 ? rune.martial : rune.class?.[pool.class];
+        assert.deepEqual(rune.martial, rune.caster);
+        const mods = rollableMods(pool, influence);
+        assert.equal(Boolean(effect), mods.length > 0, name + ' on ' + labels[pool.label]);
+        if (!effect) continue;
+        const kind = /^Can roll (\w+) modifiers$/.exec(labels[effect.output])?.[1];
+        assert(kind && mods.every(m => mod(m.id).key.startsWith(keyPrefix + 'Influence')));
+        assert.equal(db.stats[effect.index].id, 'warping_rune_add_item_tag_' + (influence - 1001));
+        augments.push({ name, kind, mods });
+    }
+    return augments;
 }
 
 // A neutral wand or staff can acquire an affinity when a mod adds a spawn
@@ -189,11 +224,12 @@ for (const pool of db.classes.entries) {
     if (pool.group < 1 || pool.group > 8 || pool.legacy || pool.unmodifiable) continue;
     const { bases, caps } = itemBases(pool);
     if (!bases.length) continue;
-    const mods = naturalMods(pool);
+    const mods = rollableMods(pool, db.enums.influences.indexOf('NONE'));
     spellBlocks(mods);
     assert(mods.length > 0);
     const weighted = new Set(mods.map(m => m.weight)).size > 1;
-    pools.push({ name: labels[pool.label], bases, caps, weighted, mods, ...craftMethods(pool, mods) });
+    pools.push({ name: labels[pool.label], bases, caps, weighted, mods, ...craftMethods(pool, mods),
+        augments: augmentPools(pool) });
 }
 const snapshot = {
     version, date, source: 'https://beta.craftofexile.com/?game=poe2',
@@ -222,6 +258,7 @@ assert.deepEqual(pools.find(p => p.name === 'Rings').caps['Dusk Ring'], [4, 2]);
 const names = pools.flatMap(p => p.bases);
 assert.equal(new Set(names).size, names.length);
 const total = field => pools.reduce((n, p) => n + p[field].length, 0);
+const conditional = pools.flatMap(p => p.augments).reduce((n, a) => n + a.mods.length, 0);
 const text = JSON.stringify(snapshot).replaceAll('},{"id":', '},\n{"id":').replaceAll('},{"name":', '},\n{"name":') + '\n';
 if (values.check) {
     assert(text === (await readFile(output, 'utf8')).replaceAll('\r\n', '\n'), 'CraftData.json differs from pinned sources');
@@ -229,4 +266,5 @@ if (values.check) {
     await writeFile(output, text);
 }
 console.log(pools.length + ' equipment pools, ' + names.length + ' bases, ' + total('mods') +
-    ' natural tiers, ' + total('essences') + ' essence upgrades, ' + total('replacements') + ' perfect replacements.');
+    ' natural tiers, ' + conditional + ' augment tiers, ' + total('essences') + ' essence upgrades, ' +
+    total('replacements') + ' perfect replacements.');

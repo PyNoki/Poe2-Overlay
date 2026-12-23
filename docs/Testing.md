@@ -2,7 +2,7 @@
 
 ## Master Crafter
 
-Normal builds embed the pinned JSON, scripts and styles. Node.js 18+ is needed for development checks. The three Node test files exercise real table weights, asymmetric spell blocking, hit and follow-up probabilities, economic stopping, import ambiguity, and dashboard handlers with in-memory controls. The C# tests verify feed freshness, conversion, snapshot escaping and packaging.
+Normal builds embed the pinned JSON, scripts and styles. Node.js 18+ is needed for development checks. The Node tests exercise table weights, conditional socket modifiers, asymmetric spell blocking, hit and follow-up probabilities, economic stopping, target imports, tier controls, and Divine Orb conversions as quotes expire. The C# tests verify feed freshness, conversion, snapshot escaping and packaging.
 
 ```powershell
 .\Build.ps1 -CraftTest
@@ -10,11 +10,14 @@ Normal builds embed the pinned JSON, scripts and styles. Node.js 18+ is needed f
 node Tests/CraftImport.js
 node Tests/CraftTest.js
 node Tests/CraftVerification.js
+node Tests/CraftPrices.js
 ```
 
-Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for an optional live preview in the same location. It queries the current trade league. Confirm the last-prefix example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and re-open with an offline connection. Paste a copied English sword in the Master Crafter tab and choose Plan this item. Confirm the review shows that base with no preselected targets. Try the Price check handoff, invalid clipboard text, and ordinary paste in a vendor editor.
+Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for a preview with current trade league prices. Choose the last-prefix worked example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and reopen with an offline connection.
 
-The [dataset generator](../Tools/BuildCraftData.mjs) reads versioned Craft of Exile data as JSON, validates pinned hashes, excludes non-natural influences and maps deterministic essence operations. `node Tools/BuildCraftData.mjs --check` fetches and verifies the snapshot. For offline builds pass `--cache <folder>` with the original data.json and english.json files. Review changed patch, labels, item rules, weight origins and hashes before changing pins. Regenerate without `--check`, recheck example IDs and independent reference sums, and run the full suite before distributing.
+Paste a copied English rare item in Master Crafter and choose **Plan a copy**. Check that the white base starts empty and its first roll is Transmutation. The copied tiers belong in **Target modifiers**. Switch to blue and paste a Magic starter of the same base. Verify the target stays intact. Change a tier and check the route. For a new custom craft, select level 75 Titan Mitts and search for projectile skills. Only Kolr’s Hunt should unlock the projectile skill tier. Check Divine costs with live and manual rates. Try the Price check handoff, invalid clipboard text and ordinary paste in a vendor editor.
+
+The [dataset generator](../Tools/BuildCraftData.mjs) reads versioned Craft of Exile data as JSON, validates pinned hashes, separates each socket-bound pool from natural affixes and maps deterministic essence operations. `node Tools/BuildCraftData.mjs --check` fetches and verifies the snapshot. For offline builds pass `--cache <folder>` with the original data.json and english.json files. Review changed patch, labels, item rules, weight origins and hashes before changing pins. Regenerate without `--check`, recheck example IDs and independent reference sums, and run the full suite before distributing.
 
 ## Overlay tests
 

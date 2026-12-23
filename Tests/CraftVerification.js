@@ -3,7 +3,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { pools } = require('../src/Resources/CraftData.json');
-const { solve, caps, sameGroup } = require('../src/Crafting/engine.js');
+const { solve, caps, sameGroup, withAugments, meets } = require('../src/Crafting/engine.js');
 
 const pool = name => pools.find(p => p.name === name);
 const sword = pool('One Hand Swords'), boots = pool('Boots (INT)'), gloves = pool('Gloves (STR)');
@@ -93,6 +93,64 @@ const magic = {rarity: 'Magic'};
 const roll = 'Perfect Orb of Augmentation';
 const melee = names(gloves, 'of Dueling');
 near(action(plan(gloves, names(gloves, 'Flaring'), melee, {...magic, level: 75}), roll).hit, 250 / 13450);
+
+// Check the pinned class tables for each distinct socket effect. Slot type,
+// defence and weapon subtypes matter even with the same rune installed.
+{
+    const verify = (p, name, kind, size, prefixWeight, suffixWeight) => {
+        const rune = p.augments.find(a => a.name === name);
+        assert.equal(rune.kind, kind);
+        assert.equal(rune.mods.length, size);
+        const sum = side => rune.mods.filter(m => m.side === side).reduce((n, m) => n + m.weight, 0);
+        assert.equal(sum('prefix'), prefixWeight);
+        assert.equal(sum('suffix'), suffixWeight);
+        return rune.mods;
+    };
+    for (const p of pools) {
+        const ids = new Set(p.mods.map(m => m.id));
+        for (const a of p.augments) for (const m of a.mods) {
+            assert(!ids.has(m.id), p.name + ' duplicate tier ' + m.id);
+            ids.add(m.id);
+            assert(m.weight > 0 && m.tier > 0 && m.level > 0 && m.groups.length && Array.isArray(m.tags));
+            if (a.kind === 'Destruction') assert.equal(m.side, 'suffix', 'Thrud prefixes retired in 1.0');
+        }
+    }
+    for (const name of ['Rings', 'Belts', 'Quivers', 'Tower Shields', 'Foci']) {
+        assert.deepEqual(pool(name).augments, []);
+    }
+    const marksman = verify(gloves, "Kolr's Hunt", 'Marksman', 28, 8000, 16500);
+    const decay = verify(gloves, "Katla's Gloom", 'Decay', 23, 10000, 12000);
+    const time = verify(boots, "Uhtred's Sidereus", 'Chronomancy', 17, 6000, 8000);
+    const soul = verify(pool('Body Armours (DEX)'), "Medved's Tending", 'Soul', 11, 3000, 2500);
+    verify(pool('Helmets (STR)'), "Vorana's Carnage", 'Berserking', 30, 13000, 16000);
+    const swordMods = verify(sword, "Thrud's Might", 'Destruction', 6, 0, 2750);
+    const bowMods = verify(pool('Bows'), "Thrud's Might", 'Destruction', 7, 0, 3250);
+    assert(!swordMods.some(m => m.tags.includes('mana')) && bowMods.some(m => m.tags.includes('mana')));
+    assert(soul.some(m => m.tags.includes('evasion')) && !soul.some(m => m.tags.includes('armour')));
+    assert(sameGroup(time.find(m => m.id === '17627'), boots.mods.find(m => m.name === "Hellion's")));
+    const [faster, slower] = decay.filter(m => m.groups.includes('LifeLeech'));
+    assert(sameGroup(faster, slower) && !meets(faster, slower) && !meets(slower, faster));
+    const projectile = marksman.find(m => m.text === '+2 to Level of all Projectile Skills');
+    assert.equal(projectile.tier, 1);
+    assert.equal(projectile.level, 65);
+    assert(sameGroup(projectile, gloves.mods.find(m => m.id === melee[0])));
+
+    // Level 75 Magic gloves have 13,450 eligible suffix weight for Perfect
+    // Augmentation. Marksman adds 6,500, including 500 for +2 projectiles.
+    const augmented = {...magic, level: 75, augments: ["Kolr's Hunt"]};
+    const start = names(gloves, 'Flaring'), target = [projectile.id];
+    assert(plan(gloves, start, target, magic).error);
+    assert(plan(gloves, start, target, {...augmented, augments: ["Katla's Gloom"]}).error);
+    assert(plan(gloves, [], target, {...augmented, level: 64}).error);
+    assert(plan(sword, [], physical, augmented).error);
+    const attempt = action(plan(gloves, start, target, augmented), roll);
+    near(attempt.hit, 500 / 19950);
+    assert(!attempt.rows.some(row => decay.some(m => m.id === row.add)));
+    const active = withAugments(gloves, augmented.augments);
+    assert.equal(withAugments(active, augmented.augments).mods.length, gloves.mods.length + 28);
+    assert.deepEqual(withAugments(active, []).mods, gloves.mods);
+}
+
 const speed = names(boots, "Hellion's");
 const fresh = plan(boots, names(boots, 'of Haast'), speed, magic);
 near(action(fresh, roll).hit, 1 / 6);

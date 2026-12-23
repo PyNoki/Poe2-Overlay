@@ -8,7 +8,7 @@ try {
         & ".\Tests\$test.exe"
         if ($LASTEXITCODE -ne 0) { throw "$test failed" }
     }
-    foreach ($script in 'CraftTest', 'CraftImport', 'CraftVerification') {
+    foreach ($script in 'CraftTest', 'CraftImport', 'CraftVerification', 'CraftPrices') {
         node ".\Tests\$script.js"
         if ($LASTEXITCODE -ne 0) { throw "$script failed" }
     }

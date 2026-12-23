@@ -35,11 +35,13 @@ internal static class CraftTest
             Require(panel.CanOpen && panel.PlannerText == copy, "Clean native paste, exclude personal note");
             panel.PasteText("unrelated clipboard value");
             Require(panel.PlannerText == null, "Invalid paste retained prior item");
-            foreach (var flag in new[] { "Corrupted", "Mirrored", "Unidentified", "Unmodifiable", "Sanctified" })
+            foreach (var flag in new[] { "Corrupted", "Mirrored", "Unmodifiable", "Sanctified" })
             {
                 panel.PasteText(copy + "\r\n" + flag);
-                Require(!panel.CanOpen && panel.PlannerText == null, "Ineligible gear " + flag);
+                Require(panel.CanOpen && panel.PlannerText.Contains(flag), "Missing target template " + flag);
             }
+            panel.PasteText(copy + "\r\nUnidentified");
+            Require(!panel.CanOpen && panel.PlannerText == null, "Unidentified target");
             panel.PasteText(copy + "\r\nFractured");
             Require(panel.CanOpen && panel.PlannerText.Contains("Fractured"), "Fracture was lost");
             panel.PasteText(copy.Replace("Rare", "Unique"));

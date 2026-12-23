@@ -11,6 +11,14 @@ const Crafter = (() => {
   const prevents = (held,roll) => sameGroup(held,roll) || !!held.blocks?.includes(roll.family);
   const meets = (a,b) => a.family === b.family && a.tier <= b.tier;
   const allMods = pool => [...new Map([...pool.mods, ...(pool.replacements || []).map(r => r.mod)].map(m => [m.id,m])).values()];
+  // Always derive the active roll table from the base pool. Repeated selections
+  // must not add weight, and disabling a rune must remove every tier it unlocked.
+  function withAugments(pool, names=[]) {
+    if (!pool?.augments?.length) return pool;
+    const extra = pool.augments.filter(r=>names.includes(r.name)).flatMap(r=>r.mods);
+    const native = pool.nativeMods || pool.mods;
+    return {...pool,nativeMods:native,mods:[...new Map([...native,...extra].map(m=>[m.id,m])).values()]};
+  }
   function caps(pool, base, rarity) {
     if (rarity === 'Normal') return [0,0];
     const rare = pool.caps?.[base] || (/^(Ruby|Emerald|Sapphire|Diamond|.*Jewel)s?$/i.test(pool.name) ? [2,2] : [3,3]);
@@ -33,6 +41,9 @@ const Crafter = (() => {
   }
   function check(pool, spec) {
     if (!pool || /Flask|Charm|Tablet|Waystone/i.test(pool.name)) return 'Choose supported equipment.';
+    if (spec.augments?.some(name=>!pool.augments?.some(r=>r.name===name)))
+      return 'Choose a socketed augment that works on this base.';
+    if (spec.augments) pool = withAugments(pool,spec.augments);
     if (spec.base && !pool.bases.includes(spec.base)) return 'Choose a base that belongs to this modifier pool.';
     if (!Number.isInteger(spec.level) || spec.level < 1 || spec.level > 100) return 'Enter an item level from 1 to 100.';
     if (!['Normal','Magic','Rare'].includes(spec.rarity)) return 'Only identified, modifiable Normal, Magic or Rare gear is supported.';
@@ -72,6 +83,7 @@ const Crafter = (() => {
   function solve(pool, spec) {
     const error = check(pool,spec);
     if (error) return {error};
+    if (spec.augments) pool = withAugments(pool,spec.augments);
     const prices = {...spec.prices,'Exalted Orb':1};
     const profit = [spec.now,spec.win,spec.miss].every(Number.isFinite);
     const restricted = profit || spec.limit != null;
@@ -95,6 +107,9 @@ const Crafter = (() => {
       if (!types.has(signature)) types.set(signature,types.size);
       byId.set(m.id, {...m,code:types.get(signature),s:sides.indexOf(m.side),good:isGoal(m)});
     }
+    // Group conflicts stay constant across currencies, tiers in a type and item states.
+    const reps = [...new Map([...byId.values()].map(m=>[m.code,m])).values()];
+    const conflicts = reps.map(held=>reps.map(roll=>prevents(held,roll)));
     const current = spec.mods.map(id => ({...byId.get(id),fractured:fractures.has(id),
       crafted:spec.crafted?.includes(id) || byId.get(id).weight===0}));
     const highest = new Map();
@@ -170,6 +185,29 @@ const Crafter = (() => {
       if (states.size > 240000) throw new Error('This search is too large. Start from a partially rolled base or disable tag omens.');
       const offers = [];
       const hasRoom = space(mods,rareCap);
+      // Different grades and omens change the distribution but lead to the
+      // same continuation after a given natural roll. Keep removal and fixed
+      // operations separate since those can change flags or lose a modifier.
+      const additions={Magic:[],Rare:[]};
+      const spare=hasRoom.slice();
+      for (const m of need) spare[sides.indexOf(m.side)]--;
+      function continuation(draw,part,rest,to,fracture,crafted) {
+        const m=draw.m;
+        if (part.remove?.good && part.failOnLoss) return {...empty,why:'The finish removed a requested modifier.'};
+        if (!m) return visit(rest,to);
+        if (part.remove || fracture || crafted)
+          return visit(rest.concat(fracture || crafted ? {...m,fractured:fracture,crafted} : m),to);
+        const next=additions[to];
+        if (next[m.code]) return next[m.code];
+        // No free slot on this side after reserving one per required group.
+        // A Perfect essence replacement can bypass this rule. Keep full
+        // explanations for the actual rolls displayed at the root.
+        if (!root && !perfect.length && !m.good && !spare[m.s]) return empty;
+        if (!need.length || (m.good && need.length===1)) {
+          if (to==='Rare' || !spec.rare) return done;
+        }
+        return next[m.code]=visit(rest.concat(m),to);
+      }
 
       // A roll is a distribution of distributions for Chaos (remove first, THEN redraw).
       function offer(items, parts, to, note, fracture=false) {
@@ -185,9 +223,7 @@ const Crafter = (() => {
           const rest = part.remove ? mods.filter(m => m!==part.remove) : mods;
           for (const draw of part.draws) {
             const prob = draw.w / total / parts.length;
-            const after = draw.m ? rest.concat(fracture || crafted ? {...draw.m,fractured:fracture,crafted} : draw.m) : rest;
-            const lost = part.remove?.good && part.failOnLoss;
-            const next = lost ? {...empty,why:'The finish removed a requested modifier.'} : visit(after,to);
+            const next = continuation(draw,part,rest,to,fracture,crafted);
             if (profit && next.p) wins.push({prob,next});
             p += prob*next.p;
             steps += prob*(next.steps || 0);
@@ -227,12 +263,12 @@ const Crafter = (() => {
       function fixed(m) { return [{m,w:1,tiers:[m],fixed:true}]; }
       function available(rest,to,floor) {
         const slots = space(rest,to==='Magic'?magicCap:rareCap);
-        return tables[floor].filter(g => slots[g.m.s]>0 && !rest.some(m => prevents(m,g.m)));
+        return tables[floor].filter(g => slots[g.m.s]>0 && !rest.some(m => conflicts[m.code][g.m.code]));
       }
       function addOrbs(index,to) {
         if (!weighted) return;
         const type = index === 2 ? 'Coronation' : 'Exaltation';
-        const tags = new Set(mods.flatMap(m => m.tags));
+        const tags = spec.homogeneous && new Set(mods.flatMap(m => m.tags));
         for (let i=0;i<3;i++) {
           const floor = (to==='Magic'?[0,44,70]:[0,35,50])[i];
           if (floor > spec.level) continue;
@@ -337,7 +373,7 @@ const Crafter = (() => {
     if (plan===done) return {complete:true,why:done.why};
     return plan;
   }
-  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames};
+  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames,withAugments};
 })();
 if (typeof module!=='undefined') module.exports = Crafter;
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {

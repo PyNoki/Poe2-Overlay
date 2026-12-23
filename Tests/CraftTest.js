@@ -71,22 +71,23 @@ const register = markup => {
   }
 };
 const el=id=>controls[id];
-let last;
+let last, request;
 const ctx={
   Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
-  document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},
+  document:{getElementById:el,querySelectorAll:()=>[],addEventListener(key,fn){this[key]=fn;}},
   localStorage:{getItem(){return null;},setItem(){}},
   setInterval(){},setTimeout(cb){cb();},clearTimeout(){},
   Worker:class {
     terminate(){}
     postMessage({pool,spec}) {
+      request=spec;
       last=C.solve(pool,spec);
       this.onmessage({data:last});
     }
   }
 };
 function launch(item) {
-  last=undefined;
+  last=request=undefined;
   controls={};
   register(read('planner.html'));
   el('catalog').textContent=JSON.stringify(data);
@@ -98,6 +99,13 @@ function launch(item) {
   vm.runInNewContext(read('dashboard.js'),ctx);
 }
 launch(null);
+assert.equal(last,undefined);
+assert.equal(el('base').value,'');
+assert.equal(el('source').textContent,'Custom craft');
+assert(el('addTarget').disabled);
+el('examples').value='example';
+el('examples').selectedIndex=1;
+el('examples').onchange();
 assert.match(el('result').html,/2\.99%/);
 assert.match(el('result').html,/12 ex/);
 assert.equal(action(last,'Greater Exalted Orb').fee,null);
@@ -139,25 +147,27 @@ el('paste').onclick();
 el('copied').value='Item Class: One Hand Swords\nRarity: Rare\nShortsword\n--------\nItem Level: 82\n--------\n175% increased Physical Damage\n<unknown>';
 el('read').onclick();
 assert(el('branches').hidden && el('review').html.includes('&lt;unknown&gt;'));
-assert.match(el('mods').html,/Merciless/);
+assert.match(el('targets').html,/Merciless/);
+assert.doesNotMatch(el('mods').html,/Merciless/);
 el('accept').onclick();
 assert.equal(el('review').html,'');
+assert.equal(request.rarity,'Normal');
+assert.equal(request.targets.join(','),'617');
 
-// A native copy goes directly to review without ever solving the demo.
+// A copied target never contributes affixes, fractures or crafting flags to the starter.
 const native='Item Class: One Hand Swords\nRarity: Rare\nShortsword\n--------\nItem Level: 83\n--------\n'+
   '{ Fractured Prefix Modifier "Merciless" (Tier: 1) }\n175(170-179)% increased Physical Damage';
 launch(native);
-assert.equal(last,undefined);
 assert.equal(el('examples').value,'');
 assert.equal(el('base').value,'Shortsword');
 assert.equal(el('level').value,83);
-assert.match(el('mods').html,/data-flag="fractures" data-id="617" checked/);
-assert.match(el('review').html,/Confirm copied affixes/);
-assert.match(el('targets').html,/Select the tiers/);
-assert(el('branches').hidden && !el('modal').open);
-el('accept').onclick();
-assert.equal(last,undefined);
-assert.equal(el('review').html,'');
+assert.equal(request.targets.join(','),'617');
+assert.equal(request.mods.length+request.crafted.length+request.fractures.length,0);
+assert.equal(el('rarity').value,'Normal');
+assert.match(el('review').html,/does not transfer/);
+assert.match(el('targets').html,/data-tier="617"/);
+assert(!el('branches').hidden && !el('modal').open);
+assert(last.actions.every(a=>a.name.endsWith('Orb of Transmutation')));
 
 // A rejected native copy stays editable. Tags in the text must never
 // create controls, including when an unmatched line appears in review.
@@ -177,6 +187,78 @@ assert(!el('modal').open && el('branches').hidden);
 assert.match(el('review').html,/&lt;\/textarea&gt;/);
 assert.equal(el('injected'),undefined);
 assert.equal(el('base').value,'Shortsword');
-assert.match(el('targets').html,/Select the tiers/);
+assert.match(el('targets').html,/Merciless/);
 assert.equal(last,undefined);
+
+// Recreate the six target tiers from the Wrapped Sandals screenshot.
+const boots='Item Class: Boots\nRarity: Rare\nBreeze Step\nWrapped Sandals\n--------\nItem Level: 82\n--------\n'+
+  '30% increased Movement Speed\n+37% to Fire Resistance\n+34% to Cold Resistance\n16% increased Rarity of Items found\n'+
+  '+39 to maximum Energy Shield\n86% increased Energy Shield';
+const blue="Item Class: Boots\nRarity: Magic\nCheetah's Wrapped Sandals\n--------\nItem Level: 82\n--------\n30% increased Movement Speed";
+function change(id,value) {el(id).value=value;el(id).onchange();}
+launch(boots);
+const targetIds='449,42,49,1183,198,250';
+assert.equal(request.targets.join(','),targetIds);
+assert.equal(request.mods.length,0);
+assert.equal(last.actions[0].name,'Perfect Orb of Transmutation');
+assert.match(el('result').html,/details open.*6 steps/);
+assert(el('starter').hidden);
+assert.equal((el('targets').html.match(/data-tier=/g)||[]).length,6);
+const tier=(old,value)=>el('targets').onchange({target:{dataset:{tier:old},value}});
+const prior=last.actions[0].p;
+tier('449','450');
+assert.equal(request.targets[0],'450');
+assert(last.actions[0].p<prior);
+tier('450','449');
+change('rarity','Magic');
+assert.equal(request.mods.length,1);
+assert(request.suggested && request.targets.includes(request.mods[0]));
+assert.equal(request.targets.join(','),targetIds);
+assert(last.actions.every(a=>!a.name.includes('Transmutation')));
+el('pasteBlue').onclick();
+el('copied').value=blue.replace('Wrapped Sandals','Sekhema Sandals');
+el('read').onclick();
+assert.match(el('issue').html,/same base/);
+el('copied').value=blue;
+el('read').onclick();
+assert(!request.suggested && request.mods.join(',')==='449');
+assert.match(el('targets').html,/✓ Met/);
+assert.match(el('result').html,/5 steps/);
+assert.equal(request.targets.join(','),targetIds);
+change('rarity','Normal');
+assert.equal(request.mods.length,0);
+assert.equal(request.targets.join(','),targetIds);
+assert.equal(last.actions[0].p,prior);
+el('clear').onclick();
+assert.equal(el('source').textContent,'Custom craft');
+assert.doesNotMatch(el('targets').html,/data-tier=/);
+change('pool','Gloves (STR)');
+change('base','Titan Mitts');
+const find=s=>{el('addTarget').onclick();el('find').value=s;el('find').oninput();return el('choices').html;};
+assert.doesNotMatch(find('projectile skills'),/of the Hunt/);
+assert.doesNotMatch(find('maximum energy shield'),/pickRow/);
+change('rune','1');
+assert.match(find('projectile skills'),/of the Hunt/);
+assert.doesNotMatch(find('projectile skills'),/Decay/);
+change('level','64');
+assert.doesNotMatch(find('projectile skills'),/\+2 to Level/);
+change('level','75');
+assert.match(find('projectile skills'),/\+2 to Level/);
+const pick=el('choices').html.match(/data-pick-tier="(\d+)"/)[1];
+el('choices').onchange({target:{dataset:{pickTier:pick},value:'17747'}});
+assert.equal(request.targets.join(','),'17747');
+assert.equal(request.augments.join(','),"Kolr's Hunt");
+assert(last.actions[0].rows.some(r=>r.add==='17747'));
+change('rune','0');
+assert(el('modal').open);
+el('dropRune').onclick();
+assert.doesNotMatch(el('targets').html,/of the Hunt/);
+assert.doesNotMatch(find('projectile skills'),/of the Hunt/);
+el('modal').close();
+const event={target:{tagName:'INPUT'},clipboardData:{getData(){return boots;}},preventDefault(){this.prevented=true;}};
+ctx.document.paste(event);
+assert(!event.prevented);
+event.target.tagName='BODY';
+ctx.document.paste(event);
+assert(event.prevented && request.targets.join(',')===targetIds);
 console.log('Craft state, route and dashboard handler tests passed.');
