@@ -41,6 +41,8 @@ function launch(rate,book=[],offline=false) {
       return last;
     }},
     CraftImport:require('../src/Crafting/import'),structuredClone,
+    CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
+    CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
     CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
     Date:class extends Date {static now(){return now;}},
     document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},

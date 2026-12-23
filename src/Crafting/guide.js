@@ -13,9 +13,9 @@ const CraftGuide = {
         <summary>Start a craft or copy a finished item</summary>
         <ol>
           <li><b>Set a target.</b> Paste a finished item with Ctrl+V. Keep the stats you need and choose the lowest tier you would accept. T2 accepts T2 or T1. Use Ctrl+Alt+C in game to separate hybrid affixes.</li>
-          <li><b>Choose your starting item.</b> Compare a blank white base with a blue one that already has the hardest roll. For a craft in progress, paste the actual item separately. Match the base and check its item level.</li>
+          <li><b>Choose your starting item.</b> Starting base compares white with the best single modifier and prefix / suffix pair from your targets. The purchase is separate. Confirm a blue start only if your item matches the listed tiers and has no extra rolls. Otherwise paste your actual item.</li>
           <li><b>Protect the keepers.</b> Include every essential affix in the targets. A planner lock excludes risky actions from consideration. Only an in-game effect such as a fracture can protect a roll in game.</li>
-          <li><b>Take one action.</b> Read the possible misses first. After rolling, record the actual result and check the new recommendation.</li>
+          <li><b>Take one action.</b> Follow Progression. Use Paste rolled item or choose the lost modifier, new stat and tier as applicable. Record the result once. Review any recovery before spending. A permanent fracture can brick the target. A spending limit or protection lock can also pause a route.</li>
         </ol>
         <p>Magic gear usually holds one prefix and one suffix. Rare gear usually holds three of each. Some rings change those limits. Count a hybrid with two stat lines as one affix. Implicits and socket bonuses use no ordinary affix slots.</p>
         ${sources(db('Item_Rarity','Rarity limits'),db('Rings','Special rings'),db('Modifiers','Modifier tables'))}

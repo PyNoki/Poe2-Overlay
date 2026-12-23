@@ -14,7 +14,7 @@ Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Wi
 
 Open **[Master Crafter](docs/Guide.md#master-crafter)** from the overlay or tray. Copy a finished item in game with **Ctrl+C**, press **Ctrl+V** in the overlay, then choose **Plan a copy**. Adjust the target tiers and start with a blank white base or a blue starter. Choose **Custom craft** to enter your own modifiers. Set your league in **Price check** for current currency quotes. Costs default to Divine Orbs when a rate is available.
 
-Use **Paste current item** in the dashboard to continue a craft with the same targets. **Protect target tiers** excludes actions that could remove a tier you already hit. The **Crafting guide** explains side omens, temporary blockers, Perfect Essences and when to stop. See the [sword walkthrough and ten crafting cases](docs/CraftingFieldNotes.md).
+**Starting base** compares the blank base with Magic items you could buy. Confirm only the rolls your item already has. Follow **Progression** one action at a time. Choose the modifier and tier or use **Paste rolled item** after a roll. The planner checks whether to continue, attempt a rescue or restart. **Protect target tiers** excludes actions that could remove a tier you already hit. See the [sword walkthrough and ten crafting cases](docs/CraftingFieldNotes.md).
 
 The installer is unsigned, so Windows may show an unknown publisher warning. Each [release](https://github.com/PyNoki/Poe2-Overlay/releases) includes a SHA-256 checksum for its installer.
 

@@ -74,13 +74,16 @@ const el=id=>controls[id];
 let last, request;
 const ctx={
   Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
+  CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
+  CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
   CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
   document:{getElementById:el,querySelectorAll:()=>[],addEventListener(key,fn){this[key]=fn;}},
   localStorage:{getItem(){return null;},setItem(){}},
   setInterval(){},setTimeout(cb){cb();},clearTimeout(){},
   Worker:class {
     terminate(){}
-    postMessage({pool,spec}) {
+    postMessage({pool,spec,kind,whitePlan}) {
+      if (kind==='starters') return this.onmessage({data:ctx.CraftStarters.compare(C,pool,spec,whitePlan)});
       request=spec;
       last=C.solve(pool,spec);
       this.onmessage({data:last});
@@ -202,7 +205,31 @@ const targetIds='449,42,49,1183,198,250';
 assert.equal(request.targets.join(','),targetIds);
 assert.equal(request.mods.length,0);
 assert.equal(last.actions[0].name,'Perfect Orb of Transmutation');
-assert.match(el('result').html,/details open.*6 steps/);
+assert.match(el('result').html,/One possible success.*6 steps/);
+assert(!el('basePlan').hidden && el('analysis').hidden);
+assert.match(el('basePlan').html,/Blue · two mods/);
+assert(el('recordNext').disabled);
+el('startwhite').onclick();
+assert(!el('progression').hidden && el('basePlan').hidden);
+assert.match(el('step').html,/Step 1/);
+// The Perfect orb's floor excludes the T2 starter, even though it
+// meets the objective. T1 can be recorded after this specific action.
+el('pasteRoll').onclick();
+el('rollCopy').value=blue;
+el('matchRoll').onclick();
+assert.match(el('matchResult').html,/does not match/);
+el('rollCopy').value=blue.replace('Cheetah','Hellion').replace('30%','35%');
+el('matchRoll').onclick();
+assert.match(el('matchResult').html,/35% increased Movement Speed/);
+assert.equal(request.mods.length,0);
+el('confirmRoll').onclick();
+assert.equal(request.mods.join(','),'450');
+assert.match(el('step').html,/Step 2/);
+assert.match(el('step').html,/Last roll/);
+el('undo').onclick();
+assert.equal(request.mods.length,0);
+assert(!el('progression').hidden);
+el('navStart').onclick();
 assert(el('starter').hidden);
 assert.equal((el('targets').html.match(/data-tier=/g)||[]).length,6);
 const tier=(old,value)=>el('targets').onchange({target:{dataset:{tier:old},value}});
@@ -211,11 +238,14 @@ tier('449','450');
 assert.equal(request.targets[0],'450');
 assert(last.actions[0].p<prior);
 tier('450','449');
-change('rarity','Magic');
-assert.equal(request.mods.length,1);
-assert(request.suggested && request.targets.includes(request.mods[0]));
+el('startpair').onclick();
+assert.equal(request.mods.length,2);
+assert(!request.suggested && request.mods.every(x=>request.targets.includes(x)));
 assert.equal(request.targets.join(','),targetIds);
 assert(last.actions.every(a=>!a.name.includes('Transmutation')));
+change('rarity','Magic');
+assert.doesNotMatch(el('mods').html,/data-edit=/);
+assert.match(el('step').html,/Paste my blue item/);
 el('pasteBlue').onclick();
 el('copied').value=blue.replace('Wrapped Sandals','Sekhema Sandals');
 el('read').onclick();
@@ -296,8 +326,16 @@ while(!last.ready && --safety) {
 }
 assert(last.ready && !last.complete && safety>0);
 assert.equal(request.mods.length,5);
-assert.match(el('reveal').html,/Record hit/);
-assert.match(el('reveal').html,/Omen of Light/);
+assert.match(el('wellNow').html,/Select the actual roll/);
+assert.match(el('wellNow').html,/Other results/);
+assert(!el('wonTier').value);
+change('wonTier','1209');
+el('wonWell').onclick();
+assert.equal(request.desecrated.join(','),'1209');
+assert(last.obstacle && !last.complete && last.actions.some(a=>a.name.includes('Light')));
+el('undo').onclick();
+assert(last.ready && !request.desecrated.length);
+assert.match(el('wellNow').html,/Omen of Light/);
 change('bone','Ancient Rib');
 change('echoes','yes');
 el('lostWell').onclick();
@@ -407,4 +445,21 @@ el('rolls').onclick({target:{dataset:{roll:'0'}}});
 assert(request.usedPerfect && request.crafted.includes('15057'));
 el('undo').onclick();
 assert(!request.usedPerfect);
+worked(2);
+assert.match(el('step').html,/Recovery available/);
+assert.match(el('step').html,/Omen of Whittling/);
+const irreversible=last.actions.findIndex(a=>a.name==='Sovereign Iron');
+el('alternatives').onclick({target:{dataset:{action:String(irreversible)}}});
+assert.match(el('step').html,/permanently blocking/);
+el('rollSearch').value='Flaming';
+el('rollSearch').oninput();
+const badRow=last.actions[irreversible].rows.findIndex(r=>r.add==='521');
+el('rolls').onclick({target:{dataset:{roll:String(badRow)}}});
+assert.match(el('step').html,/Brick for this target/);
+assert.doesNotMatch(el('step').html,/id="recordNext"/);
+el('newBase').onclick();el('startwhite').onclick();el('confirmStart').onclick();
+assert.equal(request.mods.length,0);
+assert.equal(request.targets.length,5);
+assert.equal(request.fractures.length,0);
+assert.equal(el('history').html,'');
 console.log('Craft state, route and dashboard handler tests passed.');

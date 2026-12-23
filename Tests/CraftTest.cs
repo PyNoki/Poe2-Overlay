@@ -61,6 +61,8 @@ internal static class CraftTest
         Require(html.Contains("One Hand Swords") && html.Contains("const Crafter =") &&
             html.Contains("const CraftImport =") && html.Contains("const CraftGuide =") &&
             html.Contains("const CraftBlockers =") && html.Contains("const DoubleExalt =") &&
+            html.Contains("const CraftProgress =") && html.Contains("const CraftRecovery =") &&
+            html.Contains("const CraftStarters =") && html.Contains("const CraftArt =") &&
             html.Contains("function renderPlan()"), "Incomplete embedded dashboard");
         Require(!html.Contains("/*DATA*/") && !html.Contains("/*STYLE*/") && !html.Contains("/*SNAPSHOT*/"), "Unexpanded placeholders");
         var stub = new CraftMarket(attempt);

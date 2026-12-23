@@ -107,12 +107,18 @@
     pool=Crafter.withAugments(poolOf(spec.pool),spec.augments);
     index=new Map(Crafter.allMods(pool).map(m=>[m.id,m]));
   }
-  function load(item,example='',review=null) {
+  function load(item,example='',review=null,pane=null) {
     spec=structuredClone(item);
     spec.augments??=[];
     spec.desecrated??=[];
     spec.protected??=[];
     spec.protect??=true;
+    if (spec.suggested) {
+      // Older saved copies may contain an unconfirmed example starter.
+      spec.mods=[];spec.suggested=false;
+      for (const key of flags) spec[key]=[];
+    }
+    screen=pane || (spec.rarity==='Normal' && !log.length?'start':'play');
     setPool();
     draft=review;
     $('pool').value=spec.pool;
@@ -163,12 +169,9 @@
   };
   for (const id of ['base','level']) $(id).onchange=()=>{resetValue();edited();};
   $('rarity').onchange=()=>{
-    // Starting over must never put a finished target's affixes on a blank base.
-    const blue=$('rarity').value==='Magic';
-    const seed=blue && spec.copied && spec.targets.map(id=>index.get(id)).filter(m=>m.weight && m.id!==spec.well && m.level<=spec.level)
-      .sort((a,b)=>a.weight-b.weight || b.level-a.level)[0];
-    spec.mods=seed?[seed.id]:[];
-    spec.suggested=!!seed;
+    // Shopping suggestions never become held modifiers without confirmation.
+    screen=$('rarity').value==='Magic'?'play':'start';
+    spec.mods=[];spec.suggested=false;
     for (const key of flags) spec[key]=[];
     spec.usedPerfect=false;
     if (draft?.starter) draft=null;
@@ -179,8 +182,9 @@
   $('refresh').onclick=edited;
   $('addMod').onclick=()=>choose('mods');
   $('addTarget').onclick=()=>choose('targets');
+  const priceBand=()=>spec.level<75?'<75':spec.level<80?'75-79':spec.level>=83?'83+':String(spec.level);
   function showBand() {
-    const band=spec.level<75?'<75':spec.level<80?'75-79':spec.level>=83?'83+':String(spec.level);
+    const band=priceBand();
     const b = market.bases?.[spec.base]?.[band];
     $('band').innerHTML = b && spec.rarity==='Normal' && !spec.augments.length && !spec.astrid && Date.now() - Date.parse(b.Day) < 3*86400000 ?
       `<p>POE2WAY · Normal iLvl ${esc(band)} · ${b.Listings} listings, ${esc(b.From)} to ${esc(b.Day)}.</p>
@@ -299,9 +303,7 @@
     $('pasteCurrent').disabled=!spec.base || !spec.targets.length;
     $('inProgress').hidden=spec.rarity!=='Rare';
     $('starterTitle').textContent=blue?'Blue starter':'Current modifiers';
-    $('starterHelp').innerHTML=blue && !log.length?`<p>${spec.suggested?
-      'Suggested start based on low roll weight. Find a blue base with this modifier or change it to match yours.':
-      'Enter the modifiers already on your blue base. It can have one prefix and one suffix.'}</p>`:'';
+    $('starterHelp').innerHTML=blue && !log.length?'<p>Only enter modifiers already on your blue item. Include unwanted rolls too.</p>':'';
     $('pasteBlue').hidden=!blue;
     $('addMod').textContent=blue?'+ Add starter modifier':'+ Add current modifier';
     $('addMod').hidden=white || occupied.length>=slots[0]+slots[1];
@@ -375,7 +377,7 @@
     $('history').innerHTML=log.length?`<div class="line"><details><summary>${log.length} recorded steps · ${log.some(x=>x.fee==null)?'cost incomplete':amount(log.reduce((n,l)=>n+l.fee,0))} spent</summary>
       ${log.map((l,i)=>`<p>${i+1}. ${esc(l.name)} · ${amount(l.fee)} → ${esc(l.text)}</p>`).join('')}</details>
       <button class="tiny" id="undo">Undo last roll</button></div>`:'';
-    if ($('undo')) $('undo').onclick=()=>load(log.pop().before);
+    if ($('undo')) $('undo').onclick=()=>load(log.pop().before,'',null,'play');
   }
   function clearFlags(id) {
     for (const key of flags) spec[key]=spec[key].filter(x=>x!==id);
@@ -450,16 +452,153 @@
     };
   }
   const workerUrl=typeof Worker==='function' && URL.createObjectURL ?
-      URL.createObjectURL(new Blob([$('engine').textContent],{type:'text/javascript'})) : null;
+      URL.createObjectURL(new Blob([$('engine').textContent,'\n',$('starters').textContent],{type:'text/javascript'})) : null;
   const warning = t => `<div class="notice">${esc(t)}</div>`;
+  let screen='start',baseWorker=null,comparison=null;
+  const context=()=>({spec,plan,pool,index,view,log});
+  const flow=CraftProgress.create({$,esc,htmlMod,pct,amount,C:Crafter,R:CraftRecovery,art:CraftArt,
+    record:recordRow,paste:mode=>pasteDialog('','',mode),show,selectAction,begin,inspect:inspectRoll,
+    restart:()=>show('start',true),enableRescue:()=>{$('repair').checked=true;edited();}});
+  const views={start:'navStart',play:'navPlay',math:'navMath',sale:'navSale'};
+  for (const [key,id] of Object.entries(views)) $(id).onclick=()=>show(key,true);
+  function show(key,scroll=false) {
+    screen=key;
+    for (const [name,id] of Object.entries(views)) $(id).setAttribute?.('aria-pressed',name===key?'true':'false');
+    $('basePlan').hidden=key!=='start';
+    $('progression').hidden=key!=='play';
+    $('analysis').hidden=$('mathExtras').hidden=$('notes').hidden=key!=='math';
+    $('sale').hidden=key!=='sale';
+    if (key==='start' && plan && !comparison && !baseWorker) compareStarts();
+    if (scroll) $('bench').scrollIntoView({block:'start'});
+  }
+  function idle(title,message) {
+    const blue=spec.rarity==='Magic' && !spec.mods.length && spec.base && spec.targets.length;
+    const content=`<section class="startView"><div class="gearHead"><div class="itemArt">${CraftArt.item(pool.name)}</div>
+      <div><span class="eyebrow">Master Crafter</span><h2>${esc(title)}</h2></div></div>
+      <p>${esc(message)}</p>`;
+    $('basePlan').innerHTML=content+`<div class="actions wrapActions"><button id="emptyPaste" class="primary">Paste target</button>
+      <button id="emptyCustom">${spec.base?'Add target modifier':'Choose a base'}</button></div>
+      <div class="walk"><div><b>1</b>Choose a white or blue item</div><div><b>2</b>Use one currency</div><div><b>3</b>Record what rolled</div></div></section>`;
+    $('emptyPaste').onclick=()=>pasteDialog();
+    $('emptyCustom').onclick=()=>spec.base?choose('targets'):$('base').focus();
+    $('step').innerHTML=content+(blue?'<button id="enterBlue" class="primary">Paste my blue item</button> <button id="enterMod">Add a modifier</button> ':
+      '')+'<button id="returnStart">Starting base</button></section>';
+    if (blue) {
+      $('enterBlue').onclick=()=>pasteDialog('','',true);
+      $('enterMod').onclick=()=>choose('mods');
+    }
+    $('returnStart').onclick=()=>show('start',true);
+  }
+  function compareStarts() {
+    if (baseWorker || comparison) return;
+    $('basePlan').innerHTML='<section class="working">Comparing white bases, single mods and prefix / suffix pairs…</section>';
+    const request={kind:'starters',pool,spec:{...spec,prices:{...quoteMap(),...overrides}},
+      whitePlan:spec.rarity==='Normal' && !plan?.profit?plan:null};
+    function finish(report) {
+      comparison=report;
+      flow.starters(context(),report);
+      if (!$('baseOptions') || !report.white || spec.augments.length || spec.astrid || spec.mods.length || log.length) return;
+      const band=priceBand();
+      // These bases share the roll pool. Their implicits and defences may
+      // differ, so show prices separately and never change the user's base.
+      const priced=pool.bases.filter(n=>!pool.caps?.[n]).map(name=>({name,q:market.bases?.[name]?.[band]}))
+        .filter(({q})=>positive(q?.Exalted) && Date.now()-Date.parse(q.Day)<3*86400000)
+        .sort((a,b)=>a.q.Exalted-b.q.Exalted);
+      if (!priced.length) return;
+      const selected=priced.find(x=>x.name===spec.base);
+      const cheapest=priced[0];
+      const label=selected?`${esc(spec.base)} · ${amount(selected.q.Exalted)}`:`No median for ${esc(spec.base)}`;
+      $('baseOptions').innerHTML=`<details><summary>White base prices · ${label}</summary>
+        <p>Keep ${esc(spec.base)} to match the base. The lowest listed median for this modifier pool is ${amount(cheapest.q.Exalted)} for ${esc(cheapest.name)}. Check base stats and implicits before switching.</p>
+        <small>POE2WAY · Item level ${esc(band)} · listing medians</small>
+        ${table(['Base','Listings','Median',''],priced.map(({name,q},i)=>`<tr><td>${esc(name)}</td><td>${q.Listings}</td><td>${amount(q.Exalted)}</td>
+          <td>${name===spec.base?'Selected':`<button class="tiny" data-basepick="${i}">Use base</button>`}</td></tr>`).join(''))}</details>`;
+      $('baseOptions').onclick=e=>{
+        const picked=priced[e.target.dataset.basepick];
+        if (!picked) return;
+        $('base').value=picked.name;$('base').onchange();
+      };
+    }
+    function local() {
+      try { finish(CraftStarters.compare(Crafter,pool,request.spec,request.whitePlan)); }
+      catch (error) { finish({error:error.message}); }
+    }
+    if (!workerUrl) return local();
+    try { baseWorker=new Worker(workerUrl); }
+    catch { return local(); }
+    const running=baseWorker;
+    running.onmessage=({data})=>{
+      if (running!==baseWorker) return;
+      running.terminate();baseWorker=null;
+      finish(data);
+    };
+    running.onerror=()=>{
+      if (running!==baseWorker) return;
+      running.terminate();baseWorker=null;
+      local();
+    };
+    running.postMessage(request);
+  }
+  function begin(mods,manual=false) {
+    const blue=manual || !!mods.length;
+    const run=()=>{
+      const start={...spec,mods,rarity:blue?'Magic':'Normal',usedPerfect:false,suggested:false,
+        repair:log.length?true:spec.repair};
+      for (const key of flags) start[key]=[];
+      if (spec.mods.length || blue || log.length) {start.now=null;start.miss=null;}
+      log=[];
+      load(start,'',draft?.starter?null:draft,'play');
+      show('play',true);
+    };
+    if (!log.length && !spec.mods.length) return run();
+    modal('Start on a different item?',`<p>Keep the targets and replace this item with the selected ${blue?'blue':'white'} base. This clears recorded steps, current value and failed exit value.</p>
+      <button class="primary" id="confirmStart">Start new attempt</button> <button id="cancelStart">Keep this item</button>`);
+    $('confirmStart').onclick=()=>{close();run();};
+    $('cancelStart').onclick=close;
+  }
+  function inspectRoll(a,text='') {
+    const previous=plan;
+    modal('Paste the item after this step',`<p>Copy the updated ${esc(spec.base)} with Ctrl+Alt+C. We’ll check for one result of ${esc(a.name)}. Your targets and history stay in place.</p>
+      <textarea id="rollCopy" aria-label="Updated item text" maxlength="65536" placeholder="Paste the full item here…"></textarea>
+      <div id="matchResult"></div><button class="primary full" id="matchRoll">Check this roll</button>
+      <button class="text" id="replaceGoal">Use as a new target instead</button>`);
+    $('rollCopy').value=text;
+    $('rollCopy').focus();
+    $('replaceGoal').onclick=()=>pasteDialog($('rollCopy').value);
+    const changed=()=>previous!==plan || a!==plan?.actions?.[view];
+    const stale=()=>{$('matchResult').innerHTML=warning('The recommendation changed. Recheck the action before recording.');};
+    $('rollCopy').oninput=()=>{$('matchResult').innerHTML='';};
+    $('matchRoll').onclick=()=>{
+      if (changed()) return stale();
+      const copy=$('rollCopy').value;
+      const item=CraftImport.parse(copy,data);
+      const match=CraftProgress.identify(Crafter,CraftRecovery,pool,spec,a,item);
+      if (match.error) {$('matchResult').innerHTML=warning(match.error);return;}
+      const row=a.rows[match.i];
+      $('matchResult').innerHTML=`<div class="selection"><small>Verified one outcome</small>
+        ${row.remove?`<p class="red">Lost ${htmlMod(index.get(row.remove))}</p>`:''}
+        ${row.add?`<p>Added ${htmlMod(index.get(row.add))}</p>`:''}
+        <button class="primary full" id="confirmRoll">Record &amp; recalculate</button></div>`;
+      $('confirmRoll').onclick=()=>{
+        if (changed() || $('rollCopy').value!==copy) return stale();
+        close();recordRow(match.i);
+      };
+    };
+    if (text) $('matchRoll').onclick();
+  }
   function calculate(delay=0) {
     clearTimeout(debounce);
     if (worker) { worker.terminate(); worker=null; }
+    if (baseWorker) {baseWorker.terminate();baseWorker=null;}
+    comparison=null;
     quoteStatus();
     plan=null; view=0;
     $('tactics').innerHTML='';
+    $('profitSummary').innerHTML='';
     $('reveal').innerHTML='';
+    $('wellNow').innerHTML='';
     $('branches').hidden=true;
+    show(screen);
     if (!spec.base || !spec.targets.length && !draft?.lines.length) {
       $('result').innerHTML=`<section class="hero"><div class="eyebrow">Plan a craft</div>
         <h2 class="decision">${spec.base?'Choose your target modifiers':'What would you like to craft?'}</h2>
@@ -467,19 +606,24 @@
         <p>Start from a blank white base or a blue item with one prefix, one suffix, or both. The plan updates after each roll you record.</p>
         <button id="startPaste" class="primary">Paste target</button></section>`;
       $('startPaste').onclick=()=>pasteDialog();
+      idle('Set your target',spec.base?'Add a target modifier in the workbench.':'Choose equipment and a base, or paste a finished item to copy.');
       return;
     }
     const invalid=draft?.lines.length?(draft.issues?.[0]||'Add the missing modifiers or choose which targets to keep.'):
       spec.rarity==='Magic' && !spec.mods.length && !log.length?'Add or paste the modifiers already on your blue starter.':Crafter.check(pool,spec);
     if (invalid) {
       $('result').innerHTML=`<section><h2>Check the item</h2><p>${esc(invalid)}</p></section>`;
+      idle('Check your item',invalid);
+      if (spec.rarity==='Magic' && !spec.mods.length && !draft?.lines.length) compareStarts();
       return;
     }
     if (/^(Claws|Flails|One Hand Axes|Two Hand Axes)$/.test(pool.name)) {
+      idle('Reference only','Current league availability is unverified for this class.');
       $('result').innerHTML='<section><h2>Reference only</h2><p>Current league availability is unverified for this class. Use the picker to inspect the data.</p></section>';
       return;
     }
     $('result').innerHTML='<section><h2>Calculating branches…</h2><p>Checking blockers, available tiers and follow-up costs.</p></section>';
+    $('step').innerHTML=$('basePlan').innerHTML='<section class="working">Checking legal rolls, costs and blockers…</section>';
     debounce=setTimeout(()=>{
       const request={pool,spec:{...spec,prices:{...quoteMap(),...overrides}}};
       const local=()=>{
@@ -515,7 +659,7 @@
         (removed?'<small>Lose '+esc(removed.groups.join(' / '))+'</small>':'')+
         (m?htmlMod(m):'Removal only')+'</td><td class="num">'+pct(x.odds)+'</td></tr>';
     }
-    return n>1?'<details open><summary>Step-by-step example · '+n+' steps · '+amount(total)+'</summary><p>One successful sequence. Each chance applies to that specific roll. Record your actual roll in Outcomes to update the plan.</p>'+
+    return n>1?'<details><summary>One possible success · '+n+' steps · '+amount(total)+'</summary><p>This example assumes specific rolls. Follow Progression and record the actual result after each step.</p>'+
       table(['Step','Use','Example result','Odds'],steps)+'</details>':'';
   }
   function renderWell(path) {
@@ -527,11 +671,18 @@
       if (x.remove) desecrated=desecrated.filter(id=>id!==x.remove);
       if (x.add) held.push(index.get(x.add));
     }
-    const ready=plan.ready, area=$('reveal');
+    const ready=plan.ready, area=$(ready?'wellNow':'reveal');
     const guide=Crafter.wellOptions(pool,{...spec,desecrated},target,held,{...quoteMap(),...overrides});
     if (!guide) {area.innerHTML=warning('The required slot or modifier group is blocked. Do not apply a bone.');return;}
-    const eligible=target.abyss?[target]:tierChoices(target).filter(m=>Crafter.meets(m,target));
     const selected=guide.options.find(o=>o.bone===spec.bone)||guide.options[0];
+    // Include an actual miss. This is a list of possible selections to
+    // record, not a prediction of the three choices the game will show.
+    const offered=ready?[...(pool.nativeMods||pool.mods),...(pool.desecrated||[])].filter(m=>
+      m.side===target.side && m.level<=spec.level && !held.some(h=>Crafter.prevents(h,m)) &&
+      (!selected.bone.startsWith('Ancient') || m.level>=40 || m.abyss)):[];
+    const menu=hit=>offered.filter(m=>Crafter.meets(m,target)===hit)
+      .sort((a,b)=>a.family===b.family?a.tier-b.tier:a.text.localeCompare(b.text))
+      .map(m=>`<option value="${m.id}">${m.abyss?'Abyss':'T'+m.tier} · ${esc(m.text)} · ${esc(m.name)}</option>`).join('');
     const costs=[selected.fee,...(spec.echoes?[guide.echoes]:[])];
     const price=costs.some(x=>x==null)?null:costs.reduce((s,n)=>s+n,0);
     const retry=price==null || guide.resetFee==null?null:price+guide.resetFee;
@@ -551,14 +702,16 @@
         if (retry!=null) economics+=`<p>If every miss is removed and you repeat on the same base, each attempt needs a hit chance above <b>${pct(retry/(margin+guide.resetFee))}</b> to break even.</p>`;
       }
     }
-    const controls=ready?`<div class="fields">
-      <label class="field">Chosen reveal<select id="wonTier">
-        ${eligible.map(m=>`<option value="${m.id}">${m.abyss?'Abyss':'T'+m.tier} · ${esc(m.text)}</option>`).join('')}
-      </select></label></div>
-      <div class="actions"><button id="wonWell" class="primary">Record hit</button>
-      <button id="lostWell">Record miss after Light + Annul</button></div>`:'';
+    const controls=ready?`<div class="rollForm"><h2>What did you choose?</h2>
+      <label class="field">Revealed modifier<select id="wonTier">
+        <option value="">Select the actual roll…</option>
+        <optgroup label="Meets the target">${menu(true)}</optgroup>
+        <optgroup label="Other results">${menu(false)}</optgroup>
+      </select></label><p id="wellCheck"></p>
+      <div class="actions wrapActions"><button id="wonWell" disabled class="primary">Record &amp; recalculate</button>
+      <button id="lostWell">Already removed a miss with Light + Annul</button></div></div>`:'';
     area.innerHTML=`<section><div class="eyebrow">${ready?'Base ready':'After the example steps'} · Well of Souls</div>
-      <h2 class="decision">${esc(selected.bone)} · ${target.side}</h2>
+      <div class="gearHead">${CraftArt.currency(selected.bone)}<h2 class="decision">${esc(selected.bone)} · ${target.side}</h2></div>
       <p>${htmlMod(target)} · ${esc(target.name)}</p>
       <div class="fields">
         <label class="field">Bone and side control<select id="bone">
@@ -582,18 +735,24 @@
     $('bone').onchange=()=>{spec.bone=$('bone').value;renderWell(path);};
     $('echoes').onchange=()=>{spec.echoes=$('echoes').value==='yes';renderWell(path);};
     if (!ready) return;
-    $('wonTier').value=target.id;
-    function record(success) {
-      const chosen=eligible.find(m=>m.id===$('wonTier').value);
-      if (success && !chosen) return;
-      const items=selected.items.concat(spec.echoes?['Omen of Abyssal Echoes']:[],success?[]:guide.reset);
-      log.push({before:structuredClone(spec),name:items.join(' + '),fee:success?price:retry,
-        text:success?chosen.text:'Miss removed · same open slot'});
-      if (success) {
+    const selectedMod=()=>offered.find(m=>m.id===$('wonTier').value);
+    $('wonTier').onchange=()=>{
+      const m=selectedMod();
+      $('wonWell').disabled=!m;
+      $('wellCheck').textContent=!m?'':Crafter.meets(m,target)?'Target hit.':'Record this before removing it to check your recovery options.';
+    };
+    function record(kept) {
+      const chosen=kept && selectedMod();
+      if (kept && !chosen) return;
+      const items=selected.items.concat(spec.echoes?['Omen of Abyssal Echoes']:[],kept?[]:guide.reset);
+      log.push({before:structuredClone(spec),name:items.join(' + '),fee:kept?price:retry,
+        text:kept?chosen.text:'Miss removed · same open slot'});
+      if (kept) {
         spec.mods.push(chosen.id);spec.desecrated=[chosen.id];
+        spec.now=null;
       }
-      load(spec);
-      $('history').scrollIntoView({block:'start'});
+      load(spec,'',null,'play');
+      show('play',true);
     }
     $('wonWell').onclick=()=>record(true);
     $('lostWell').onclick=()=>record(false);
@@ -692,11 +851,23 @@
     if (body) area.innerHTML=`<section>${body}</section>`;
     if (finish) $('reserveWell').onclick=()=>{
       spec.well=need[0].id;spec.bone=finish.bone;spec.echoes=false;edited();
-      $('result').scrollIntoView({block:'start'});
+      show('play',true);
     };
   }
   function renderPlan() {
     $('reveal').innerHTML='';
+    flow.next(context());
+    const top=plan.actions?.[0];
+    if (plan.profit && top?.p) {
+      $('profitSummary').innerHTML=`<div class="selection">
+        <h3 class="${plan.stop?'gold':'mint'}">${plan.stop?'Sell now':esc(top.name)}</h3>
+        <p>${gain(top.edge)} expected vs selling · ${pct(top.outperform)} to beat selling · ${amount(top.mean)} mean spend</p>
+        <button class="text" id="profitAction">Review the plan</button></div>`;
+      $('profitAction').onclick=()=>{if (view) selectAction(0);else show('play',true);};
+    } else if (plan.profit || plan.ready || plan.reveal || plan.error || plan.complete) {
+      $('profitSummary').innerHTML=`<p>${esc(plan.reveal?'Check the Well costs and break-even chance in Progression.':plan.why || plan.error || '')}</p>`;
+    }
+    if (screen==='start') compareStarts();
     if (plan.ready) {
       $('branches').hidden=true;
       $('result').innerHTML='<section class="hero"><h2>Ready for desecration</h2><p>'+esc(plan.why)+'</p></section>';
@@ -808,7 +979,7 @@
   }
   function selectAction(i) {
     view=i;$('filter').value='';$('status').value='';tab('outcomes');renderPlan();
-    $('result').scrollIntoView({block:'start'});
+    show('play',true);
   }
   function tab(id) {
     for (const b of document.querySelectorAll('[data-tab]')) {
@@ -820,30 +991,17 @@
   $('status').onchange=renderRolls;
   $('filter').oninput=renderRolls;
   $('alternatives').onclick=e=>{if (e.target.dataset.action!=null) selectAction(+e.target.dataset.action);};
-  $('rolls').onclick=e=>{
-    if (e.target.dataset.roll==null || !plan) return;
-    const a=plan.actions[view], r=a.rows[+e.target.dataset.roll];
+  function recordRow(i) {
+    const a=plan?.actions?.[view], r=a?.rows[i];
+    if (!r) return;
     const text=[r.remove?'Lost '+index.get(r.remove).text:'',r.add?index.get(r.add).text:''].filter(Boolean).join(' · ');
     log.push({before:structuredClone(spec),name:a.name,fee:a.fee,text,stop:r.status==='Stop'});
-    if (r.remove) {
-      spec.mods=spec.mods.filter(id=>id!==r.remove);
-      clearFlags(r.remove);
-    }
-    if (r.add) {
-      spec.mods.push(r.add);
-      if (r.crafted) spec.crafted.push(r.add);
-      if (r.crafted && r.remove) spec.usedPerfect=true;
-      if (r.fracture) spec.fractures.push(r.add);
-    }
-    spec.rarity=r.rarity;spec.suggested=false;
-    // At a new decision point, never assume a salvage price is the sale value.
-    if (plan.profit || plan.reveal) spec.now=null;
-    if (r.status==='Stop' || r.remove && !r.crafted) spec.repair=false;
-    load(spec);
-    $('history').scrollIntoView({block:'start'});
+    load(CraftRecovery.after(Crafter,pool,spec,r),'',null,'play');
+    show('play',true);
+  }
+  $('rolls').onclick=e=>{
+    if (e.target.dataset.roll!=null) recordRow(+e.target.dataset.roll);
   };
-
-
   function reviewCopy(item,starter=false) {
     log=[];
     const {pool:name,base,level,rarity,mods,augments,fractures,crafted,warnings,lines}=item;
@@ -859,7 +1017,7 @@
       const origin={fractures,crafted,desecrated:item.desecrated||[],rolls:item.rolls};
       load({...blank(name),base,level,augments,targets:mods,origin,copied:rarity!=='Normal',rare:rarity!=='Magic'},'',review);
     }
-    $(lines.length?'review':'source').scrollIntoView({block:lines.length?'center':'start'});
+    $(lines.length?'review':'bench').scrollIntoView({block:lines.length?'center':'start'});
   }
   function pasteDialog(text='',error='',starter=false) {
     const current=starter==='current';
@@ -896,6 +1054,9 @@
     const text=e.clipboardData?.getData('text/plain');
     if (!text || !/^(item class|rarity):/i.test(text.trim())) return;
     e.preventDefault();
+    if (screen==='play' && plan?.actions?.[view]?.p && (!plan.stop || view)) {
+      inspectRoll(plan.actions[view],text);return;
+    }
     const item=CraftImport.parse(text,data,{target:true});
     if (item.error) pasteDialog(text,item.error);
     else reviewCopy(item);

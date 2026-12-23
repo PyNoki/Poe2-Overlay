@@ -208,6 +208,9 @@ const Crafter = (() => {
       const diff = score(b)-score(a);
       if (Math.abs(diff)>1e-13) return diff;
       if (Math.abs(b.p-a.p)>1e-13) return b.p-a.p;
+      // At equal finish odds favour the rescue that leaves a miss
+      // removable. Profit mode still compares each action's net return.
+      if (spec.protect && a.brick!==b.brick) return a.brick-b.brick;
       return (a.mean ?? Infinity)-(b.mean ?? Infinity) || a.steps-b.steps || a.items.length-b.items.length;
     }
     function space(mods,cap) {
@@ -289,7 +292,7 @@ const Crafter = (() => {
         if ((restricted && fee == null) || (spec.limit != null && fee > spec.limit)) return;
         const name = items.join(' + ');
         const crafted = items.some(item => item.includes('Essence of '));
-        let p=0, mean=fee, max=0, hit=0, dead=0, steps=1, path=null, branchMass=0, risk=0, immediate=0;
+        let p=0, mean=fee, max=0, hit=0, dead=0, brick=0, steps=1, path=null, branchMass=0, risk=0, immediate=0;
         const rows = [], wins = [];
         for (const part of parts) {
           const total = part.draws.reduce((n,x) => n+x.w,0);
@@ -317,9 +320,16 @@ const Crafter = (() => {
             const progress = !!draw.m?.good && !part.remove?.good;
             if (progress) hit += prob;
             if (!next.p) dead += prob;
+            // A mark is offered only on items without an existing fracture.
+            // A bad roll is permanent if it consumes a required slot or
+            // blocks a missing family, even after all other rolls are cleared.
+            const permanent=fracture && !draw.m.good && (
+              spec.targets.filter(id=>byId.get(id).s===draw.m.s).length>=rareCap[draw.m.s] ||
+              need.some(t=>prevents(draw.m,t)) || !!(reveal && prevents(draw.m,reveal)));
+            if (permanent) brick+=prob;
             const status = next === done ? (reveal?'Ready':'Finish') : !next.p ? 'Stop' : progress ? 'Hit' : 'Continue';
             for (const m of draw.tiers) rows.push({
-              add:m?.id,remove:part.remove?.id,fracture,crafted,rarity:to,status,next:next.name,
+              add:m?.id,remove:part.remove?.id,fracture,permanent,crafted,rarity:to,status,next:next.name,
               why:next.why,p:next.p,mean:next.mean,prob:(draw.fixed ? 1 : m.weight)/total/parts.length,
               weight:draw.fixed ? null : m.weight,total:draw.fixed ? null : total,removals:parts.length
             });
@@ -330,7 +340,7 @@ const Crafter = (() => {
           result.outperform=profit ? beats(result,spec.win-spec.now) : null;
           delete result.wins;
         }
-        if (root) Object.assign(result,{rows,fee,note,hit,dead,
+        if (root) Object.assign(result,{rows,fee,note,hit,dead,brick,
           edge:profit ? score(result)+spec.miss-spec.now : null,
           even:profit && p>0 ? spec.miss+(spec.now+mean-spec.miss)/p : null});
         offers.push(result);
@@ -458,7 +468,11 @@ const Crafter = (() => {
 if (typeof module!=='undefined') module.exports = Crafter;
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
   self.onmessage = ({data}) => {
-    try { self.postMessage(Crafter.solve(data.pool,data.spec)); }
+    try {
+      self.postMessage(data.kind==='starters'
+        ? CraftStarters.compare(Crafter,data.pool,data.spec,data.whitePlan)
+        : Crafter.solve(data.pool,data.spec));
+    }
     catch (e) { self.postMessage({error:e.message}); }
   };
 }

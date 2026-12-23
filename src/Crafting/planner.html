@@ -39,7 +39,7 @@
         <div class="fields">
           <label class="field">Equipment<select id="pool"></select></label>
           <label class="field">Base<select id="base"></select></label>
-          <label class="field">Start from<select id="rarity"><option value="Normal">White · blank base</option><option value="Magic">Blue · Magic starter</option><option id="inProgress" value="Rare" hidden>Rare · in progress</option></select></label>
+          <label class="field">Current item<select id="rarity"><option value="Normal">White · blank base</option><option value="Magic">Blue · Magic starter</option><option id="inProgress" value="Rare" hidden>Rare · in progress</option></select></label>
           <label class="field">Item level<input type="number" id="level" min="1" max="100"></label>
         </div>
         <div id="augments"></div>
@@ -72,12 +72,25 @@
         <label class="field">Worked examples<select id="examples"></select></label>
       </section>
     </aside>
-    <article>
-      <div id="history"></div>
-      <div id="result" aria-live="polite"></div>
-      <div id="reveal"></div>
-      <div id="tactics"></div>
-      <section id="sale">
+    <article id="bench">
+      <nav id="workspace" class="workspace" aria-label="Crafting views">
+        <button id="navStart">Starting base</button>
+        <button id="navPlay">Progression</button>
+        <button id="navMath">Analysis</button>
+        <button id="navSale">Profit</button>
+      </nav>
+      <div id="basePlan" aria-live="polite"></div>
+      <div id="progression" hidden>
+        <div id="history"></div>
+        <div id="step" aria-live="polite"></div>
+        <div id="wellNow"></div>
+      </div>
+      <div id="analysis" hidden>
+        <div id="result" aria-live="polite"></div>
+        <div id="reveal"></div>
+        <div id="tactics"></div>
+      </div>
+      <section id="sale" hidden>
         <div class="line"><h2>Sale values</h2><div class="actions"><button class="text" id="comps">Price from listings</button><button class="text" id="trade">Check trade ↗</button></div></div>
         <div class="line">
           <p>Enter three net prices to rank by profit. Blank fields rank by chance to finish.</p>
@@ -91,7 +104,9 @@
         </div>
         <div id="band"></div>
         <div class="line"><p id="valuation"></p><button id="refresh" class="text">Recalculate</button></div>
+        <div id="profitSummary" aria-live="polite"></div>
       </section>
+      <div id="mathExtras" hidden>
       <section id="branches" hidden>
         <div role="group" class="tabs" aria-label="Inspect plan">
           <button class="active" data-tab="outcomes">Outcomes</button>
@@ -108,7 +123,8 @@
         <div id="alternatives" hidden></div>
         <div id="blocks" hidden></div>
       </section>
-      <section class="notes">
+      </div>
+      <section class="notes" id="notes" hidden>
         <details><summary>How to read the plan</summary>
           <p>Copy a finished English item in game, then paste it as your target. The planner looks for its explicit modifiers at the selected tiers or better. It does not reproduce exact rolls, fractures or implicits. Start with a white base or specify the affixes already on a blue starter. For a custom craft, choose your own target modifiers.</p>
           <p>Follow one step at a time. Click your actual outcome to advance and recalculate. A stop ends the priced route. You can evaluate a blocked item again as a new rescue attempt. This tool never sends input to the game.</p>
@@ -129,6 +145,10 @@
   <script id="catalog" type="application/json">/*DATA*/</script>
   <script id="snapshot" type="application/json">/*SNAPSHOT*/</script>
   <script id="engine">/*ENGINE*/</script>
+  <script id="starters">/*STARTERS*/</script>
+  <script>/*RECOVERY*/</script>
+  <script>/*ART*/</script>
+  <script>/*PROGRESS*/</script>
   <script>/*IMPORT*/</script>
   <script>/*GUIDE*/</script>
   <script>/*BLOCKERS*/</script>
