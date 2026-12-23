@@ -41,12 +41,13 @@ function launch(rate,book=[],offline=false) {
       return last;
     }},
     CraftImport:require('../src/Crafting/import'),structuredClone,
+    CraftSearch:{init(){},sync(){}},CraftTimeline:require('../src/Crafting/timeline'),
     CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
     CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
     CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
     Date:class extends Date {static now(){return now;}},
     document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},
-    localStorage:{getItem(){return JSON.stringify(saved);},setItem(k,v){saved=JSON.parse(v);}},
+    localStorage:{getItem(k){return k.endsWith('.inProgress')?null:JSON.stringify(saved);},setItem(k,v){if (!k.endsWith('.inProgress')) saved=JSON.parse(v);}},
     setInterval(fn){tick=fn;},setTimeout(fn){fn();},clearTimeout(){}
   });
   el('examples').selectedIndex=1;

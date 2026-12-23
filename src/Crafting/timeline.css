@@ -1,0 +1,54 @@
+.craftTargets,.craftTimeline{min-width:0;overflow-wrap:anywhere}
+.craftTargets ul,.craftTimeline ol{list-style:none;margin:0;padding:0}
+.craftTargets .line b{white-space:nowrap;font-size:13px;font-weight:600}
+.craftTargets p{margin:5px 0 11px}
+.craftTargets li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:10px 0;border-top:1px solid var(--line);line-height:1.4}
+.craftTargets li:last-child{padding-bottom:0}
+.craftTargets li small{display:block;margin-top:3px;font-size:12px}
+.craftTargets .tier,.craftTimeline .tier{font-size:11px;padding:2px 5px;margin-right:3px;vertical-align:1px}
+.goalState{font-size:12px;font-weight:600;background:#243537;border:1px solid #3c5458;border-radius:5px;padding:2px 7px;color:#c1d9dd;white-space:nowrap}
+.goalPossible{color:var(--gold);border-color:#6d5b39;background:#343021}
+.craftTargets [data-state=hit] .goalState{color:var(--mint);border-color:#355e53;background:#19362f}
+.craftTargets [data-state=hit] .goalState:before{content:"✓ ";font-weight:700}
+.craftTargets [data-state=blocked] .goalState{color:var(--red);border-color:#75493c;background:#3b2925}
+.craftTimeline{scroll-margin-top:14px}
+.routeTotals{display:flex;flex-wrap:wrap;gap:12px 30px;margin:14px 0}
+.routeTotals > div{display:flex;flex-direction:column}
+.routeTotals b{font-size:18px;font-weight:600}
+.routeTotals > div:first-child b{color:var(--mint)}
+.craftTimeline p{margin:6px 0 10px}
+.craftTimeline details{margin:10px 0;padding:0;border:0}
+.craftTimeline li{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:start;gap:12px;position:relative;padding:5px 0}
+.craftTimeline li:not(:last-child):before{content:"";position:absolute;top:29px;bottom:-22px;left:12px;width:1px;background:#46625e}
+.craftTimeline li[data-phase=possible]:before{background:transparent;border-left:1px dashed #49615f}
+.routeNumber{display:grid;place-content:center;width:26px;height:26px;border-radius:50%;margin-top:10px;background:var(--panel);font-size:13px;position:relative;font-weight:600;border:1px solid #4d6164;color:#cfdddf}
+[data-phase=recorded] .routeNumber{color:var(--mint);border-color:#498573;background:#1d3934}
+[data-phase=current] .routeNumber{background:var(--mint);border-color:var(--mint);color:#102a24}
+.routeEvent{min-width:0;padding:10px 13px;border:1px solid var(--line);border-radius:8px;background:#141f22}
+[data-phase=current] .routeEvent{border-color:#488674;background:#1a312f}
+.routeName{display:grid;grid-template-columns:78px auto minmax(0,1fr) auto;align-items:center;gap:10px}
+.routeName>span{font-size:11px;letter-spacing:.65px;font-weight:600;text-transform:uppercase;color:#acbac5}
+[data-phase=current] .routeName>span,[data-phase=recorded] .routeName>span{color:var(--mint)}
+.routeName strong{grid-column:3;font-weight:600;line-height:1.35}
+.routeName b{font-size:14px;white-space:nowrap;font-weight:600}
+.routeIcons{display:flex;align-items:center;flex-wrap:wrap;max-width:84px}
+.routeIcons .craftArt{height:28px;width:28px}
+.routeOutcome{font-size:13px;color:#d0dddf;margin-top:5px}
+.routeOutcome>small{font-size:12px;display:inline-block;color:#aec1c3}
+.routeOutcome>small:first-child{margin-right:5px;color:var(--gold)}
+.routeOutcome>small:last-child{margin-left:7px}
+.routeFoot{display:block;margin-top:10px}
+@media(max-width:1100px){
+  .routeName{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+  .routeName>span{grid-row:1;grid-column:1}
+  .routeName strong{grid-row:2;grid-column:1}
+  .routeName b{grid-row:1;grid-column:2}
+  .routeIcons{grid-row:2;grid-column:2;justify-self:end}
+}
+@media(max-width:520px){
+  .craftTimeline li{grid-template-columns:24px minmax(0,1fr);gap:8px}
+  .routeEvent{padding:9px}
+  .routeName b{font-size:13px}
+  .routeTotals{gap:8px 16px}
+  .routeTotals b{font-size:16px}
+}

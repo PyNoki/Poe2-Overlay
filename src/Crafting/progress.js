@@ -3,20 +3,26 @@
 const CraftProgress = (() => {
   'use strict';
   const same=(a=[],b=[])=>a.length===b.length && a.every(x=>b.includes(x));
-  function identify(C,R,pool,spec,action,item) {
+  function identify(C,R,pool,spec,action,item,allowPlain=false) {
     if (item.error) return {error:item.error};
     if (item.pool!==spec.pool || item.base!==spec.base || item.level!==spec.level)
       return {error:'Copy the same '+spec.base+' at item level '+spec.level+'.'};
     if (item.lines?.length || item.warnings?.some(t=>/marked desecrated|item is fractured|no explicit affixes|altered modifier/i.test(t)))
       return {error:'Some modifiers or flags could not be verified. Use Ctrl+Alt+C, or select the result manually.'};
     if (!same(spec.augments,item.augments)) return {error:'Check the socketed augments. The copy and the planned item differ.'};
-    const matches=[];
+    const matches=[], unmarked=[];
     action.rows.forEach((r,i)=>{
       if (r.rarity!==item.rarity) return;
       const next=R.after(C,pool,spec,r);
-      if (['mods','fractures','desecrated','crafted'].every(k=>same(next[k],item[k]))) matches.push(i);
+      if (!same(next.mods,item.mods)) return;
+      const flags=['fractures','desecrated','crafted'];
+      if (flags.every(k=>same(next[k],item[k]))) matches.push(i);
+      else if (allowPlain && flags.every(k=>(item[k]||[]).every(id=>next[k].includes(id)))) unmarked.push(i);
     });
     if (matches.length===1) return {i:matches[0]};
+    // Ordinary Ctrl+C can omit the source of the stat. Never silently
+    // infer those flags. A unique candidate can be confirmed by the user.
+    if (!matches.length && unmarked.length===1) return {i:unmarked[0],verify:true};
     return {error:matches.length?'More than one outcome fits. Select the removed and added modifiers manually.':
       'This copy does not match one use of the shown currency. Check the action, flags and tiers. For multiple steps, use Paste current item.'};
   }
@@ -104,12 +110,13 @@ const CraftProgress = (() => {
       const last=log.at(-1);
       const reached=hits+' / '+spec.targets.length+' targets';
       const head=`<div class="line stepHead">${title(pool,spec,{Normal:'White base',Magic:'Magic item',Rare:'Rare item'}[spec.rarity])}
-        <div class="met"><b>${reached}</b><div class="pips">${spec.targets.map((_,i)=>`<i class="${i<hits?'filled':''}"></i>`).join('')}</div></div></div>`;
+        <button id="jumpGoals" class="met" aria-label="View target modifiers, ${reached}"><b>${reached} ↗</b>
+          <span class="pips">${spec.targets.map((_,i)=>`<i class="${i<hits?'filled':''}"></i>`).join('')}</span></button></div>`;
       const previous=last?`<div class="lastRoll"><span>Last roll</span> ${esc(last.text)}</div>`:'';
       const status=active && !view && (state.kind==='rescue' || last?.stop)?
         `<div class="notice"><b>${state.kind==='rescue'?'Recovery available':'Recheck before spending'}</b><div>${esc(state.reason)}</div>
           ${last?.stop?'This is a new attempt. The previous estimate ended on that roll. Check resale before continuing.':''}</div>`:'';
-      const footer=`<div class="line wrapActions"><button class="text" id="detailsLink">See odds and alternatives</button>
+      const footer=`<div class="line wrapActions"><button class="text" id="seeTimeline">Currency timeline ↓</button><button class="text" id="detailsLink">Odds &amp; alternatives</button>
         <button class="text" id="valueLink">Check profit</button>${!ready?'<button class="text" id="restart">Start over</button>':''}</div>`;
       let body='';
       if (active) {
@@ -130,7 +137,7 @@ const CraftProgress = (() => {
           (safer<0?'':`<button class="text" id="noBrick">Compare ${esc(plan.actions[safer].name)} without a permanent block</button>`):
           a.rows.some(r=>r.fracture)?'<p class="gold">The new modifier fractures permanently.</p>':'';
         const aim=spec.targets.map(id=>index.get(id)).filter(t=>added.some(id=>C.meets(index.get(id),t)) && t.id!==plan.reveal);
-        const wanted=aim.length?`<details class="aim"><summary>What counts as a hit? · ${pct(a.hit)} this step</summary>${aim.map(t=>`<p>${htmlMod(t)} or better</p>`).join('')}</details>`:'';
+        const wanted=!fixed && aim.length?`<details class="aim"><summary>What counts as a hit? · ${pct(a.hit)} this step</summary>${aim.map(t=>`<p>${htmlMod(t)} or better</p>`).join('')}</details>`:'';
         body=`<div class="line stepBar"><span class="eyebrow">Step ${log.length+1} · ${view?'Alternative':state.kind==='rescue'?'Rescue':'Next action'}</span><strong>${amount(a.fee)}</strong></div>
           ${view?'<button class="text" id="bestRoute">Back to recommended action</button>':''}
           <div class="useList">${line}</div><p>${sure}</p>${effect}${warning}
@@ -138,10 +145,11 @@ const CraftProgress = (() => {
           ${plan.profit?`<p class="mint">${amount(a.edge)} expected net gain over selling now.</p>`:''}
           ${!fixed?`<div class="summary riskSummary">${a.dead>0?`<span class="gold">${pct(a.dead)} chance this attempt ends here</span>`:''}<span>${pct(a.p)} to ${plan.reveal?'reach the Well':'finish the route'}</span></div>`:''}
           ${wanted}
-          <div class="rollForm"><div class="line wrapActions"><h2>${fixed?'Confirm the result':'What rolled?'}</h2><button id="pasteRoll">Paste rolled item</button></div>
-            <p>${fixed?'Record only after applying the currency.':'Paste the updated item or select the exact outcome below.'}</p>
+          <div class="rollForm"><div class="line wrapActions pasteLane">
+            <div><h3>${fixed?'Confirm the result':'What rolled?'}</h3><span>Copy in game <kbd>Ctrl+C</kbd> <span class="mint">→</span> Paste here <kbd>Ctrl+V</kbd></span><small>Exact matches record the displayed currency. You can undo.</small></div>
+            <button id="pasteRoll">Paste rolled item</button></div>
             <div id="rollInput"></div><div id="rollCheck" aria-live="polite"></div>
-            <button id="recordNext" class="primary full" disabled>Record &amp; recalculate</button></div>`;
+            <button id="recordNext" class="primary full" disabled>${fixed?'I applied it · Record step':'Record &amp; recalculate'}</button></div>`;
       } else if (ready) {
         body=`<div class="stepBar"><span class="eyebrow">Step ${log.length+1} · Well of Souls</span></div><p>${esc(state.reason)}</p>`;
       } else {
@@ -152,6 +160,7 @@ const CraftProgress = (() => {
           <button id="updateState">Paste current item</button></div>`;
       }
       $('step').innerHTML=`<section class="playCard ${brick?'stop':''}">${head}${previous}${status}${body}${ready?'':footer}</section>`;
+      choose('jumpGoals',()=>$('trackerArea').scrollIntoView({block:'nearest',behavior:'smooth'}));
       choose('restart',restart);choose('newBase',restart);
       choose('tryRescue',enableRescue);choose('detailsLink',()=>show('math'));choose('valueLink',()=>show('sale'));
       choose('updateState',()=>paste('current'));choose('bestRoute',()=>selectAction(0));
@@ -173,6 +182,7 @@ const CraftProgress = (() => {
       function preview(i) {
         selection=i;
         submit.disabled=i==null;
+        if (rows.length===1) return;
         if (i==null) {$('rollCheck').innerHTML='';return;}
         const r=rows[i], label=r.permanent?'Brick for this target. The new fracture permanently blocks the craft.':
           r.status==='Stop'?'This attempt ends. We’ll check the actual item for a recovery.':
@@ -191,14 +201,14 @@ const CraftProgress = (() => {
         const choices=rows.map((r,i)=>r.remove===removed?i:null).filter(i=>i!=null);
         if (choices.length===1) return preview(choices[0]);
         if (choices.length===0) return;
-        const many=choices.length>10;
-        $('addedMod').innerHTML=(many?'<input type="search" aria-label="Search rolled modifiers" placeholder="Search a stat, affix name or tag…" id="rollSearch">':'')+
-          '<div class="fields pickRoll"><label class="field">Modifier<select id="rolledFamily"></select></label><label class="field">Tier and range<select id="rolledTier" disabled></select></label></div>';
-        function filter() {
-          const groups=groupRows(index,a,removed,many?$('rollSearch').value:'');
+        $('addedMod').innerHTML='<div class="fields pickRoll"><label class="field">Or type the modifier<select id="rolledFamily"></select></label><label class="field">Tier and range<select id="rolledTier" disabled></select></label></div>';
+        {
+          const groups=groupRows(index,a,removed);
           const family=$('rolledFamily'),tier=$('rolledTier');
-          family.innerHTML=options(groups.map(({m},i)=>`<option value="${i}">${m.side==='prefix'?'P':'S'} · ${esc(m.text.replace(/\([\d.]+-[\d.]+\)|\d+(\.\d+)?/g,'#').replace('\n',' · '))}</option>`),
-            groups.length?'Select what rolled…':'No matching modifier');
+          family.innerHTML=options(groups.map(({m,rows},i)=>{
+            const aliases=[m.side,...m.tags,...m.groups,...rows.flatMap(({m:t})=>[t.name,t.text,'T'+t.tier])];
+            return `<option value="${i}" data-search="${esc(aliases.join(' '))}">${m.side==='prefix'?'P':'S'} · ${esc(m.text.replace(/\([\d.]+-[\d.]+\)|\d+(\.\d+)?/g,'#').replace('\n',' · '))}</option>`;
+          }),'Search stat, affix or tag…');
           function tiers() {
             preview(null);
             const group=family.value===''?null:groups[+family.value];
@@ -212,8 +222,6 @@ const CraftProgress = (() => {
           family.value='';family.onchange=tiers;tiers();
           tier.onchange=()=>preview(tier.value===''?null:+tier.value);
         }
-        if (many) $('rollSearch').oninput=filter;
-        filter();
       }
       additions();
     }

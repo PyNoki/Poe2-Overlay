@@ -1,0 +1,27 @@
+/* Native options stay available to the planner and define the complete list. */
+select.craftNative{display:none!important}
+.craftCombo{display:block;position:relative;width:100%;min-width:0}
+.field .craftCombo{margin-top:4px}
+.craftCombo input.craftQuery{margin:0;padding-right:30px;cursor:text;text-overflow:ellipsis}
+.craftCombo input.craftQuery:disabled{opacity:.55;cursor:default}
+.craftCombo:not(.compact)::after{content:"";position:absolute;top:50%;right:13px;width:6px;height:6px;transform:translateY(-70%) rotate(45deg);border:solid var(--muted);border-width:0 1.5px 1.5px 0;pointer-events:none}
+.craftCombo:focus-within::after{border-color:var(--mint)}
+.craftCombo[data-for=examples] .craftQuery{color:var(--gold)}
+.craftCombo[data-for=lostMod]{margin-bottom:10px}
+.filters .craftCombo{max-width:158px}
+.craftCombo:not(.compact) input:hover{border-color:#537971}
+.craftCombo input.craftQuery[aria-expanded=true]{outline:1px solid var(--mint);outline-offset:0;border-color:#6db59e}
+.tierSwitch .craftCombo.compact{position:absolute;inset:0;margin:0}
+.compact .craftQuery[aria-expanded=false]{width:100%;height:100%;opacity:0;cursor:pointer}
+.compact input.craftQuery[aria-expanded=true]{z-index:10001;padding:8px 12px;font:14px/1.4 "Segoe UI",sans-serif;box-shadow:0 2px 12px #08131480}
+.craftMenu{z-index:10000;position:fixed;background:#152225;border:1px solid #4d706d;border-radius:8px;box-shadow:0 14px 30px #0007;overflow:hidden;color:var(--paper);font:14px/1.45 "Segoe UI",sans-serif}
+.craftStatus,.craftGroup{font-size:12px;font-weight:600;padding:8px 12px}
+.craftStatus{color:var(--muted);border-bottom:1px solid var(--line)}
+.craftList{position:relative;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#526563 #122123}
+.craftGroup{color:var(--gold);background:#122023}
+.craftOption{cursor:pointer;padding:9px 12px 9px 15px;overflow-wrap:anywhere;box-shadow:inset 0 -1px #ffffff0a}
+.craftOption[aria-selected=true]{color:var(--mint);box-shadow:inset 3px 0 var(--mint)}
+.craftOption.current{background:#285049}
+.craftOption:hover{background:#316159}
+.craftOption[aria-disabled=true]{cursor:default;opacity:.5;background:none}
+@media(max-width:610px){.craftOption{padding-block:12px}.craftQuery:focus{font-size:16px}}

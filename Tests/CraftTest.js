@@ -74,6 +74,7 @@ const el=id=>controls[id];
 let last, request;
 const ctx={
   Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
+  CraftSearch:{init(){},sync(){}},CraftTimeline:require('../src/Crafting/timeline'),
   CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
   CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
   CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
@@ -451,8 +452,7 @@ assert.match(el('step').html,/Omen of Whittling/);
 const irreversible=last.actions.findIndex(a=>a.name==='Sovereign Iron');
 el('alternatives').onclick({target:{dataset:{action:String(irreversible)}}});
 assert.match(el('step').html,/permanently blocking/);
-el('rollSearch').value='Flaming';
-el('rollSearch').oninput();
+assert.match(el('rolledFamily').html,/data-search=/);
 const badRow=last.actions[irreversible].rows.findIndex(r=>r.add==='521');
 el('rolls').onclick({target:{dataset:{roll:String(badRow)}}});
 assert.match(el('step').html,/Brick for this target/);
@@ -462,4 +462,58 @@ assert.equal(request.mods.length,0);
 assert.equal(request.targets.length,5);
 assert.equal(request.fractures.length,0);
 assert.equal(el('history').html,'');
+
+// Active copies are rolls even from Analysis and Profit. The snapshot
+// remains resumable and duplicate or uncertain pastes cannot spend twice.
+const memory=new Map();
+ctx.localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+const pasteRoll=text=>{
+  const event={target:{tagName:'INPUT',classList:{contains:n=>n==='craftQuery'}},
+    clipboardData:{getData(){return text;}},preventDefault(){this.consumed=true;}};
+  ctx.document.paste(event);
+  assert(event.consumed);
+};
+const firstBlue=blue.replace('30%','35%').replace('Cheetah','Hellion');
+const secondBlue=firstBlue.replace('Wrapped Sandals','Wrapped Sandals of Tzteosh')+'\n+44% to Fire Resistance';
+launch(boots);
+pasteRoll(firstBlue);
+assert(el('modal').open && el('copyStart'));
+assert.equal(request.targets.join(','),targetIds);
+el('close').onclick();
+el('startwhite').onclick();
+assert.equal((el('goalTracker').html.match(/data-state=/g)||[]).length,6);
+assert.equal((el('currencyTimeline').html.match(/data-phase="possible"/g)||[]).length,5);
+assert(el('editor').hidden);
+el('navMath').onclick();
+pasteRoll(firstBlue);
+assert.equal(request.mods.join(','),'450');
+assert.equal(request.targets.join(','),targetIds);
+assert.match(el('goalTracker').html,/1 \/ 6 met/);
+assert.match(el('currencyTimeline').html,/data-phase="recorded"/);
+pasteRoll(firstBlue);
+assert.match(el('incoming').html,/already recorded/);
+el('navSale').onclick();
+pasteRoll(secondBlue);
+assert.equal(request.mods.join(','),'450,43');
+assert.match(el('goalTracker').html,/2 \/ 6 met/);
+assert.equal((el('currencyTimeline').html.match(/data-phase="recorded"/g)||[]).length,2);
+pasteRoll(native);
+assert(el('modal').open);
+assert.equal(request.targets.join(','),targetIds);
+assert.equal(request.mods.join(','),'450,43');
+el('close').onclick();
+launch(null);
+assert.match(el('resumeBar').html,/Continue craft/);
+el('resumeNow').onclick();
+assert.equal(request.targets.join(','),targetIds);
+assert.equal(request.mods.join(','),'450,43');
+assert.match(el('history').html,/2 recorded steps/);
+el('undo').onclick();
+assert.equal(request.mods.join(','),'450');
+el('editSetup').onclick();
+assert(!el('editor').hidden);
+el('clear').onclick();
+el('forgetNow').onclick();
+el('forgetYes').onclick();
+assert.equal(memory.size,0);
 console.log('Craft state, route and dashboard handler tests passed.');

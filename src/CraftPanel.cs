@@ -14,6 +14,7 @@ internal sealed class CraftPanel : UserControl
     private readonly Button clear, priceCheck, launch;
     private readonly TextBox preview;
     private Poe2ClipboardItem item;
+    private CraftHandoff handoff;
     internal event Action<Poe2ClipboardItem> PriceRequested;
     internal string PlannerText { get; private set; }
     internal bool Busy { get; set; }
@@ -32,12 +33,12 @@ internal sealed class CraftPanel : UserControl
             layout.RowStyles.Add(i == 4 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
         var instruction = LabelFor(Muted);
-        instruction.Text = "Hover the item you want to make in PoE2. Press Ctrl+C, then Ctrl+V here. Use Ctrl+Alt+C for advanced details.";
+        instruction.Text = "Copy with Ctrl+C in PoE2. Ctrl+V here sets the target. After launch, Ctrl+V sends rolls to your latest dashboard. Use Paste target to change the goal.";
         layout.Controls.Add(instruction, 0, 0);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
         launch = CraftDashboard.LaunchButton(price, scout, exchange, this);
         var paste = MakeButton("Paste target", false);
-        paste.Click += delegate { ReadClipboardItem(); };
+        paste.Click += delegate { ReadClipboardItem(true); };
         clear = MakeButton("Clear", false);
         clear.Click += delegate { ResetItem(null); };
         priceCheck = MakeButton("Price check", false);
@@ -61,6 +62,7 @@ internal sealed class CraftPanel : UserControl
             foreach (Label label in new[] { instruction, heading, summary, status })
                 label.MaximumSize = new Size(Math.Max(100, ClientSize.Width - 38), 0);
         };
+        Disposed += delegate { DisconnectHandoff(); };
         ResetItem(null);
     }
 
@@ -79,28 +81,70 @@ internal sealed class CraftPanel : UserControl
         return button;
     }
 
-    internal void ReadClipboardItem()
+    internal void ConnectHandoff(CraftHandoff channel)
     {
-        try { PasteText(Clipboard.GetText(TextDataFormat.UnicodeText)); }
-        catch (ExternalException) { ResetItem("The clipboard is busy. Try Paste target again."); }
+        // The new launch has already replaced the last session's local file.
+        // Even if the file couldn't be written, keep Ctrl+V from replacing
+        // the target. The player can still paste directly in the dashboard.
+        handoff = channel;
+        clear.Enabled = true;
+        status.Text = channel.Session != null
+            ? "After a roll press Ctrl+V here. The latest dashboard records exact matches and asks you to check uncertain ones. Use Ctrl+Alt+C in game for more detail."
+            : "Overlay handoff unavailable. Paste rolls directly on Progression in your browser.";
     }
 
-    internal void PasteText(string text)
+    private void DisconnectHandoff()
+    {
+        if (handoff != null) handoff.Close();
+        handoff = null;
+    }
+
+    internal void ReadClipboardItem(bool target = false)
+    {
+        try { PasteText(Clipboard.GetText(TextDataFormat.UnicodeText), target); }
+        catch (ExternalException) { status.Text = "The clipboard is busy. Try pasting again."; }
+    }
+
+    internal void PasteText(string text, bool target = false)
     {
         Poe2ClipboardItem parsed;
         if (!Poe2ClipboardItem.TryParse(text, out parsed))
         {
-            ResetItem("No PoE2 item found. Copy a single English item in the game and paste again.");
+            const string error = "No PoE2 item found. Copy a single English item in the game and paste again.";
+            if (handoff != null) status.Text = error;
+            else ResetItem(error);
+            return;
+        }
+        if (handoff != null && !target)
+        {
+            int level;
+            if (!new[] { "Magic","Rare" }.Contains(parsed.Rarity, StringComparer.OrdinalIgnoreCase) ||
+                !Int32.TryParse(parsed.ItemLevel, out level) || level < 1 || level > 100 ||
+                parsed.HasUnidentifiedFlag || parsed.HasCorruptionFlag ||
+                parsed.Flags.Contains("Mirrored") || parsed.Flags.Contains("Unmodifiable"))
+            {
+                status.Text = "Copy one identified, modifiable Magic or Rare item after rolling. Use Paste target to begin another craft.";
+                return;
+            }
+            status.Text = handoff.Post(ItemText(parsed))
+                ? "Roll sent to the latest dashboard. View Progression within 10 minutes. If the page was closed, reopen the planner, continue the craft and paste again."
+                : "Could not send the roll. Paste the item directly on Progression in your browser.";
             return;
         }
         ShowItem(parsed);
     }
 
+    private static string ItemText(Poe2ClipboardItem parsed)
+    {
+        return String.Join(Environment.NewLine, parsed.RawText.Replace("\r\n","\n").Replace('\r','\n').Split('\n')
+            .TakeWhile(line => !line.TrimStart().StartsWith("Note:", StringComparison.OrdinalIgnoreCase))).Trim();
+    }
+
     internal void ShowItem(Poe2ClipboardItem parsed)
     {
+        DisconnectHandoff();
         item = parsed;
-        string text = String.Join(Environment.NewLine, parsed.RawText.Replace("\r\n","\n").Replace('\r','\n').Split('\n')
-            .TakeWhile(line => !line.TrimStart().StartsWith("Note:", StringComparison.OrdinalIgnoreCase))).Trim();
+        string text = ItemText(parsed);
         heading.Text = item.Name == item.BaseType ? item.Name : item.Name + " / " + item.BaseType;
         summary.Text = String.Join("  ·  ", new[] { item.Rarity, item.ItemClass,
             item.ItemLevel.Length > 0 ? "Item level " + item.ItemLevel : "", String.Join(", ", item.Flags) }
@@ -121,6 +165,7 @@ internal sealed class CraftPanel : UserControl
 
     private void ResetItem(string error)
     {
+        DisconnectHandoff();
         item = null;
         PlannerText = null;
         preview.Clear();
@@ -135,6 +180,6 @@ internal sealed class CraftPanel : UserControl
     {
         if (Busy) return;
         launch.Enabled = item == null || PlannerText != null;
-        launch.Text = PlannerText == null ? "Custom craft" : "Plan a copy";
+        launch.Text = handoff != null ? "Open fresh plan" : PlannerText == null ? "Custom craft" : "Plan a copy";
     }
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; frame-src file:; base-uri 'none'; form-action 'none'">
   <title>Master Crafter · Poe2 Overlay</title>
   <style>/*STYLE*/</style>
 </head>
@@ -31,9 +31,19 @@
     </div>
   </header>
   <div class="wrap subbar"><span id="market"></span><span id="version"></span></div>
+  <div class="wrap" id="resumeBar"></div>
+  <div class="wrap" id="incoming" aria-live="polite"></div>
   <main class="wrap">
-    <aside>
-      <section>
+    <aside id="workbench">
+      <div id="trackerArea" hidden>
+        <div id="goalTracker"></div>
+        <div class="trackerActions">
+          <button id="editSetup" aria-expanded="false" aria-controls="editor">Edit item &amp; targets</button>
+          <button class="text" id="syncCurrent">Paste current item</button>
+        </div>
+        <small id="saveState"></small>
+      </div>
+      <section id="editor">
         <div class="line"><h2 id="source">Custom craft</h2><button class="text" id="clear">New custom craft</button></div>
         <p id="intro">Paste a finished item with Ctrl+V or choose a base and add your own target modifiers.</p>
         <div class="fields">
@@ -84,6 +94,7 @@
         <div id="history"></div>
         <div id="step" aria-live="polite"></div>
         <div id="wellNow"></div>
+        <div id="currencyTimeline"></div>
       </div>
       <div id="analysis" hidden>
         <div id="result" aria-live="polite"></div>
@@ -150,6 +161,9 @@
   <script>/*ART*/</script>
   <script>/*PROGRESS*/</script>
   <script>/*IMPORT*/</script>
+  <script>/*SEARCH*/</script>
+  <script>/*TIMELINE*/</script>
+  <script>/*HANDOFF*/</script>
   <script>/*GUIDE*/</script>
   <script>/*BLOCKERS*/</script>
   <script>/*DOUBLE*/</script>

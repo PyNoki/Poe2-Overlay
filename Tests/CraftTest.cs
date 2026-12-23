@@ -46,6 +46,28 @@ internal static class CraftTest
             Require(panel.CanOpen && panel.PlannerText.Contains("Fractured"), "Fracture was lost");
             panel.PasteText(copy.Replace("Rare", "Unique"));
             Require(!panel.CanOpen && panel.PlannerText == null, "Unique leaked into planner");
+            string temp = Path.Combine(Path.GetTempPath(), "Poe2OverlayCraft-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            string handoffFile = Path.Combine(temp, CraftHandoff.FileName);
+            try
+            {
+                panel.PasteText(copy);
+                var handoff = new CraftHandoff(temp);
+                panel.ConnectHandoff(handoff);
+                panel.PasteText(copy.Replace("175%", "170%") + "\r\nNote: ~price 2 divine");
+                string data = File.ReadAllText(handoffFile);
+                Require(data.Contains("170% increased Physical Damage") && !data.Contains("~price"), "Roll handoff excludes trade notes");
+                Require(panel.PlannerText == copy, "Roll paste changed the target");
+                panel.PasteText("not an item");
+                Require(panel.PlannerText == copy && data == File.ReadAllText(handoffFile), "Invalid paste changed the roll");
+                panel.PasteText(copy.Replace("175%", "171%"), true);
+                Require(handoff.Session == null && !File.ReadAllText(handoffFile).Contains("170%"), "Old handoff retained a roll");
+            }
+            finally
+            {
+                File.Delete(handoffFile);
+                Directory.Delete(temp);
+            }
         }
         Console.WriteLine("Native craft paste, tab and editor checks passed.");
     }
@@ -63,6 +85,8 @@ internal static class CraftTest
             html.Contains("const CraftBlockers =") && html.Contains("const DoubleExalt =") &&
             html.Contains("const CraftProgress =") && html.Contains("const CraftRecovery =") &&
             html.Contains("const CraftStarters =") && html.Contains("const CraftArt =") &&
+            html.Contains("const CraftSearch =") && html.Contains("const CraftHandoff =") &&
+            html.Contains("const CraftTimeline =") && html.Contains("craftCombo") &&
             html.Contains("function renderPlan()"), "Incomplete embedded dashboard");
         Require(!html.Contains("/*DATA*/") && !html.Contains("/*STYLE*/") && !html.Contains("/*SNAPSHOT*/"), "Unexpanded placeholders");
         var stub = new CraftMarket(attempt);

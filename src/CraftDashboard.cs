@@ -48,8 +48,10 @@ internal static class CraftDashboard
                 if (button.IsDisposed || panel.PlannerText != item) return;
                 string path = Path.Combine(AppInfo.DataDirectory, "MasterCrafter.html");
                 Directory.CreateDirectory(AppInfo.DataDirectory);
-                File.WriteAllText(path, Render(league, market, bands, item), new UTF8Encoding(false));
+                var handoff = new CraftHandoff(AppInfo.DataDirectory);
+                File.WriteAllText(path, Render(league, market, bands, item, handoff.Session), new UTF8Encoding(false));
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                panel.ConnectHandoff(handoff);
             }
             catch (Exception ex)
             {
@@ -78,11 +80,12 @@ internal static class CraftDashboard
     }
 
     internal static string Render(string league, CraftMarket market, Dictionary<string, Dictionary<string, CraftBaseBand>> bases,
-        string item = null)
+        string item = null, string handoff = null)
     {
         var json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
         var snapshot = new {
             item = item,
+            handoff = handoff,
             league = market == null ? league : market.League,
             bases = bases ?? new Dictionary<string, Dictionary<string, CraftBaseBand>>(),
             quotes = market == null ? null : market.Quotes.ToDictionary(kv => kv.Key, kv => new {
@@ -93,7 +96,10 @@ internal static class CraftDashboard
         };
         // Both feeds are inert JSON. Escape the HTML parser's closing-tag sentinel.
         return Read("planner.html")
-            .Replace("/*STYLE*/", Read("style.css"))
+            .Replace("/*STYLE*/", Read("style.css") + "\n" + Read("search.css") + "\n" + Read("timeline.css"))
+            .Replace("/*SEARCH*/", Read("search.js"))
+            .Replace("/*TIMELINE*/", Read("timeline.js"))
+            .Replace("/*HANDOFF*/", Read("handoff.js"))
             .Replace("/*ENGINE*/", Read("engine.js"))
             .Replace("/*GUIDE*/", Read("guide.js"))
             .Replace("/*BLOCKERS*/", Read("blockers.js"))

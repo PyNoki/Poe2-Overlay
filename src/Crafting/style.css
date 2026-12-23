@@ -167,6 +167,8 @@ tr:hover td,tr.selected td{background:#203032}
 .walk{display:flex;flex-wrap:wrap;gap:25px;margin-top:26px;padding-top:18px;border-top:1px solid #384d4e;color:#bccfcd;font-size:13px}
 .walk b{display:inline-block;border:1px solid #557975;border-radius:50%;width:24px;line-height:22px;text-align:center;margin-right:8px;color:var(--mint)}
 .met{min-width:135px;color:var(--mint);font-size:13px}
+button.met{background:#132425;border-color:#3a5952;text-align:left}
+button.met:hover{background:#1e3937;border-color:var(--mint)}
 .pips{display:flex;gap:4px;margin-top:6px}
 .pips i{flex:1;background:#405254;border-radius:2px;height:5px}
 .pips .filled{background:var(--mint)}
@@ -190,6 +192,31 @@ tr:hover td,tr.selected td{background:#203032}
 .aim{padding:0;margin:6px 0 0;border:0}
 .aim summary{color:var(--mint)}
 .working{color:var(--mint)}
+#trackerArea{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto;padding-bottom:6px;scrollbar-width:thin}
+#workbench:has(#editor:not([hidden])) #trackerArea{position:static;max-height:none}
+.trackerActions,.resumeLine,.resumeLine>div{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.trackerActions{justify-content:space-between}
+#saveState{display:block;margin:8px 0 10px}
+#trackerArea .craftTargets{margin-bottom:12px}
+#trackerArea .craftTargets h2{font-size:22px}
+#currencyTimeline{scroll-margin-top:14px}
+.pasteLane{border-radius:8px;border:1px solid #3b6d65;padding:12px 14px;background:#17302e;margin-bottom:12px}
+.pasteLane h3{font-size:16px;margin-bottom:4px}
+.pasteLane span{font-size:13px;color:#d2e9df}
+.pasteLane small{display:block;font-size:12px;margin-top:5px}
+kbd{display:inline-block;margin:0 3px;font:600 12px "Segoe UI",sans-serif;color:#d8fff0;border-radius:4px;padding:2px 5px;background:#122221;border:1px solid #467971;border-bottom-width:2px}
+.pasteLane button{background:#254941;border-color:#47786a;color:#c7ffe7}
+.pasteLane button:hover{background:#2e574d}
+.resumeLine{padding:11px 17px;background:#193230;border:1px solid #3e7165;border-radius:9px;justify-content:space-between;margin-bottom:14px}
+#incoming:not(:empty){position:sticky;top:4px;z-index:6}
+.playCard .rollForm{border-top:0;padding-top:0;margin-top:14px}
+.playCard .rollForm .primary:disabled{display:none}
+.playCard .rollForm .field{margin-top:3px}
+.playCard .stepBar{margin-top:13px;padding-top:12px}
+.playCard .useItem{padding:9px 12px}
+.playCard .useItem .craftArt{width:47px;height:47px}
+.playCard{padding:clamp(16px,1.5vw,22px)}
+@media(max-width:850px){#trackerArea{position:static;max-height:none}#workbench:has(#editor[hidden]){order:2}#trackerArea{scroll-margin-top:10px}.pasteLane{padding:12px}.resumeLine>div{gap:6px 10px}}
 @media(max-width:1100px){.workspace button{padding:9px 3px;font-size:13px}.stepHead{flex-wrap:wrap}.met{min-width:110px}}
 @media(max-width:610px){.workspace{display:grid;grid-template-columns:1fr 1fr}.stepHead{align-items:flex-start}.met{width:100%}.rollForm .fields{grid-template-columns:1fr}.gearHead h2{font-size:21px}.walk{gap:12px;flex-direction:column}.startGrid{grid-template-columns:1fr}.wrapActions{gap:8px}.useItem{padding:9px}.playCard .line{gap:8px}}
 dialog{width:min(690px,96vw);max-height:90vh;box-shadow:0 42px 150px #000b}

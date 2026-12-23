@@ -56,7 +56,7 @@ try {
     foreach ($resource in @('Ritual.idx', 'FilterBases.tsv', 'GroundItems.tsv', 'CraftData.json')) {
         $options += "/resource:src\Resources\$resource,$resource"
     }
-    foreach ($resource in @('planner.html', 'style.css', 'engine.js', 'import.js', 'guide.js', 'blockers.js', 'double.js', 'starters.js', 'recovery.js', 'art.js', 'progress.js', 'dashboard.js')) {
+    foreach ($resource in @('planner.html', 'style.css', 'engine.js', 'import.js', 'guide.js', 'blockers.js', 'double.js', 'starters.js', 'recovery.js', 'art.js', 'progress.js', 'dashboard.js', 'search.js', 'search.css', 'timeline.js', 'timeline.css', 'handoff.js')) {
         $options += "/resource:src\Crafting\$resource,$resource"
     }
     & (Join-Path $framework 'csc.exe') /nologo "/target:$target" /platform:x64 /optimize+ /warnaserror+ /codepage:65001 "/out:$Output" @referenceArgs @options @sources

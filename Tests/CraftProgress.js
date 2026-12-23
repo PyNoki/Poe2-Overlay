@@ -5,6 +5,7 @@ const data=require('../src/Resources/CraftData.json');
 const C=require('../src/Crafting/engine'), I=require('../src/Crafting/import');
 const R=require('../src/Crafting/recovery'), P=require('../src/Crafting/progress');
 const Art=require('../src/Crafting/art');
+const timeline=require('../src/Crafting/timeline');
 const boots=data.pools.find(p=>p.name==='Boots (INT)');
 const base={pool:boots.name,base:'Wrapped Sandals',level:82,mods:[],targets:['449','42','49','1183','198','250'],
   rarity:'Normal',rare:true,repair:true,protect:true,augments:[],fractures:[],crafted:[],desecrated:[]};
@@ -40,7 +41,17 @@ const win=P.identify(C,R,sword,bad,chaos,updated);
 assert.equal(chaos.rows[win.i].status,'Finish');
 const mark=repair.actions.find(a=>a.name==='Sovereign Iron');
 assert(P.identify(C,R,sword,bad,mark,updated).error);
+const partial=P.identify(C,R,sword,bad,mark,updated,true);
+assert(partial.verify && mark.rows[partial.i].fracture);
 assert.equal(mark.rows[P.identify(C,R,sword,bad,mark,{...updated,fractures:['625']}).i].add,'625');
+const context={C,art:Art,spec:base,plan,pool:boots,index,log:[],view:0,esc:String,pct:String,
+  amount:n=>Number.isFinite(n)?n+' ex':'Unpriced',htmlMod:m=>m.text,prices:{}};
+assert.match(timeline.timeline(context),/Unpriced/);
+assert.equal((timeline.timeline(context).match(/data-phase="current"/g)||[]).length,1);
+assert.match(timeline.targets(context),/Can roll/);
+assert.match(timeline.targets({...context,pool:sword,index:source,spec:bad,plan:repair}),/Blocked/);
+assert.equal(timeline.timeline({...context,plan:{complete:true}}).includes('data-phase="possible"'),false);
+assert.deepEqual(base,snapshot);
 for(const p of data.pools) {
   for(const svg of [Art.item(p.name),...C.currencyNames(p).map(n=>Art.currency(n))]) {
     assert.match(svg,/<svg\b.*class="craftArt"/);

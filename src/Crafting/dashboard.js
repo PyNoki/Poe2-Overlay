@@ -26,6 +26,8 @@
   }
   const pct = x => x>0 && x<0.000001?'<0.0001%':(x>0.99995 && x<1-1e-12?'>99.99%':(100*x).toFixed(x>0 && x<0.001?4:2)+'%');
   const currencyKey = 'poe2.crafting.'+data.version+'.'+market.league;
+  const progressKey=currencyKey+'.inProgress';
+  let activeCraft=false, editing=false, resumeAction=null, pendingRoll=null, busyPlan=false;
   const usefulQuotes = () => Object.entries(market.quotes||{}).filter(([n,q]) => n!=='Exalted Orb' && freshQuote(q));
   const quoteMap = () => Object.fromEntries(usefulQuotes().map(([n,q])=>[n,q.price]));
   let overrides = {}, saved = [], log = [], pool, index, plan, view=0, spec, draft, worker, debounce;
@@ -80,6 +82,7 @@
     edited();
   }
   function reprice() {
+    if (view && activeCraft) resumeAction=plan?.actions?.[view]?.name;
     moneyFields();
     renderItem();
     calculate();
@@ -108,6 +111,9 @@
     index=new Map(Crafter.allMods(pool).map(m=>[m.id,m]));
   }
   function load(item,example='',review=null,pane=null) {
+    editing=false;
+    $('saveState').textContent='';
+    resumeBanner();
     spec=structuredClone(item);
     spec.augments??=[];
     spec.desecrated??=[];
@@ -134,7 +140,7 @@
   }
   function example(e) {
     const [title,name,base,rarity,mods,targets,options]=e;
-    log=[];
+    activeCraft=false;log=[];
     load({...blank(name),base,rarity,mods,targets,...options},title);
   }
   function edited() {
@@ -162,15 +168,16 @@
     log=[];
   }
   $('examples').onchange=()=>{if ($('examples').value) example(examples[$('examples').selectedIndex-1]);};
-  $('clear').onclick=()=>{log=[];load({...blank(pool.name),base:spec.base,level:spec.level||82});};
+  $('clear').onclick=()=>{activeCraft=false;log=[];load({...blank(pool.name),base:spec.base,level:spec.level||82});};
   $('pool').onchange=()=>{
-    log=[];
+    activeCraft=false;log=[];
     load({...blank($('pool').value),rarity:spec.rarity==='Magic'?'Magic':'Normal',level:spec.level||82});
   };
   for (const id of ['base','level']) $(id).onchange=()=>{resetValue();edited();};
   $('rarity').onchange=()=>{
     // Shopping suggestions never become held modifiers without confirmation.
     screen=$('rarity').value==='Magic'?'play':'start';
+    activeCraft=false;editing=true;
     spec.mods=[];spec.suggested=false;
     for (const key of flags) spec[key]=[];
     spec.usedPerfect=false;
@@ -374,7 +381,7 @@
       $('accept').onclick=()=>{draft=null;edited();};
     }
     showBand();
-    $('history').innerHTML=log.length?`<div class="line"><details><summary>${log.length} recorded steps · ${log.some(x=>x.fee==null)?'cost incomplete':amount(log.reduce((n,l)=>n+l.fee,0))} spent</summary>
+    $('history').innerHTML=log.length?`<div class="line"><details><summary>${log.length} recorded step${log.length===1?'':'s'} · ${log.some(x=>x.fee==null)?'cost incomplete':amount(log.reduce((n,l)=>n+l.fee,0))} spent</summary>
       ${log.map((l,i)=>`<p>${i+1}. ${esc(l.name)} · ${amount(l.fee)} → ${esc(l.text)}</p>`).join('')}</details>
       <button class="tiny" id="undo">Undo last roll</button></div>`:'';
     if ($('undo')) $('undo').onclick=()=>load(log.pop().before,'',null,'play');
@@ -455,14 +462,101 @@
       URL.createObjectURL(new Blob([$('engine').textContent,'\n',$('starters').textContent],{type:'text/javascript'})) : null;
   const warning = t => `<div class="notice">${esc(t)}</div>`;
   let screen='start',baseWorker=null,comparison=null;
-  const context=()=>({spec,plan,pool,index,view,log});
+  const context=()=>({spec,plan,pool,index,view,log,esc,amount,pct,htmlMod,C:Crafter,art:CraftArt,prices:{...quoteMap(),...overrides,'Exalted Orb':1}});
   const flow=CraftProgress.create({$,esc,htmlMod,pct,amount,C:Crafter,R:CraftRecovery,art:CraftArt,
     record:recordRow,paste:mode=>pasteDialog('','',mode),show,selectAction,begin,inspect:inspectRoll,
     restart:()=>show('start',true),enableRescue:()=>{$('repair').checked=true;edited();}});
   const views={start:'navStart',play:'navPlay',math:'navMath',sale:'navSale'};
-  for (const [key,id] of Object.entries(views)) $(id).onclick=()=>show(key,true);
+  for (const [key,id] of Object.entries(views)) $(id).onclick=()=>{
+    if (key==='play' && plan && !$('examples').value) {activeCraft=true;saveAttempt();}
+    show(key,true);
+  };
+  // Keep the most recent real attempt on this device, separate from saved
+  // profit comparisons. Store parsed IDs, never clipboard text or trade notes.
+  let checkpoint=null, persistence=true;
+  function validSavedState(s) {
+    return s && s.base && Array.isArray(s.mods) && Array.isArray(s.targets) && s.targets.length &&
+      s.mods.length<=8 && s.targets.length<=8 && flags.every(k=>Array.isArray(s[k])) &&
+      Array.isArray(s.augments) && !Crafter.check(poolOf(s.pool),s);
+  }
+  try {
+    const p=JSON.parse(localStorage.getItem(progressKey)||'null');
+    if (p && validSavedState(p.spec) && Array.isArray(p.log) && p.log.every(x=>
+      validSavedState(x.before) && typeof x.name==='string' && typeof x.text==='string' &&
+      (x.fee==null || Number.isFinite(x.fee)))) checkpoint=p;
+  } catch {persistence=false;}
+  function resumeBanner() {
+    const area=$('resumeBar');
+    area.innerHTML='';
+    if (activeCraft || !checkpoint) return;
+    const {spec:s,log:steps}=checkpoint;
+    area.innerHTML=`<div class="resumeLine"><div><span class="eyebrow">Last attempt</span>
+      <b>${esc(s.base)}</b><small>Level ${s.level} · ${steps.length} recorded · ${s.targets.length} targets</small></div>
+      <div><button class="text" id="forgetNow">Forget</button><button id="resumeNow" class="primary">Continue craft</button></div></div>`;
+    $('forgetNow').onclick=()=>{
+      modal('Forget this attempt?',`<p>Remove the locally saved progress for ${esc(s.base)}. Your saved comparisons are separate.</p>
+        <button id="forgetYes">Forget attempt</button>`);
+      $('forgetYes').onclick=()=>{
+        try {localStorage.removeItem(progressKey);}
+        catch {notice('Browser storage is unavailable. You can remove the saved attempt in browser settings.');}
+        checkpoint=null;resumeBanner();close();
+      };
+    };
+    $('resumeNow').onclick=()=>{
+      activeCraft=true;
+      log=structuredClone(checkpoint.log);
+      resumeAction=checkpoint.action;
+      load({...checkpoint.spec,now:null},'',null,'play');
+      show('play',true);
+    };
+  }
+  function saveAttempt() {
+    if (!activeCraft || !plan || plan.error || draft?.lines.length || !spec.targets.length) return;
+    const action=plan.actions?.[view]?.name;
+    checkpoint=structuredClone({spec,log,action});
+    $('resumeBar').innerHTML='';
+    if (persistence) {
+      try { localStorage.setItem(progressKey,JSON.stringify(checkpoint)); }
+      catch {persistence=false;}
+    }
+    $('saveState').textContent=persistence?'Saved on this device':'Browser storage unavailable · keep this tab open';
+  }
+  function finishRender() {
+    if (pendingRoll && !busyPlan && !$('modal').open) {
+      const pending=pendingRoll;
+      pendingRoll=null;
+      $('incoming').innerHTML='';
+      if (pending.spec===spec && pending.goal===spec.targets.join(',') && pending.held===spec.mods.join(',')) {
+        // While repricing, the first available currency may have changed.
+        // The queued copy therefore needs explicit review.
+        acceptPaste(pending.text,false,true);
+      } else notice('Your item changed. Paste the latest roll again.');
+    }
+  }
+  function notice(message) {
+    $('incoming').innerHTML=`<div class="resumeLine"><span>${esc(message)}</span><button class="text" id="dismissPaste">Dismiss</button></div>`;
+    $('dismissPaste').onclick=()=>{$('incoming').innerHTML='';};
+  }
+  function showTracker() {
+    const active=screen==='play' && spec.targets.length && !draft?.lines.length && spec.base;
+    $('trackerArea').hidden=!active;
+    $('editor').hidden=!!(active && !editing && plan && !plan.error);
+    $('editSetup').textContent=$('editor').hidden?'Edit item & targets':'Hide editor';
+    $('editSetup').setAttribute?.('aria-expanded',String(!$('editor').hidden));
+    if (active) $('goalTracker').innerHTML=CraftTimeline.targets(context());
+  }
+  $('editSetup').onclick=()=>{
+    editing=$('editor').hidden;showTracker();
+    $(editing?'editor':'trackerArea').scrollIntoView({block:'nearest'});
+  };
+  $('syncCurrent').onclick=()=>pasteDialog('','','current');
+  function renderTimeline() {
+    $('currencyTimeline').innerHTML=CraftTimeline.timeline(context());
+    if ($('seeTimeline')) $('seeTimeline').onclick=()=>$('currencyTimeline').scrollIntoView({block:'start',behavior:'smooth'});
+  }
   function show(key,scroll=false) {
     screen=key;
+    showTracker();
     for (const [name,id] of Object.entries(views)) $(id).setAttribute?.('aria-pressed',name===key?'true':'false');
     $('basePlan').hidden=key!=='start';
     $('progression').hidden=key!=='play';
@@ -480,7 +574,7 @@
       <button id="emptyCustom">${spec.base?'Add target modifier':'Choose a base'}</button></div>
       <div class="walk"><div><b>1</b>Choose a white or blue item</div><div><b>2</b>Use one currency</div><div><b>3</b>Record what rolled</div></div></section>`;
     $('emptyPaste').onclick=()=>pasteDialog();
-    $('emptyCustom').onclick=()=>spec.base?choose('targets'):$('base').focus();
+    $('emptyCustom').onclick=()=>spec.base?choose('targets'):CraftSearch.focus($('base'));
     $('step').innerHTML=content+(blue?'<button id="enterBlue" class="primary">Paste my blue item</button> <button id="enterMod">Add a modifier</button> ':
       '')+'<button id="returnStart">Starting base</button></section>';
     if (blue) {
@@ -546,7 +640,7 @@
         repair:log.length?true:spec.repair};
       for (const key of flags) start[key]=[];
       if (spec.mods.length || blue || log.length) {start.now=null;start.miss=null;}
-      log=[];
+      activeCraft=true;log=[];
       load(start,'',draft?.starter?null:draft,'play');
       show('play',true);
     };
@@ -556,26 +650,121 @@
     $('confirmStart').onclick=()=>{close();run();};
     $('cancelStart').onclick=close;
   }
+  const sameMembers=(a,b)=>a.length===b.length && a.every(id=>b.includes(id));
+  function isSameBase(item) {
+    return !item.error && item.pool===spec.pool && item.base===spec.base && item.level===spec.level;
+  }
+  function syncedState(item) {
+    if (!isSameBase(item) || !item.mods.length || item.lines.length ||
+        item.warnings.some(w=>/marked desecrated|item is fractured|no explicit affixes|altered modifier/i.test(w)) ||
+        !sameMembers(spec.augments,item.augments) || !['Magic','Rare'].includes(item.rarity)) return null;
+    if (spec.rarity==='Rare' && item.rarity!=='Rare') return null;
+    if (spec.fractures.some(id=>!item.fractures.includes(id))) return null;
+    // Missing source flags can make a removal look safe. Require a detailed
+    // copy before syncing a change that cannot be matched to one known step.
+    for (const flag of ['crafted','desecrated'])
+      if (spec[flag].some(id=>item.mods.includes(id) && !item[flag].includes(id))) return null;
+    const next={...spec,rarity:item.rarity,mods:item.mods,fractures:item.fractures,crafted:item.crafted,
+      desecrated:item.desecrated,protected:spec.protected.filter(id=>item.mods.includes(id)),now:null,miss:null};
+    return Crafter.check(pool,next)?null:next;
+  }
+  function offerSync(item,error) {
+    const old=spec,next=syncedState(item);
+    const added=next?.mods.filter(id=>!spec.mods.includes(id)) || [];
+    const lost=next?spec.mods.filter(id=>!next.mods.includes(id)):[];
+    const markup=next && (added.length || lost.length || item.rarity!==spec.rarity)?`
+      <div class="selection"><h3>Update the current item?</h3>
+        ${lost.map(id=>`<p class="red">Lost ${htmlMod(index.get(id))}</p>`).join('')}
+        ${added.map(id=>`<p>Added ${htmlMod(index.get(id))}</p>`).join('')}
+        <p>Keep all ${spec.targets.length} targets and earlier steps. This change will have an unknown cost. Check the modifiers before continuing.</p>
+        <button id="syncRoll" class="full">Use these changes &amp; replan</button></div>`:'';
+    $('matchResult').innerHTML=warning(error)+markup;
+    if (markup) $('syncRoll').onclick=()=>{
+      if (spec!==old) return;
+      close();
+      activeCraft=true;
+      const text=[...lost.map(id=>'Lost '+index.get(id).text),...added.map(id=>index.get(id).text)].join(' · ');
+      log.push({before:structuredClone(spec),name:'Item updated',fee:null,text:text||item.rarity});
+      load(next,'',null,'play');show('play',true);
+    };
+  }
+  function acceptPaste(text,quick=true,fromRoll=false) {
+    $('incoming').innerHTML='';
+    // A clipboard shortcut during an attempt can never replace the goal.
+    if (!spec.targets.length) {
+      if (fromRoll) {notice('Choose your target and starting item first, then paste the roll.');return;}
+      const item=CraftImport.parse(text,data,{target:true});
+      if (item.error) pasteDialog(text,item.error);
+      else reviewCopy(item);
+      return;
+    }
+    if (!activeCraft && !log.length && !spec.mods.length && screen!=='play') {
+      modal('How should this copy be used?',`<p>You already have ${spec.targets.length} targets on ${esc(spec.base)}. You can use this copy as your starting item or explicitly replace the goal.</p>
+        <div class="actions wrapActions"><button class="primary" id="copyStart">Keep targets &amp; use this item</button>
+        <button id="copyGoal">Paste as new target</button></div>`);
+      $('copyStart').onclick=()=>{pasteDialog(text,'','current');$('read').onclick();};
+      $('copyGoal').onclick=()=>pasteDialog(text);
+      return;
+    }
+    if (busyPlan) {
+      pendingRoll={text,spec,goal:spec.targets.join(','),held:spec.mods.join(',')};
+      notice('Checking this copy when the plan is ready.');
+      return;
+    }
+    const item=CraftImport.parse(text,data);
+    const same=isSameBase(item) && !item.lines.length && item.rarity===spec.rarity && sameMembers(item.mods,spec.mods);
+    if (same && ['fractures','desecrated','crafted'].every(k=>sameMembers(item[k],spec[k]))) {
+      notice('Those modifiers are already recorded. No currency was added. For a reroll into the same tier, record it manually.');
+      return;
+    }
+    if (plan?.ready && isSameBase(item) && !item.lines.length && item.rarity==='Rare' &&
+        item.mods.length===spec.mods.length+1 && spec.mods.every(id=>item.mods.includes(id)) &&
+        ['augments','fractures','crafted'].every(k=>sameMembers(item[k],spec[k]))) {
+      const extra=item.mods.find(id=>!spec.mods.includes(id));
+      const field=$('wonTier');
+      if (extra && field && [...field.options].some(o=>o.value===extra) &&
+          (!item.desecrated.length || item.desecrated.includes(extra))) {
+        show('play');field.value=extra;field.onchange();CraftSearch.sync();
+        $('wellCheck').textContent+=' Confirm the Well outcome and costs below.';
+        $('wellCheck').scrollIntoView({block:'center'});return;
+      }
+    }
+    const a=plan?.actions?.[view];
+    const action=a?.p && (!plan.stop || view)?a:null;
+    if (quick && action && !same && !item.error && !item.issues?.length) {
+      const match=CraftProgress.identify(Crafter,CraftRecovery,pool,spec,action,item);
+      if (match.i!=null) {
+        recordRow(match.i);
+        return;
+      }
+    }
+    inspectRoll(action,text);
+  }
   function inspectRoll(a,text='') {
     const previous=plan;
-    modal('Paste the item after this step',`<p>Copy the updated ${esc(spec.base)} with Ctrl+Alt+C. We’ll check for one result of ${esc(a.name)}. Your targets and history stay in place.</p>
+    modal('Check your rolled item',`<p>Copy the updated ${esc(spec.base)} with Ctrl+Alt+C. ${a?'Checking one use of '+esc(a.name)+'. ':''}Your target and earlier rolls stay in place.</p>
       <textarea id="rollCopy" aria-label="Updated item text" maxlength="65536" placeholder="Paste the full item here…"></textarea>
       <div id="matchResult"></div><button class="primary full" id="matchRoll">Check this roll</button>
       <button class="text" id="replaceGoal">Use as a new target instead</button>`);
     $('rollCopy').value=text;
     $('rollCopy').focus();
     $('replaceGoal').onclick=()=>pasteDialog($('rollCopy').value);
-    const changed=()=>previous!==plan || a!==plan?.actions?.[view];
+    const changed=()=>previous!==plan || (a && a!==plan?.actions?.[view]);
     const stale=()=>{$('matchResult').innerHTML=warning('The recommendation changed. Recheck the action before recording.');};
     $('rollCopy').oninput=()=>{$('matchResult').innerHTML='';};
     $('matchRoll').onclick=()=>{
       if (changed()) return stale();
       const copy=$('rollCopy').value;
       const item=CraftImport.parse(copy,data);
-      const match=CraftProgress.identify(Crafter,CraftRecovery,pool,spec,a,item);
-      if (match.error) {$('matchResult').innerHTML=warning(match.error);return;}
+      if (!a) return offerSync(item,item.error || 'There is no active currency step. Check the item before replanning.');
+      const match=CraftProgress.identify(Crafter,CraftRecovery,pool,spec,a,item,true);
+      if (match.error) return offerSync(item,match.error);
       const row=a.rows[match.i];
-      $('matchResult').innerHTML=`<div class="selection"><small>Verified one outcome</small>
+      const updated=CraftRecovery.after(Crafter,pool,spec,row);
+      const missing=['fractures','crafted','desecrated'].flatMap(k=>updated[k].filter(id=>!item[k].includes(id))
+        .map(id=>(k==='fractures'?'Fractured':k==='crafted'?'Crafted':'Desecrated')+' · '+index.get(id).text));
+      $('matchResult').innerHTML=`<div class="selection"><small>${match.verify?'Check the missing flags':'Verified one outcome'}</small>
+        ${match.verify?warning('The copy omits these flags. Confirm only if they match your item, or copy with Ctrl+Alt+C. '+missing.join(' / ')):''}
         ${row.remove?`<p class="red">Lost ${htmlMod(index.get(row.remove))}</p>`:''}
         ${row.add?`<p>Added ${htmlMod(index.get(row.add))}</p>`:''}
         <button class="primary full" id="confirmRoll">Record &amp; recalculate</button></div>`;
@@ -587,12 +776,14 @@
     if (text) $('matchRoll').onclick();
   }
   function calculate(delay=0) {
+    busyPlan=false;
     clearTimeout(debounce);
     if (worker) { worker.terminate(); worker=null; }
     if (baseWorker) {baseWorker.terminate();baseWorker=null;}
     comparison=null;
     quoteStatus();
     plan=null; view=0;
+    $('currencyTimeline').innerHTML='';
     $('tactics').innerHTML='';
     $('profitSummary').innerHTML='';
     $('reveal').innerHTML='';
@@ -623,6 +814,7 @@
       return;
     }
     $('result').innerHTML='<section><h2>Calculating branches…</h2><p>Checking blockers, available tiers and follow-up costs.</p></section>';
+    busyPlan=true;
     $('step').innerHTML=$('basePlan').innerHTML='<section class="working">Checking legal rolls, costs and blockers…</section>';
     debounce=setTimeout(()=>{
       const request={pool,spec:{...spec,prices:{...quoteMap(),...overrides}}};
@@ -732,8 +924,8 @@
       ${controls}</section>`;
     $('bone').value=selected.bone;
     $('echoes').value=spec.echoes?'yes':'';
-    $('bone').onchange=()=>{spec.bone=$('bone').value;renderWell(path);};
-    $('echoes').onchange=()=>{spec.echoes=$('echoes').value==='yes';renderWell(path);};
+    $('bone').onchange=()=>{spec.bone=$('bone').value;renderWell(path);renderTimeline();saveAttempt();};
+    $('echoes').onchange=()=>{spec.echoes=$('echoes').value==='yes';renderWell(path);renderTimeline();saveAttempt();};
     if (!ready) return;
     const selectedMod=()=>offered.find(m=>m.id===$('wonTier').value);
     $('wonTier').onchange=()=>{
@@ -744,6 +936,7 @@
     function record(kept) {
       const chosen=kept && selectedMod();
       if (kept && !chosen) return;
+      activeCraft=true;
       const items=selected.items.concat(spec.echoes?['Omen of Abyssal Echoes']:[],kept?[]:guide.reset);
       log.push({before:structuredClone(spec),name:items.join(' + '),fee:kept?price:retry,
         text:kept?chosen.text:'Miss removed · same open slot'});
@@ -855,8 +1048,21 @@
     };
   }
   function renderPlan() {
+    try { updatePlan(); }
+    finally { finishRender(); }
+  }
+  function updatePlan() {
+    busyPlan=false;
+    if (resumeAction) {
+      const idx=plan.actions?.findIndex(a=>a.name===resumeAction && a.p>0);
+      if (idx>=0 && !plan.stop) view=idx;
+      resumeAction=null;
+    }
     $('reveal').innerHTML='';
+    showTracker();
     flow.next(context());
+    renderTimeline();
+    saveAttempt();
     const top=plan.actions?.[0];
     if (plan.profit && top?.p) {
       $('profitSummary').innerHTML=`<div class="selection">
@@ -994,6 +1200,7 @@
   function recordRow(i) {
     const a=plan?.actions?.[view], r=a?.rows[i];
     if (!r) return;
+    activeCraft=true;
     const text=[r.remove?'Lost '+index.get(r.remove).text:'',r.add?index.get(r.add).text:''].filter(Boolean).join(' · ');
     log.push({before:structuredClone(spec),name:a.name,fee:a.fee,text,stop:r.status==='Stop'});
     load(CraftRecovery.after(Crafter,pool,spec,r),'',null,'play');
@@ -1003,7 +1210,7 @@
     if (e.target.dataset.roll!=null) recordRow(+e.target.dataset.roll);
   };
   function reviewCopy(item,starter=false) {
-    log=[];
+    activeCraft=!!starter;log=[];
     const {pool:name,base,level,rarity,mods,augments,fractures,crafted,warnings,lines}=item;
     const review=warnings.length || lines.length?{warnings,lines,starter,issues:item.issues}:null;
     if (starter) {
@@ -1050,16 +1257,13 @@
   $('pasteBlue').onclick=()=>pasteDialog('','',true);
   $('pasteCurrent').onclick=()=>pasteDialog('','','current');
   document.addEventListener('paste',e=>{
-    if ($('modal').open || e.target?.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
+    if ($('modal').open || e.target?.isContentEditable) return;
     const text=e.clipboardData?.getData('text/plain');
     if (!text || !/^(item class|rarity):/i.test(text.trim())) return;
+    if (/^(INPUT|TEXTAREA)$/.test(e.target?.tagName) && !e.target?.classList?.contains('craftQuery')) return;
     e.preventDefault();
-    if (screen==='play' && plan?.actions?.[view]?.p && (!plan.stop || view)) {
-      inspectRoll(plan.actions[view],text);return;
-    }
-    const item=CraftImport.parse(text,data,{target:true});
-    if (item.error) pasteDialog(text,item.error);
-    else reviewCopy(item);
+    e.target?.blur?.();
+    acceptPaste(text);
   });
   $('marketButton').onclick=()=>{
     const names=[...new Set(['Divine Orb',...Crafter.currencyNames(pool).filter(n=>!n.includes('Homogenising')||spec.homogeneous)])];
@@ -1181,7 +1385,7 @@
   $('compare').onclick=book;
   $('body').addEventListener('click',e=>{
     const {load:pick,drop}=e.target.dataset;
-    if (pick!=null) {log=[];close();load(saved[pick].spec);}
+    if (pick!=null) {log=[];activeCraft=false;close();load(saved[pick].spec);}
     if (drop!=null) {saved.splice(+drop,1);saveBook();book();}
   });
   $('count').textContent=saved.length;
@@ -1192,6 +1396,12 @@
       pasteDialog(market.item,item.error);
     } else reviewCopy(item);
   } else load(blank('One Hand Swords'));
+  CraftSearch.init();
+  if (market.handoff) CraftHandoff.start(market.handoff,text=>{
+    if ($('modal').open || busyPlan) return false;
+    acceptPaste(text,true,true);
+    return true;
+  });
   // An open offline file must not keep showing an expired profit recommendation.
   function updateAge() {
     if (activeCount!==usefulQuotes().length || inputRate!==unitRate()) reprice();
