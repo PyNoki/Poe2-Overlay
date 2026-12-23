@@ -12,7 +12,7 @@ node Tools/TradeTiers/build.mjs --check
 
 Open `Tools/TradeTiers/fixture.html` locally to try the controls. Append `#test` to its file URL for automatic checks covering new rows, replacing the search panel, COUNT, weights, local and global modifiers, base selection, manual edits and Undo. Keep the base selector and advanced filters in sibling search bars, as on the trade site. Adding Cold and Lightning to COUNT after setting Fire must produce two new pickers without another input event. To verify matching against local copies of the English trade metadata, pass paths to the stats and filters JSON files as two extra arguments to `lookup.test.cjs`. Neither file is required at runtime.
 
-On an English PoE2 trade page, choose One-Handed Sword and add **#% increased Attack Speed (Local)**. Selecting T1 should put 26 and 28 into the two fields. Check a COUNT group with **Adds # to # Fire Damage**. T1 should fill 110.5 and 127.5 and leave the COUNT values alone. Use **Tier or better** to check that only the lower bound remains. Check that manual edits persist and that the script never submits a search.
+On an English PoE2 trade page, choose One-Handed Sword and add **#% increased Attack Speed (Local)**. Selecting T1 should put 26 and 28 into the two fields. Add Fire, Cold and Lightning damage to a Count group with a minimum of 1. **Make all T1** should set 110.5–127.5, 91–102 and 101.5–123 respectively, keeping Count at 1. Select T2 in **Other tier**, manually edit Cold, then **Undo bulk**. Only Fire and Lightning should revert. Switch to **All groups** and **Tier or better** and verify local speed also updates. Check that manual edits persist and that the script never submits a search.
 
 ## Master Crafter
 

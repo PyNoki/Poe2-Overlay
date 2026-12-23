@@ -39,6 +39,8 @@ See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallbac
 
 **Exact tier** fills both bounds. **Tier or better** fills the matching threshold and clears the opposite bound. Reopen the picker for **Undo** or **Clear range**, or type directly in the fields. Press Search yourself when ready. The script bundles its data and makes no requests.
 
+Use **Make all T1** or select **Other tier** above the rows to update **This group**. Switch to **All groups** for a whole search. Choose **Equipment** if blank rows need a range. Existing row choices take precedence. Filters with incompatible equipment, unresolved affixes or missing tiers stay unchanged, as do disabled and hidden rows, Count totals and weights. **Undo bulk** restores the last batch while keeping later edits.
+
 New filters get a picker as you add them, including rows in a **Count** group. Disabled filters let you preview tiers. Enable the filter to apply a range. If a known stat has no matching range for your selected equipment, the picker labels the other equipment that supports it. For weapon speed, choose **Attack Speed (Local)**.
 
 These are numeric presets. For added damage the site filters by average damage, so a one-handed sword roll of `(88–101) to (133–154)` gives `110.5–127.5`. An adjacent tier or a combined stat can also satisfy a range. Unknown filters and group totals retain their usual controls. See the [test and rebuild instructions](docs/Testing.md#poe2-trade-tiers).

@@ -12,6 +12,17 @@ style.textContent=`
 .p2tt-slot>.p2tt-open[data-picked]{color:#a7e1ca;border-color:#41695f;background:#132d27}
 .p2tt-slot>.p2tt-open:hover,.p2tt-slot>.p2tt-open[aria-expanded=true]{background:#423623;border-color:#c69c55;color:#ffe3a6}
 .p2tt-slot>.p2tt-open[data-preview]{color:#cec2ab;border-color:#514939;background:#191b1d}
+.p2tt-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px 0;margin:0 38px 3px;font:12px/1.3 "Segoe UI",sans-serif;color:#b9c6ce;color-scheme:dark}
+.p2tt-bulk [hidden]{display:none!important}
+.p2tt-bulk select,.p2tt-bulk button{box-sizing:border-box;cursor:pointer;background:#191e21;color:#e1e1da;border:1px solid #383e42;border-radius:3px;margin:0;min-width:0;height:28px;padding:0 6px;font:inherit}
+.p2tt-bulk select:hover,.p2tt-bulk button:hover,.p2tt-bulk :focus-visible{border-color:#dfbd74;color:#ffe1aa}
+.p2tt-bulk .p2tt-t1{margin-left:auto;background:#352a18;border-color:#81643a;color:#ffda93;font-weight:600;padding:0 10px}
+.p2tt-bulk .p2tt-rank{color:#edcf96;border-color:#685335}
+.p2tt-bulk .p2tt-gear{max-width:144px}
+.p2tt-bulk .p2tt-restore{color:#9adecc;background:#142c28;border-color:#31554d}
+.p2tt-bulk .p2tt-feedback:not(:empty){width:100%;text-align:right;color:#bdd8ce;padding-top:2px}
+.p2tt-bulk .p2tt-feedback[data-skipped]{color:#edc589}
+@media(max-width:620px){.p2tt-bulk{margin-inline:3px}}
 #p2tt-menu,#p2tt-menu *{box-sizing:border-box}
 #p2tt-menu{position:fixed;z-index:2147483646;display:flex;flex-direction:column;overflow:hidden;width:min(382px,calc(100vw - 16px));max-height:min(520px,calc(100vh - 16px));text-align:left;font:14px/1.35 "Segoe UI",system-ui,sans-serif;color:#f3ebdc;background:#121619;border:1px solid #806537;border-radius:6px;box-shadow:0 14px 34px #000c;color-scheme:dark}
 #p2tt-menu [hidden]{display:none!important}
@@ -130,7 +141,7 @@ function refresh() {
   pending=0;
   if (current && !current.body.isConnected) closeMenu();
   const bodies=document.querySelectorAll(rowSelector);
-  if (!bodies.length) return;
+  if (!bodies.length) {syncBulk();return;}
   if (!index) {
     pools=readTierPools();
     index=TradeTiers.create(pools);
@@ -176,6 +187,7 @@ function refresh() {
     s.disabled=fields.disabled;
     badge(s);
   }
+  syncBulk();
 }
 function schedule() {
   if (!pending) pending=requestAnimationFrame(refresh);
@@ -202,6 +214,165 @@ function commit(s,value,selection,undo=false) {
   s.last=selection || null;
   badge(s);
   schedule();
+  return true;
+}
+
+// Bulk changes share the single-row writer. Each row keeps its own damage
+// average, tier numbering, direction and selected affix family.
+const bars=new Map();
+let batch=null;
+function bulkRows(bar) {
+  const root=bar.scope.value==='all'?bar.body.closest('.search-advanced-pane.brown'):bar.body;
+  return [...root.querySelectorAll('.filter > .filter-body')].filter(body=>
+    body.matches(rowSelector) && body.querySelectorAll('input.minmax').length===2 &&
+    !body.closest('.filter-group-header, .filter-padded'));
+}
+function selectedFamily(s) {
+  if (s.groups.length===1) return s.groups[0];
+  const v=values(s);
+  if (s.last && same(s.last.value,v)) return s.last.group;
+  if (v.includes('')) return null;
+  const matched=s.groups.filter(g=>g.tiers.some(t=>same(v,bounds(g,t,false))));
+  return matched.length===1?matched[0]:null;
+}
+function bulkOptions(select,options) {
+  const key=JSON.stringify(options);
+  if (select.optionsKey===key) return;
+  select.optionsKey=key;
+  const previous=select.value;
+  select.replaceChildren(...options.map(([v,label])=>new Option(label,v)));
+  if (options.some(([v])=>v===previous)) select.value=previous;
+}
+function configure(bar) {
+  const rows=bulkRows(bar).map(body=>state.get(body)).filter(s=>s&&!s.disabled&&!s.warning);
+  const ranks=new Set(), gear=new Set();
+  for (const s of rows) {
+    const family=selectedFamily(s);
+    for (const g of s.groups) {
+      for (const t of g.tiers) ranks.add(t.tier);
+      if (!family) for (const p of g.pools) gear.add(p);
+    }
+  }
+  bulkOptions(bar.rank,[['','Other tier'],...[...ranks].sort((a,b)=>a-b).map(n=>[String(n),'T'+n])]);
+  bulkOptions(bar.gear,[['','Equipment…'],...[...gear].sort().map(p=>[p,p])]);
+  bar.gear.hidden=gear.size<2;
+  if (bar.gear.hidden) bar.gear.value='';
+  bar.restore.hidden=batch?.bar!==bar;
+}
+function feedback(bar,text,skipped=false) {
+  bar.feedback.textContent=text;
+  bar.feedback.toggleAttribute('data-skipped',skipped);
+}
+function applyBulk(bar,tier) {
+  closeMenu();
+  const plus=bar.mode.value==='better', caption='T'+tier+(plus?'+':'');
+  const records=[], reasons=new Map();
+  const skip=why=>reasons.set(why,(reasons.get(why)||0)+1);
+  let sameCount=0;
+  for (const body of bulkRows(bar)) {
+    const s=state.get(body);
+    if (body.closest('.filter-group.disabled, .filter.disabled, [hidden]') ||
+        !body.getClientRects().length || s?.disabled) {skip('disabled or hidden');continue;}
+    if (!s || s.warning) {skip(s?'different gear':'unsupported');continue;}
+    let g=selectedFamily(s);
+    if (!g && bar.gear.value) {
+      const matches=s.groups.filter(x=>x.pools.includes(bar.gear.value));
+      if (!matches.length) {skip('different gear');continue;}
+      if (matches.length===1) g=matches[0];
+    }
+    if (!g) {skip('need a gear or row choice');continue;}
+    const t=g.tiers.find(t=>t.tier===tier);
+    if (!t) {skip('without T'+tier);continue;}
+    const value=bounds(g,t,plus);
+    const before=values(s);
+    if (same(before,value)) {sameCount++;continue;}
+    const previous={before,last:s.last,undo:s.undo};
+    const selection={value,caption,description:g.label+' · '+display(...value),group:g};
+    if (commit(s,value,selection)) records.push({s,previous,selection});
+    else skip('changed on page');
+  }
+  if (records.length) {
+    if (batch && batch.bar!==bar) {
+      batch.bar.restore.hidden=true;
+      feedback(batch.bar,'');
+    }
+    batch={bar,records};
+    bar.restore.hidden=false;
+  }
+  const report=[records.length+' set to '+caption];
+  if (sameCount) report.push(sameCount+' already set');
+  for (const [why,count] of reasons) report.push(count+' '+why);
+  feedback(bar,report.join(' · '),reasons.size>0);
+}
+function undoBulk(bar) {
+  if (batch?.bar!==bar) return;
+  const {records}=batch;
+  batch=null;
+  let restored=0;
+  for (const {s,previous,selection} of records) {
+    // A manual edit, different row choice or recycled Vue row wins over Undo.
+    if (state.get(s.body)!==s || s.last!==selection || !same(values(s),selection.value) ||
+        !s.body.isConnected || !s.body.getClientRects().length || s.body.closest('.filter-group.disabled')) continue;
+    if (commit(s,previous.before,previous.last,true)) {
+      s.undo=previous.undo;
+      restored++;
+    }
+  }
+  bar.restore.hidden=true;
+  const skipped=records.length-restored;
+  feedback(bar,restored+' restored'+(skipped?' · '+skipped+' changed or unavailable':''),!!skipped);
+}
+function makeBar(body) {
+  const el=node('div','p2tt-bulk');
+  const bar={body,el};
+  el.setAttribute('role','group');
+  el.setAttribute('aria-label','Bulk tier selection');
+  for (const event of ['click','mousedown','input','change','keydown'])
+    el.addEventListener(event,e=>e.stopPropagation());
+  function select(cls,title,pairs=[]) {
+    const field=node('select',cls);
+    field.title=title;
+    field.setAttribute('aria-label',title);
+    bulkOptions(field,pairs);
+    return field;
+  }
+  bar.scope=select('p2tt-scope','Filters to change',[['group','This group'],['all','All groups']]);
+  bar.mode=select('p2tt-exact','Bulk range mode',[['exact','Exact tier'],['better','Tier or better']]);
+  bar.gear=select('p2tt-gear','Equipment for rows without a chosen range');
+  bar.rank=select('p2tt-rank','Apply another tier');
+  const top=button('p2tt-t1','Make all T1',()=>applyBulk(bar,1));
+  bar.restore=button('p2tt-restore','Undo bulk',()=>undoBulk(bar));
+  bar.feedback=node('span','p2tt-feedback');
+  bar.feedback.setAttribute('role','status');
+  bar.scope.onchange=()=>{bar.gear.value='';feedback(bar,'');configure(bar);};
+  bar.rank.onchange=()=>{
+    const rank=Number(bar.rank.value);
+    bar.rank.value='';
+    if (rank) applyBulk(bar,rank);
+  };
+  el.append(bar.scope,bar.mode,bar.gear,top,bar.rank,bar.restore,bar.feedback);
+  body.prepend(el);
+  return bar;
+}
+function syncBulk() {
+  const active=new Set();
+  for (const body of document.querySelectorAll('.search-advanced-pane.brown .filter-group-body')) {
+    if (!body.querySelector('.p2tt-slot')) continue;
+    active.add(body);
+    let bar=bars.get(body);
+    if (!bar || bar.el.parentElement!==body) {
+      body.querySelectorAll(':scope > .p2tt-bulk').forEach(el=>el.remove());
+      bar=makeBar(body);
+      bars.set(body,bar);
+    }
+    configure(bar);
+  }
+  for (const [body,bar] of bars) {
+    if (active.has(body)) continue;
+    bar.el.remove();
+    bars.delete(body);
+  }
+  if (batch && !batch.bar.el.isConnected) batch=null;
 }
 
 function place() {
@@ -373,7 +544,7 @@ const observer=new MutationObserver(records=>{
   for (const r of records) {
     if (!panel.contains(r.target)) continue;
     const el=r.target.nodeType===1?r.target:r.target.parentElement;
-    if (el?.closest('.p2tt-slot, .multiselect__content-wrapper')) continue;
+    if (el?.closest('.p2tt-slot, .p2tt-bulk, .multiselect__content-wrapper')) continue;
     if (r.type==='attributes'&&!el.matches('.filter, .filter-group, .minmax, .multiselect, .mutate-type, .filter-title')) continue;
     schedule();
     break;
@@ -386,6 +557,8 @@ function watch() {
     stats?.parentElement || document.querySelector(panelSelector);
   if (!panel) {
     closeMenu();
+    bars.clear();
+    batch=null;
     observer.observe(document.body,{childList:true,subtree:true});
     return;
   }

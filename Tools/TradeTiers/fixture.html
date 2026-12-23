@@ -86,6 +86,14 @@ async function check() {
   const open=id=>click('#'+id+' .p2tt-open');
   const choose=n=>click('.p2tt-choice:nth-child('+n+')');
   const values=id=>[...el(id).querySelectorAll('.minmax')].map(i=>i.dataset.committed||'').join('/');
+  const bulk=cls=>el('countRows').querySelector('.p2tt-'+cls);
+  const select=(cls,value)=>{
+    const control=bulk(cls);
+    control.value=value;
+    assert(control.value===value,'bulk option '+value);
+    control.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  const damages=()=>['fire','cold','lightning'].map(values).join(' ');
   await frame();
   assert(document.querySelectorAll('.p2tt-open').length===4&&!el('total').querySelector('.p2tt-slot'),'COUNT header');
   // Adding a stat mutates the second bar without an input/change event.
@@ -104,6 +112,33 @@ async function check() {
   open('lightning');click('.p2tt-group');choose(1);
   assert(values('cold')==='91/102'&&values('lightning')==='101.5/123','new damage ranges');
   assert(values('fire')==='110.5/127.5'&&values('total')==='/','sibling bounds');
+  const count=el('total').querySelector('.minmax');
+  count.value='1';
+  const top='110.5/127.5 91/102 101.5/123', second='81.5/107 69/87.5 79/103';
+  assert(document.querySelectorAll('.p2tt-bulk').length===2,'one bar per group');
+  select('rank','2');
+  assert(damages()===second && count.value==='1' && values('speed')==='/','T2 for Count only');
+  bulk('t1').click();
+  assert(damages()===top,'one click T1');
+  bulk('restore').click();
+  assert(damages()===second,'bulk Undo');
+  select('exact','better');
+  bulk('t1').click();
+  assert(damages()==='110.5/ 91/ 101.5/','T1 or better');
+  const manual=el('cold').querySelector('.minmax');
+  manual.value='96';manual.dispatchEvent(new Event('change',{bubbles:true}));
+  bulk('restore').click();
+  assert(damages()==='81.5/107 96/ 79/103','Undo keeps later edits');
+  select('exact','exact');
+  for (const input of el('countRows').querySelectorAll('.minmax')) {
+    input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  await frame();
+  bulk('t1').click();
+  assert(damages()==='/ / /'&&bulk('feedback').textContent.includes('choice'),'no guesses');
+  select('gear','One Hand Swords');
+  bulk('t1').click();
+  assert(damages()===top,'one gear choice for three blank rows');
   const beforeSpeed=changes;
   open('speed');choose(1);
   assert(values('speed')==='14/16'&&changes===beforeSpeed+2,'global');
@@ -168,6 +203,19 @@ async function check() {
   added.classList.add('disabled');
   await frame();
   assert(added.querySelector('.p2tt-open').hasAttribute('data-preview'),'disabled');
+  const crafted=row('stats','crafted','#% increased Attack Speed (Local)','crafted');
+  await frame();
+  select('scope','all');
+  select('rank','2');
+  assert(damages()===second && values('elemental')==='73/86','all groups');
+  assert(values('speed')==='14/16' && values('added')==='26/28','incompatible and disabled skipped');
+  assert(values('crafted')==='23/25','sparse crafted tiers use actual tier number');
+  assert(weight.value==='7' && count.value==='1' && values('pseudo')==='/','weights, total and unsupported intact');
+  bulk('t1').click();
+  assert(values('crafted')==='23/25'&&bulk('feedback').textContent.includes('without T1'),'unavailable tier stays put');
+  crafted.remove();
+  bulk('restore').click();
+  assert(damages()===second && values('elemental')==='73/86','undo across groups');
   const original=document.querySelector('.search-bar.search-advanced');
   const fresh=original.cloneNode(true);
   fresh.querySelectorAll('.p2tt-slot').forEach(n=>n.remove());
@@ -183,7 +231,8 @@ async function check() {
   panel.replaceWith(replacement);
   await frame();
   assert(el('secondCold').querySelectorAll('.p2tt-open').length===1,'full panel remount');
-  result.textContent='PASS · Dynamic stat filters, scope, local and global, COUNT and weight, change events, averages, undo, manual entry and remount.';
+  assert(document.querySelectorAll('.p2tt-bulk').length===2,'no duplicate group controls');
+  result.textContent='PASS · Bulk T1, other tiers, gear selection, all groups, manual edits, Undo, COUNT and weight, dynamic filters, scope and remount.';
 }
 if(location.hash==='#test')check().catch(error=>{el('report').textContent='FAIL '+error.stack;throw error;});
 </script>
