@@ -13,17 +13,24 @@ Open **Settings → Game shortcuts**. This guide uses the default keys.
 ## Debug Log
 
 1. Open your currency tab in PoE2. Move the cursor off the stacks, focus the game and press **F6** once. If nothing happens, try **Ctrl+Alt+F6**. Release the keys and wait for the prices to appear. A second scan press cancels or closes the first one.
-2. If a quantity needs checking, hover the item and press **Ctrl+C** or your verification key. Keep the pointer still. The overlay needs fresh English item text from PoE2.
+2. If a quantity needs checking, hover the item while the prices are still visible and press **Ctrl+C** or your verification key. Keep the pointer on that slot until you see a result. Prices expire after 15 seconds. Scan again if they disappear.
 3. Open **Debug Log** in the app or from its tray menu. **Copy log** replaces the clipboard with the log. **Save as…** writes a text file. **Clear log** removes the events from memory. Reproduce the issue before copying, saving or exiting.
 
 | What the log shows | What to try |
 | --- | --- |
 | No PoE2 focus or shortcut received | Bring the game forward. Check the shortcut registration entries, try the Ctrl+Alt combination or set a different key. |
+| F6 detected and registered, but no shortcut message arrived | Check for conflicting shortcuts. Try **Ctrl+Alt+F6** or choose another scan key in Settings. |
+| Ctrl+F6 is not bound | Hold **both Ctrl and Alt** when pressing F6 for the alternate scan. |
+| No plain F6 shortcut received | If you tried F6, check Fn Lock and keyboard remapping. A key hidden from Windows or released between checks can go undetected. |
 | F5 received | Use the stash scan shortcut. F5 opens vendor filters. |
 | Capture failed or no supported stash detected | Use Windowed or Windowed Fullscreen. Keep the entire stash on one monitor and clear tooltips and search highlighting. |
 | Stash detected with uncertain stacks | Increase the UI size or verify individual stacks. |
 | Clipboard unchanged or unreadable | Release Alt, hover a stored item and try Ctrl+C again. Confirm that English item text is being copied. |
+| No slot copy detected before timeout | Choose **Settings → Game shortcuts → Verify slot → F9**. Scan again, hover the item and tap F9 once. |
+| Item verified and prices refreshed | The copy succeeded. Review the updated stack count and subtotal. |
 | Market timeout or missing prices | Check your league, internet connection and whether the prices are stale. |
+
+While PoE2 has focus, the overlay compares the configured scan key with shortcut messages from Windows. This check only writes diagnostics. While a scanned grid is visible, a second check can pick up a missed Ctrl+C or a fresh copy from the game over the same slot. Look for **[Verify]** in the log.
 
 The latest 400 events stay in memory until you exit. Entries include local timestamps, app version, shortcut status, game and monitor dimensions, recognition counts, price service responses and error codes. The overlay never uploads this log. Review the text before sharing. It excludes screenshots, item text, clipboard contents, chat messages, account names and file paths.
 

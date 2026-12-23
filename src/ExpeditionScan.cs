@@ -38,12 +38,14 @@ internal sealed partial class OverlayApp
     private bool refreshingReroll;
     private string rewardLeague;
     private int verificationRevision;
+    private readonly SlotCopyWatch copyWatch = new SlotCopyWatch();
 
     [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();
 
     private void SetExpeditionShortcut(bool enabled)
     {
+        scanDiagnostics.Reset();
         if (expeditionRegistered) desk.RemoveShortcut(ExpeditionHotkey);
         if (alternateExpeditionRegistered) desk.RemoveShortcut(AlternateExpeditionHotkey);
         expeditionRegistered = alternateExpeditionRegistered = false;
@@ -176,6 +178,7 @@ internal sealed partial class OverlayApp
 
     private void DismissExpedition()
     {
+        copyWatch.Stop();
         if (stashGrid != null || ritualGrid != null || runeshapeVisibility != null)
             HideClipboardNotice();
         runeshapeVisibility = null;
@@ -207,23 +210,87 @@ internal sealed partial class OverlayApp
             expeditionOverlay.Hide();
     }
 
-    // A physical Ctrl+C is observed before PoE2 copies. Never apply an old clipboard item.
+    private static bool CopyChordDown()
+    {
+        return VendorDismissal.IsKeyDown(Keys.ControlKey) && VendorDismissal.IsKeyDown(Keys.C);
+    }
+
+    private Point GridPointer()
+    {
+        Point point = Cursor.Position;
+        point.Offset(-expeditionArea.Left, -expeditionArea.Top);
+        return point;
+    }
+
+    private Rectangle SlotAt(Point pointer)
+    {
+        if (stashGrid != null)
+        {
+            foreach (var cell in stashGrid.Cells)
+                if (cell.Contains(pointer)) return cell;
+        }
+        else if (ritualGrid != null)
+        {
+            foreach (var row in expeditionRows)
+                if (row.Row.Bounds.Contains(pointer)) return row.Row.Bounds;
+            return RitualItem.CellAt(ritualGrid.Bounds, pointer, ritualGrid.RowCount);
+        }
+        return Rectangle.Empty;
+    }
+
+    // Only sample the copy chord and sequence number over an active game grid.
+    // When the keyboard hook misses Ctrl+C, the game may have already copied.
+    private void PollSlotCopy()
+    {
+        if (rewardScanPending || !expeditionOverlay.Visible || expeditionRows == null ||
+            game != vendorWindow || (stashGrid == null && ritualGrid == null))
+            return;
+        uint current = GetClipboardSequenceNumber();
+        Point pointer = GridPointer();
+        bool chord = CopyChordDown();
+        if (!copyWatch.Active) copyWatch.Arm(current, chord);
+        bool alt = VendorDismissal.IsKeyDown(Keys.Menu);
+        var owner = copyWatch.Changed(current) ? GameWindows.ClipboardSource(vendorWindow) : CopySource.Unknown;
+        var signal = copyWatch.Poll(current, SlotAt(pointer), chord, alt, owner);
+        switch (signal)
+        {
+            case CopySignal.Chord:
+            case CopySignal.GameCopy:
+                BeginSlotCopy(false, pointer, current, signal);
+                break;
+            case CopySignal.Moved:
+                DebugLog.Write("Verify", "Pointer changed slots during copy. Hold it over one item and retry.");
+                if (chord || owner == CopySource.Game)
+                    ExpeditionNotice(vendorWindow, expeditionArea, "Hold the pointer over one item and press Ctrl+C again.");
+                break;
+            case CopySignal.Foreign:
+                DebugLog.Write("Verify", "Ignored clipboard change from another application.");
+                break;
+            case CopySignal.Unattributed:
+                DebugLog.Write("Verify", "No copy shortcut or game clipboard owner detected. Try a Verify slot key in Settings.");
+                break;
+        }
+    }
+
     private bool TryConfirmSlot(bool sendCopy)
     {
         if (GameWindows.Foreground != vendorWindow || (!sendCopy && !VendorDismissal.IsKeyDown(Keys.ControlKey)))
             return false;
         if (!rewardScanPending && ritualGrid == null && stashGrid == null)
             return false;
+        BeginSlotCopy(sendCopy, GridPointer(), GetClipboardSequenceNumber(), CopySignal.None);
+        return true;
+    }
+
+    private void BeginSlotCopy(bool sendCopy, Point pointer, uint sequence, CopySignal signal)
+    {
         IntPtr source = vendorWindow;
         Rectangle client = vendorClient;
         int revision = vendorRevision;
         string key = sendCopy ? settings.VerifyKey : "Ctrl+C";
-        Point pointer = Cursor.Position;
-        pointer.Offset(-expeditionArea.Left, -expeditionArea.Top);
         bool ready = !rewardScanPending && expeditionRows != null && expeditionOverlay.Visible;
-        string hint = VerificationHint(ready, VendorDismissal.IsKeyDown(Keys.Menu),
-            ready && (stashGrid != null ? stashGrid.Cells.Any(cell => cell.Contains(pointer)) :
-                ritualGrid != null && ritualGrid.Bounds.Contains(pointer)));
+        var slot = ready ? SlotAt(pointer) : Rectangle.Empty;
+        string hint = VerificationHint(ready, VendorDismissal.IsKeyDown(Keys.Menu), !slot.IsEmpty);
         if (hint != null)
         {
             desk.BeginInvoke((Action)delegate
@@ -233,43 +300,51 @@ internal sealed partial class OverlayApp
                 if (!rewardScanPending) RestartVendorLifetime();
                 ExpeditionNotice(source, client, hint);
             });
-            return true;
+            return;
         }
-        uint sequence = GetClipboardSequenceNumber();
+        // Reserve the copy before yielding back to Windows. The shortcut and
+        // the game clipboard update are two observations of the same action.
+        copyWatch.Claim();
         int id = ++verificationRevision;
         desk.BeginInvoke((Action)(async delegate
         {
-            if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
-            DebugLog.Write("Verify", key + " received over a scanned slot.");
-            RestartVendorLifetime();
-            if (sequence == 0)
+            try
             {
-                DebugLog.Write("Verify", "Could not establish clipboard state.");
-                ExpeditionNotice(source, client, "Clipboard unavailable. Try Ctrl+C again.");
-                return;
-            }
-            if (sendCopy)
-            {
-                Point target = new Point(pointer.X + expeditionArea.Left, pointer.Y + expeditionArea.Top);
-                if (!StashStillVisible())
+                if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
+                DebugLog.Write("Verify", signal == CopySignal.GameCopy ? "Fresh item copy detected over a slot without a keyboard callback." :
+                    signal == CopySignal.Chord ? "Ctrl+C detected by the backup check." : key + " received over a scanned slot.");
+                RestartVendorLifetime();
+                if (sequence == 0)
                 {
-                    DismissChangedStash();
+                    DebugLog.Write("Verify", "Could not establish clipboard state.");
+                    ExpeditionNotice(source, client, "Clipboard unavailable. Try Ctrl+C again.");
                     return;
                 }
-                bool copied = await SellerChatSubmit.CopyItemAsync(source, () => id == verificationRevision &&
-                    StillInExpedition(revision, source, client) && expeditionOverlay.Visible &&
-                    Cursor.Position == target, sequence);
-                if (!copied)
+                if (sendCopy)
                 {
-                    DebugLog.Write("Verify", "Copy interrupted. Check focus, modifiers and pointer position.");
-                    if (id == verificationRevision && StillInExpedition(revision, source, client))
-                        ExpeditionNotice(source, client, "Keep the pointer still and try Ctrl+C.");
-                    return;
+                    if (!StashStillVisible())
+                    {
+                        DismissChangedStash();
+                        return;
+                    }
+                    bool copied = await SellerChatSubmit.CopyItemAsync(source, () => id == verificationRevision &&
+                        StillInExpedition(revision, source, client) && expeditionOverlay.Visible &&
+                        slot.Contains(GridPointer()), sequence);
+                    if (!copied)
+                    {
+                        DebugLog.Write("Verify", "Copy interrupted. Check focus, modifiers and pointer position.");
+                        if (id == verificationRevision && StillInExpedition(revision, source, client))
+                            ExpeditionNotice(source, client, "Keep the pointer still and try Ctrl+C.");
+                        return;
+                    }
                 }
+                await ConfirmSlotCopy(pointer, slot, sequence, signal == CopySignal.GameCopy, id, revision);
             }
-            await ConfirmSlotCopy(pointer, sequence, id, revision);
+            finally
+            {
+                if (id == verificationRevision) copyWatch.Finish(GetClipboardSequenceNumber());
+            }
         }));
-        return true;
     }
 
     internal static string VerificationHint(bool ready, bool altHeld, bool onSlot)
@@ -279,7 +354,7 @@ internal sealed partial class OverlayApp
         return onSlot ? null : "Move the pointer over a scanned slot and retry.";
     }
 
-    private async Task ConfirmSlotCopy(Point pointer, uint sequence, int id, int revision)
+    private async Task ConfirmSlotCopy(Point pointer, Rectangle slot, uint sequence, bool alreadyCopied, int id, int revision)
     {
         IntPtr source = vendorWindow;
         Rectangle client = vendorClient;
@@ -287,25 +362,51 @@ internal sealed partial class OverlayApp
         string failure = "Clipboard unchanged. Hover an item and try Ctrl+C.";
         for (int i = 0; i < 24; i++)
         {
-            await Task.Delay(42);
+            if (!alreadyCopied || i != 0) await Task.Delay(42);
             if (id != verificationRevision || !StillInExpedition(revision, source, client))
                 return;
             uint current = GetClipboardSequenceNumber();
-            if (current == sequence || current == 0)
-                continue;
+            if (!SlotCopyWatch.Accepts(sequence, current, alreadyCopied))
+            {
+                if (current == 0 || !alreadyCopied) continue;
+                failure = "Clipboard changed during verification. Try Ctrl+C again.";
+                break;
+            }
+            if (!slot.Contains(GridPointer()))
+            {
+                failure = "Slot changed. Hold the pointer still and retry.";
+                break;
+            }
+            if (GameWindows.ClipboardSource(source) == CopySource.Other)
+            {
+                failure = "Another app changed the clipboard. Try Ctrl+C again.";
+                break;
+            }
             try
             {
                 string text = Clipboard.GetText();
+                if (!slot.Contains(GridPointer()))
+                {
+                    failure = "Slot changed. Hold the pointer still and retry.";
+                    break;
+                }
                 if (GetClipboardSequenceNumber() == current && Poe2ClipboardItem.TryParse(text, out copy))
                     break;
                 failure = "No readable English item text. Try Ctrl+C again.";
             }
             catch (ExternalException) { failure = "Clipboard busy. Try Ctrl+C again."; }
         }
+        if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
+        copyWatch.Finish(GetClipboardSequenceNumber());
         if (copy == null)
         {
             DebugLog.Write("Verify", failure);
             ExpeditionNotice(source, expeditionArea, failure);
+            return;
+        }
+        if (!StashStillVisible())
+        {
+            DismissChangedStash();
             return;
         }
         var rows = stashGrid != null ? StashReader.ApplyCopy(stashGrid, expeditionRows, pointer, copy) :
@@ -334,6 +435,7 @@ internal sealed partial class OverlayApp
                 return;
             }
             ShowRewardPrices(pricing);
+            DebugLog.Write("Verify", "Item verified and prices refreshed.");
             ExpeditionNotice(source, expeditionArea, "Checked " + checkedItem.Slot + "   " + checkedItem.Name);
         }
         catch (OperationCanceledException) { DebugLog.Write("Rewards", "Verification cancelled."); }
@@ -385,6 +487,11 @@ internal sealed partial class OverlayApp
         desk.Expedition.SetResults(rewardLeague, expeditionRows, stashGrid, groundLoot,
             ritualGrid != null && ritualGrid.IsVendor);
         expeditionOverlay.Present(expeditionArea, expeditionRows, ritualGrid, settings.RitualHighlightEx, stashGrid, groundLoot);
+        if (!copyWatch.Active && (stashGrid != null || ritualGrid != null))
+        {
+            copyWatch.Arm(GetClipboardSequenceNumber(), CopyChordDown());
+            DebugLog.Write("Verify", "Ready for Ctrl+C over a slot. Backup copy detection active.");
+        }
         LogRewardPrices(expeditionRows);
         RestartVendorLifetime();
     }

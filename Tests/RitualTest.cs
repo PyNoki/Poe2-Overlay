@@ -130,6 +130,7 @@ internal static class RitualTest
 
     private static void StashChecks()
     {
+        CheckEssenceCopy();
         var grid = new StashGrid { Bounds = new Rectangle(16,53,801,801),
             Cells = new[] { new Rectangle(50,70,76,76), new Rectangle(127,70,76,76) } };
         var pt = new Point(72,104);
@@ -177,6 +178,43 @@ internal static class RitualTest
         }
         Check(ExpeditionPricing.Expire(results, DateTime.UtcNow.AddMinutes(11)) &&
             !new StashValue(results).Total.HasValue, "Expired subtotal shown as zero");
+    }
+
+    private static void CheckEssenceCopy()
+    {
+        const string name = "Perfect Essence of Thawing";
+        var grid = new StashGrid { Kind = "Essence", Cells = new Rectangle[86] };
+        grid.Cells[26] = new Rectangle(166, 141, 42, 42);
+        grid.Cells[27] = new Rectangle(210, 141, 42, 42);
+        var neighbor = new ExpeditionRow(grid.Cells[26], "", new RitualItem {
+            Slot = "E27", Name = StashReader.NameAt(26, grid.Kind), Quantity = 4, Category = "essences" });
+        var unknown = new ExpeditionRow(grid.Cells[27], "", new RitualItem { Slot = "E28", Verify = true });
+        var feed = new[] { new MarketItem { Text = "Exalted Orb", CurrentPrice = 2 },
+            new MarketItem { Text = neighbor.Ritual.Name, CurrentPrice = 6 },
+            new MarketItem { Text = name, CurrentPrice = 9 } };
+        var stamp = MarketStamp.Read(new NameValueCollection { { "Age", "0" } }, DateTime.UtcNow);
+        var scan = new ExpeditionPricing("Test", new[] { unknown, neighbor });
+        scan.AddScout(feed, stamp);
+        var results = scan.Evaluate();
+        var before = new StashValue(results);
+        Check(before.Verify == 1 && before.Total == 12m, "Uncertain Essence included before verification");
+        foreach (int count in new[] { 1, 7 })
+        {
+            Poe2ClipboardItem copy;
+            Check(Poe2ClipboardItem.TryParse("Item Class: Stackable Currency\r\nRarity: Currency\r\n" + name +
+                "\r\n--------\r\nStack Size: " + count + "/10", out copy) && copy.StackCount == count, "Essence stack copy");
+            var rows = StashReader.ApplyCopy(grid, results, new Point(240, 172), copy);
+            Check(rows != null && rows.Length == 2 && rows.Contains(neighbor), "Essence copy duplicated or replaced a neighbor");
+            var item = rows.Single(r => r.Bounds == grid.Cells[27]).Ritual;
+            Check(item.Slot == "E28" && item.Name == name && item.Confirmed && !item.Verify &&
+                item.Quantity == count && item.Fallback() == "Essences", "Essence verification lost its slot or tier");
+            var refresh = new ExpeditionPricing("Test", rows);
+            refresh.AddScout(feed, stamp);
+            results = refresh.Evaluate();
+            var after = new StashValue(results);
+            Check(!after.Partial && after.Quantity == 4 + count && after.Total == 12m + count * 4.5m,
+                "Verified Essence did not update the stash estimate");
+        }
     }
 
     private static void CheckStashVisibility(Bitmap frame, StashGrid grid, Bitmap layer, Rectangle area,

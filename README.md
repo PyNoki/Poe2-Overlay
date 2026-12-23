@@ -17,6 +17,7 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | Shortcut | Action |
 | --- | --- |
 | **F6** or **Ctrl+Alt+F6** | Check visible [loot](docs/Guide.md#ground-loot), [stash](docs/Guide.md#stash-values), [vendor offers](docs/Guide.md#vendor-prices), [Ritual](docs/Guide.md#ritual-rewards) or [Expedition](docs/Guide.md#expedition-rewards) |
+| **Ctrl+C** over a scanned slot | Verify a stack or item while stash, vendor or Ritual prices are visible |
 | **F5** | Find the vendor search box and open [saved filters](docs/Guide.md#vendor-filters) |
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |

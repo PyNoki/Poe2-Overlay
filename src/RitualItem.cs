@@ -87,6 +87,24 @@ internal sealed class RitualItem
         return new ExpeditionRow(row.Bounds, name, item);
     }
 
+    // Invert the same nearest-pixel rounding as the board's seams.
+    internal static Rectangle CellAt(Rectangle board, Point point, int rowCount)
+    {
+        int x, y;
+        return CellAt(board, point, rowCount, out x, out y);
+    }
+
+    private static Rectangle CellAt(Rectangle board, Point point, int rowCount, out int x, out int y)
+    {
+        x = y = 0;
+        if (rowCount < 1 || !board.Contains(point)) return Rectangle.Empty;
+        x = ((point.X - board.Left) * 12 + 5) / board.Width;
+        y = ((point.Y - board.Top) * rowCount + (rowCount - 1) / 2) / board.Height;
+        return Rectangle.FromLTRB(board.Left + (x * board.Width + 6) / 12,
+            board.Top + (y * board.Height + rowCount / 2) / rowCount, board.Left + ((x + 1) * board.Width + 6) / 12,
+            board.Top + ((y + 1) * board.Height + rowCount / 2) / rowCount);
+    }
+
     // A missed visual match must not prevent manual verification. Only an
     // explicit, successful item copy can add a new marker to the board.
     internal static ExpeditionRow[] ApplyCopy(Rectangle board, ExpeditionResult[] scanned, Point point,
@@ -100,12 +118,8 @@ internal sealed class RitualItem
             rows[i] = scanned[i].Row;
         if (index < 0)
         {
-            // Invert the same nearest-pixel rounding as the board's seams.
-            int x = ((point.X - board.Left) * 12 + 5) / board.Width;
-            int y = ((point.Y - board.Top) * rowCount + (rowCount - 1) / 2) / board.Height;
-            var cell = Rectangle.FromLTRB(board.Left + (x * board.Width + 6) / 12,
-                board.Top + (y * board.Height + rowCount / 2) / rowCount, board.Left + ((x + 1) * board.Width + 6) / 12,
-                board.Top + ((y + 1) * board.Height + rowCount / 2) / rowCount);
+            int x, y;
+            var cell = CellAt(board, point, rowCount, out x, out y);
             if (!cell.Contains(point) || Array.Exists(scanned, r => r.Row.Bounds.IntersectsWith(cell)))
                 return null;
             index = scanned.Length;

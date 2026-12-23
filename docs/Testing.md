@@ -4,6 +4,8 @@ Run `.\Tests\RunTests.ps1` from the root directory for the automated suite. The 
 
 The settings tests cover shortcut conflicts, saved preferences, log retention, exception privacy and verification guards. The stash tests compare the original grid to the same grid with badges, a closed panel and a changed tab. The optional `--tabs` replay checks the same behavior on real panels.
 
+Shortcut tests use simulated key presses and message delivery to check missed scans, disabled keys, unsupported combinations, held keys and focus changes. Slot verification tests simulate clipboard changes before and after a keyboard callback, including stale data, switched slots, other applications and duplicate signals. The Essence test verifies the stack count and subtotal after copying a previously unreadable item.
+
 For a live smoke test, set the scan key to F8 and verify key to F9. Try both F8 and Ctrl+Alt+F8 in separate scans. Wait for prices, hover a stack and press F9 once, then test native Ctrl+C. Change tabs during pricing and after results appear. Close the stash and confirm the badges and summary disappear. Check **Debug Log** for the registered keys, scan results and verification events. Restore your preferred keys afterward.
 
 The offline update tests simulate GitHub responses, corrupt downloads, cancellations and installer launches. The Windows release workflow separately runs the installer on a clean runner. It checks that setup waits for the overlay to exit, reopens it on a user-initiated update and preserves the settings file.

@@ -65,6 +65,8 @@ internal sealed partial class OverlayApp : ApplicationContext
     private bool updateBalloon;
     private int gloryRequest;
     private readonly Timer foregroundTimer = new Timer { Interval = 160 };
+    private readonly Timer shortcutTimer = new Timer { Interval = 20 };
+    private readonly ScanShortcutDiagnostics scanDiagnostics = new ScanShortcutDiagnostics();
     private readonly Timer copiedTimer = new Timer { Interval = 2400 };
     private readonly Timer vendorLifetime = new Timer { Interval = 15000 };
     private readonly Timer whisperTimer = new Timer { Interval = 500 };
@@ -134,6 +136,9 @@ internal sealed partial class OverlayApp : ApplicationContext
         vendorDismissal = new VendorDismissal(OnVendorKeyDown, OnVendorPointerAction);
         vendorLifetime.Tick += delegate
         {
+            if (copyWatch.Active && !copyWatch.Attempted && expeditionRows != null &&
+                Array.Exists(expeditionRows, row => row.Row.Ritual != null && row.Row.Ritual.Verify))
+                DebugLog.Write("Verify", "No slot copy detected before timeout. Try a Verify slot key in Settings.");
             if (expeditionOverlay.Visible)
                 DebugLog.Write("Rewards", "Results expired after 15 seconds. Scan again to verify a slot.");
             DismissVendor();
@@ -179,6 +184,21 @@ internal sealed partial class OverlayApp : ApplicationContext
             }
         };
         foregroundTimer.Tick += delegate { RefreshGame(); };
+        shortcutTimer.Tick += delegate
+        {
+            if (game == IntPtr.Zero || GameWindows.Foreground != game)
+            {
+                scanDiagnostics.Reset();
+                if (copyWatch.Active)
+                {
+                    verificationRevision++;
+                    copyWatch.Stop();
+                }
+                return;
+            }
+            scanDiagnostics.Poll(scanFunction, settings.ExpeditionF6, expeditionRegistered, alternateExpeditionRegistered);
+            if (stashGrid != null || ritualGrid != null) PollSlotCopy();
+        };
         copiedTimer.Tick += delegate { HideClipboardNotice(); };
         whisperTimer.Tick += delegate
         {
@@ -324,6 +344,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         if (keysRequested == enabled)
             return;
         keysRequested = enabled;
+        shortcutTimer.Enabled = enabled;
         DebugLog.Write("Focus", enabled ? "PoE2 active." : "PoE2 lost focus. Game shortcuts paused.");
         SetExpeditionShortcut(enabled);
         if (!enabled)
@@ -375,6 +396,8 @@ internal sealed partial class OverlayApp : ApplicationContext
             return;
         }
         game = active;
+        if (id == ExpeditionHotkey || id == AlternateExpeditionHotkey)
+            scanDiagnostics.Delivered(id == AlternateExpeditionHotkey);
         if (id == VerifySlotHotkey)
         {
             if (verifyRegistered && active == vendorWindow && client == vendorClient)
@@ -850,6 +873,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         expeditionOverlay.Dispose();
         infusions.Dispose();
         SetGameHotkeys(false);
+        shortcutTimer.Dispose();
         SetSellerHotkeys(false);
         SetSellerSpaceHotkey(false);
         filters.Dispose();
@@ -1182,6 +1206,19 @@ internal static class GameWindows
     private static uint verifiedProcess;
 
     public static IntPtr Foreground { get { return GetForegroundWindow(); } }
+
+    internal static CopySource ClipboardSource(IntPtr game)
+    {
+        IntPtr owner = GetClipboardOwner();
+        if (owner == IntPtr.Zero) return CopySource.Unknown;
+        uint writer, player;
+        GetWindowThreadProcessId(owner, out writer);
+        GetWindowThreadProcessId(game, out player);
+        return writer != 0 && writer == player ? CopySource.Game : CopySource.Other;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetClipboardOwner();
 
     internal static void LogDisplay(IntPtr window, Rectangle client)
     {

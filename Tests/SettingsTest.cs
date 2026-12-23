@@ -282,6 +282,9 @@ internal static class SettingsTest
         {
             Profile(root);
             DebugLogTest.Run();
+            ScanShortcutTest.Run();
+            SlotCopyTest.Run();
+            Console.WriteLine("PASS  Missed shortcut diagnostics, fresh slot copies and duplicate prevention.");
             InvalidShortcuts(root);
             Shortcuts();
             Updates();
