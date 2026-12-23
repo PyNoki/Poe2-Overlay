@@ -24,8 +24,9 @@
 </style>
 <body>
 <div class="sample trade__main">
-  <div class="search-panel"><div class="search-bar search-advanced">
+  <div class="search-panel"><div class="search-bar">
     <div class="search-left"><div class="multiselect search-select"><span class="multiselect__single" id="base"></span></div></div>
+  </div><div class="search-bar search-advanced">
     <div class="search-advanced-items">
       <div class="search-advanced-pane blue">
         <div class="filter filter-property"><span class="filter-body">
@@ -41,8 +42,9 @@
         </div>
         <div class="filter-group expanded">
           <div class="filter-group-header" id="count"></div>
-          <div class="filter-group-body" id="countRows"></div>
-          <div class="add">+ Add Stat Filter</div>
+          <div class="filter-group-body" id="countRows">
+            <div class="filter filter-padded"><span class="filter-body"><div class="filter-select filter-select-mutate add">+ Add Stat Filter</div></span></div>
+          </div>
         </div>
       </div>
     </div>
@@ -65,7 +67,7 @@ function row(parent,id,label,kind='explicit') {
   for(const i of r.querySelectorAll('input')) i.addEventListener('change',()=>{
     changes++;i.dataset.committed=i.value;i.classList.toggle('modified',!!i.value);
   });
-  el(parent).append(r);
+  el(parent).insertBefore(r,el(parent).querySelector('.filter-padded'));
   return r;
 }
 row('stats','elemental','#% increased Elemental Damage with Attacks');
@@ -86,8 +88,25 @@ async function check() {
   const values=id=>[...el(id).querySelectorAll('.minmax')].map(i=>i.dataset.committed||'').join('/');
   await frame();
   assert(document.querySelectorAll('.p2tt-open').length===4&&!el('total').querySelector('.p2tt-slot'),'COUNT header');
+  // Adding a stat mutates the second bar without an input/change event.
+  open('fire');click('.p2tt-group');choose(1);
+  await frame();
+  const originalChanges=changes;
+  row('countRows','cold','Adds # to # Cold Damage');
+  await frame();
+  assert(el('cold').querySelectorAll('.p2tt-open').length===1,'new Cold Damage row missing picker');
+  row('countRows','lightning','Adds # to # Lightning Damage');
+  await frame();
+  assert(el('lightning').querySelectorAll('.p2tt-open').length===1,'new Lightning Damage row missing picker');
+  assert(values('fire')==='110.5/127.5'&&changes===originalChanges,'adding stats must preserve Fire');
+  assert(!document.querySelector('.filter-padded .p2tt-open'),'no dropdown in Add Stat Filter');
+  open('cold');click('.p2tt-group');choose(1);
+  open('lightning');click('.p2tt-group');choose(1);
+  assert(values('cold')==='91/102'&&values('lightning')==='101.5/123','new damage ranges');
+  assert(values('fire')==='110.5/127.5'&&values('total')==='/','sibling bounds');
+  const beforeSpeed=changes;
   open('speed');choose(1);
-  assert(values('speed')==='14/16'&&changes===2,'global');
+  assert(values('speed')==='14/16'&&changes===beforeSpeed+2,'global');
   open('local');
   assert(document.querySelectorAll('.p2tt-group').length===2,'choose equipment');
   document.querySelector('.p2tt-filter').value='Imperial Sword';
@@ -98,7 +117,24 @@ async function check() {
   assert(values('local')==='/','undo');
   el('category').textContent='One-Handed Sword';
   await frame();
-  assert(!el('speed').querySelector('.p2tt-slot'),'scoped');
+  assert(document.querySelectorAll('.p2tt-open').length===6,'all six rows keep a picker');
+  open('speed');
+  assert(document.querySelector('.p2tt-warning')?.textContent.includes('Attack Speed (Local)'),'global speed mismatch');
+  assert(document.querySelector('.p2tt-choice b').textContent==='14 – 16','keep global values separate');
+  click('.p2tt-close');
+  open('local');
+  assert(!document.querySelector('.p2tt-warning')&&document.querySelector('.p2tt-choice b').textContent==='26 – 28','local weapon values');
+  click('.p2tt-close');
+  el('speed').classList.add('disabled');
+  await frame();
+  open('speed');
+  assert(document.querySelector('.p2tt-choice').disabled,'preview only for disabled global stat');
+  assert(el('p2tt-menu').contains(document.activeElement),'preview receives keyboard focus');
+  choose(2);
+  assert(values('speed')==='14/16','disabled values protected');
+  el('speed').classList.remove('disabled');
+  await frame();
+  assert(!el('p2tt-menu'),'close preview when enabled');
   open('elemental');choose(1);
   assert(values('elemental')==='87/100','elemental');
   open('fire');choose(1);
@@ -131,13 +167,22 @@ async function check() {
   assert(weight.value==='7'&&values('added')==='26/28','weighted');
   added.classList.add('disabled');
   await frame();
-  assert(added.querySelector('.p2tt-open').disabled,'disabled');
-  const original=document.querySelector('.search-bar');
+  assert(added.querySelector('.p2tt-open').hasAttribute('data-preview'),'disabled');
+  const original=document.querySelector('.search-bar.search-advanced');
   const fresh=original.cloneNode(true);
   fresh.querySelectorAll('.p2tt-slot').forEach(n=>n.remove());
   original.replaceWith(fresh);
   await frame();
   assert(el('fire').querySelectorAll('.p2tt-open').length===1,'remount');
+  row('countRows','secondCold','Adds # to # Cold Damage');
+  await frame();
+  assert(el('secondCold').querySelectorAll('.p2tt-open').length===1,'dynamic row after bar replacement');
+  const panel=document.querySelector('.search-panel');
+  const replacement=panel.cloneNode(true);
+  replacement.querySelectorAll('.p2tt-slot').forEach(n=>n.remove());
+  panel.replaceWith(replacement);
+  await frame();
+  assert(el('secondCold').querySelectorAll('.p2tt-open').length===1,'full panel remount');
   result.textContent='PASS · Dynamic stat filters, scope, local and global, COUNT and weight, change events, averages, undo, manual entry and remount.';
 }
 if(location.hash==='#test')check().catch(error=>{el('report').textContent='FAIL '+error.stack;throw error;});

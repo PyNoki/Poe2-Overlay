@@ -11,7 +11,7 @@ style.textContent=`
 .p2tt-open:after{content:"";border:4px solid transparent;border-bottom:0;border-top-color:currentColor}
 .p2tt-slot>.p2tt-open[data-picked]{color:#a7e1ca;border-color:#41695f;background:#132d27}
 .p2tt-slot>.p2tt-open:hover,.p2tt-slot>.p2tt-open[aria-expanded=true]{background:#423623;border-color:#c69c55;color:#ffe3a6}
-.p2tt-slot>.p2tt-open:disabled{cursor:default;opacity:.5}
+.p2tt-slot>.p2tt-open[data-preview]{color:#cec2ab;border-color:#514939;background:#191b1d}
 #p2tt-menu,#p2tt-menu *{box-sizing:border-box}
 #p2tt-menu{position:fixed;z-index:2147483646;display:flex;flex-direction:column;overflow:hidden;width:min(382px,calc(100vw - 16px));max-height:min(520px,calc(100vh - 16px));text-align:left;font:14px/1.35 "Segoe UI",system-ui,sans-serif;color:#f3ebdc;background:#121619;border:1px solid #806537;border-radius:6px;box-shadow:0 14px 34px #000c;color-scheme:dark}
 #p2tt-menu [hidden]{display:none!important}
@@ -24,6 +24,8 @@ style.textContent=`
 #p2tt-menu footer{padding:4px 8px;font-size:13px;border-top:1px solid #373d3f}
 #p2tt-menu .p2tt-close{font-size:21px;line-height:1;color:#d8d1c7;padding:0 6px}
 #p2tt-menu .p2tt-note{margin:8px 13px;color:#bbc5ca;font-size:12px}
+#p2tt-menu .p2tt-warning{margin:6px 10px;padding:7px 9px;color:#f2d19b;background:#302616;border-left:2px solid #c6954b;font-size:13px}
+#p2tt-menu .p2tt-choice:disabled{cursor:default;background:transparent}
 #p2tt-menu .p2tt-body{overflow-y:auto;overscroll-behavior:contain;padding:4px 6px;min-height:46px}
 #p2tt-menu .p2tt-filter{margin:0 10px 6px;height:33px;min-height:33px;color:white;background:#0a0c0e;border:1px solid #465057;border-radius:3px;font:inherit;padding:0 9px;width:calc(100% - 20px)}
 #p2tt-menu .p2tt-group,#p2tt-menu .p2tt-choice{display:grid;gap:4px 9px;align-items:center;grid-template-columns:1fr auto;width:100%;padding:9px 8px;line-height:1.32;border-bottom:1px solid #293033}
@@ -114,9 +116,10 @@ function badge(s) {
   const text=caption||'Tier';
   if (s.btn.textContent!==text) s.btn.textContent=text;
   s.btn.toggleAttribute('data-picked',!!caption);
-  s.btn.disabled=s.disabled;
+  s.btn.toggleAttribute('data-preview',s.disabled);
   s.btn.setAttribute('aria-label','Choose tier for '+s.label+(caption?', '+caption:''));
-  s.btn.title=s.disabled?'Enable this filter to choose a tier':s.label+' · '+(match?.description||'Fill Min and Max');
+  s.btn.title=s.disabled?'Preview tiers. Enable this filter to apply a range.':
+    s.warning||s.label+' · '+(match?.description||'Fill Min and Max');
 }
 function detach(body,s) {
   if (current===s) closeMenu();
@@ -142,9 +145,22 @@ function refresh() {
     }
     if (!fields) continue;
     if (!s) {
-      const groups=index.lookup(fields.label,{...scope,kind:fields.kind});
+      const {label,kind}=fields;
+      let groups=index.lookup(label,{...scope,kind});
+      let warning='';
+      // Keep a known stat discoverable even if the search targets a base
+      // that cannot roll it. Never substitute a different stat's ranges.
+      if (!groups.length && (scope.base||scope.category)) {
+        groups=index.lookup(label,{kind});
+        if (groups.length) {
+          warning='No matching range for '+(scope.base||scope.category)+'. Showing other equipment.';
+          if (/^#% increased attack speed$/i.test(label) &&
+              index.lookup(label+' (Local)',{...scope,kind}).length)
+            warning='This is global Attack Speed. For weapon speed, use Attack Speed (Local).';
+        }
+      }
       if (!groups.length) continue;
-      s={...fields,groups,scope,body};
+      s={...fields,groups,scope,body,warning};
       const btn=button('p2tt-open','Tier',()=>current===s?closeMenu():openMenu(s));
       btn.setAttribute('aria-haspopup','dialog');
       btn.setAttribute('aria-expanded','false');
@@ -156,8 +172,8 @@ function refresh() {
       body.insertBefore(slot,first.previousElementSibling?.classList.contains('sep')?first.previousElementSibling:first);
       state.set(body,s);
     }
+    if (s.disabled!==fields.disabled && s===current) closeMenu();
     s.disabled=fields.disabled;
-    if (s.disabled && s===current) closeMenu();
     badge(s);
   }
 }
@@ -212,7 +228,6 @@ function closeMenu(focus=false) {
 }
 function openMenu(s) {
   closeMenu();
-  if (s.disabled) return;
   current=s;
   const menu=s.menu=node('div');
   menu.id=menuId;
@@ -224,9 +239,11 @@ function openMenu(s) {
   const exit=button('p2tt-close','×',()=>closeMenu(true));
   exit.setAttribute('aria-label','Close tier picker');
   heading.append(node('strong','',s.label),exit);
+  const warnings=s.warning?[node('div','p2tt-warning',s.warning)]:[];
   const footer=node('footer');
-  footer.append(button('','Clear range',()=>commit(s,['',''])));
-  if (s.undo) {
+  if (s.disabled) footer.append(node('span','','Preview only. Enable this filter to apply a tier.'));
+  else footer.append(button('','Clear range',()=>commit(s,['',''])));
+  if (s.undo && !s.disabled) {
     footer.append(button('','Undo',()=>commit(s,s.undo.value,s.undo.last,true)));
   }
   const list=node('div','p2tt-body');
@@ -234,7 +251,8 @@ function openMenu(s) {
   const focusFirst=()=>{
     place();
     const el=list.querySelector('button[aria-pressed=true]')||list.querySelector('button:not([hidden])');
-    el?.focus({preventScroll:true});
+    // Disabled preview choices cannot receive focus or catch Escape.
+    (el && !el.disabled?el:exit).focus({preventScroll:true});
     if (el) list.scrollTop=Math.max(el.offsetTop-list.offsetTop-10,0);
   };
   function groups() {
@@ -263,7 +281,7 @@ function openMenu(s) {
       list.scrollTop=0;
       place();
     };
-    menu.replaceChildren(heading,note('Choose the equipment or affix for this range.'),filter,list,footer);
+    menu.replaceChildren(heading,...warnings,note('Choose the equipment or affix for this range.'),filter,list,footer);
     place();
     filter.focus({preventScroll:true});
   }
@@ -283,6 +301,7 @@ function openMenu(s) {
         const caption='T'+t.tier+(better?'+':'');
         const description=g.label+' · '+range;
         const entry=button('p2tt-choice','',()=>commit(s,value,{value,caption,description,group:g}));
+        entry.disabled=s.disabled;
         entry.title=t.text+' · Item level '+t.level;
         entry.setAttribute('aria-pressed',String(same(value,values(s))));
         entry.append(node('span','',caption),node('b','',range),node('small','',t.name));
@@ -295,7 +314,7 @@ function openMenu(s) {
     if (g.average) notes.push('Min and Max use the average of both damage rolls. Adjacent tiers can overlap.');
     if (g.hybrid) notes.push('Trade checks the combined stat. Other modifiers can contribute to it.');
     if (g.inverse) notes.push('The trade filter uses the opposite wording, so these values are negative.');
-    menu.replaceChildren(heading,scope,modes,list,...notes.map(note),footer);
+    menu.replaceChildren(heading,...warnings,scope,modes,list,...notes.map(note),footer);
     draw();
     focusFirst();
   }
@@ -342,16 +361,17 @@ function edited(e) {
 document.addEventListener('input',edited,true);
 document.addEventListener('change',edited,true);
 
-// Watch the search controls, never the stream of listing updates. Track
-// replacements of the search bar by observing only its direct ancestors.
-let bar;
+// Trade renders the base picker and advanced stat filters in sibling bars.
+// Watch their common panel, leaving the live listing stream out of scope.
+const panelSelector='.search-panel, .search-bar.search-advanced, .search-advanced-pane.brown';
+let panel;
 const observer=new MutationObserver(records=>{
-  if (!bar?.isConnected) {
-    if (bar || document.querySelector('.search-bar, .search-advanced-pane.brown')) watch();
+  if (!panel?.isConnected) {
+    if (panel || document.querySelector(panelSelector)) watch();
     return;
   }
   for (const r of records) {
-    if (!bar.contains(r.target)) continue;
+    if (!panel.contains(r.target)) continue;
     const el=r.target.nodeType===1?r.target:r.target.parentElement;
     if (el?.closest('.p2tt-slot, .multiselect__content-wrapper')) continue;
     if (r.type==='attributes'&&!el.matches('.filter, .filter-group, .minmax, .multiselect, .mutate-type, .filter-title')) continue;
@@ -361,15 +381,16 @@ const observer=new MutationObserver(records=>{
 });
 function watch() {
   observer.disconnect();
-  bar=document.querySelector('.search-panel .search-bar, .search-bar') ||
-    document.querySelector('.search-advanced-pane.brown')?.parentElement;
-  if (!bar) {
+  const stats=document.querySelector('.search-advanced-pane.brown');
+  panel=stats?.closest('.search-panel') || stats?.closest('.search-bar') ||
+    stats?.parentElement || document.querySelector(panelSelector);
+  if (!panel) {
     closeMenu();
     observer.observe(document.body,{childList:true,subtree:true});
     return;
   }
-  observer.observe(bar,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','readonly']});
-  for(let el=bar.parentElement;el;el=el.parentElement) observer.observe(el,{childList:true});
+  observer.observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','readonly']});
+  for(let el=panel.parentElement;el;el=el.parentElement) observer.observe(el,{childList:true});
   schedule();
 }
 watch();

@@ -33,7 +33,7 @@ const header = [
   '// ==UserScript==',
   '// @name         PoE2 Trade Tiers',
   '// @namespace    https://github.com/PyNoki/Poe2-Overlay',
-  '// @version      1.0.0',
+  '// @version      1.0.1',
   '// @description  Choose an affix tier to fill Min and Max in English PoE2 trade stat filters. All tier data is included.',
   '// @match        https://pathofexile2.com/trade/*',
   '// @match        https://www.pathofexile2.com/trade/*',
