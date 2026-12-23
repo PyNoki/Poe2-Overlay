@@ -61,6 +61,8 @@ internal sealed class SlotCopyWatch
         // resurrect a copy made somewhere else.
         if (current != 0) sequence = current;
         if (pending) return CopySignal.None;
+        // Rejected clipboard changes still count for the timeout diagnostic.
+        if (pressed || (changed && !slot.IsEmpty)) Attempted = true;
         if (!changed || alt || slot.IsEmpty)
             return pressed ? CopySignal.Chord : CopySignal.None;
         if (source == CopySource.Other) return CopySignal.Foreign;
@@ -69,10 +71,15 @@ internal sealed class SlotCopyWatch
         return CopySignal.Unattributed;
     }
 
-    internal static bool Accepts(uint baseline, uint current, bool alreadyCopied)
+    internal static bool AlreadyCopied(CopySignal signal)
+    {
+        return signal == CopySignal.GameCopy || signal == CopySignal.Unattributed;
+    }
+
+    internal static bool Accepts(uint baseline, uint current, CopySignal signal)
     {
         // A key callback precedes the copy. A backup observation can arrive
         // after the copy, in which case only that exact revision is eligible.
-        return baseline != 0 && current != 0 && (alreadyCopied ? current == baseline : current != baseline);
+        return baseline != 0 && current != 0 && (AlreadyCopied(signal) ? current == baseline : current != baseline);
     }
 }

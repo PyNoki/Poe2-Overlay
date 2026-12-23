@@ -26,11 +26,14 @@ Open **Settings → Game shortcuts**. This guide uses the default keys.
 | Capture failed or no supported stash detected | Use Windowed or Windowed Fullscreen. Keep the entire stash on one monitor and clear tooltips and search highlighting. |
 | Stash detected with uncertain stacks | Increase the UI size or verify individual stacks. |
 | Clipboard unchanged or unreadable | Release Alt, hover a stored item and try Ctrl+C again. Confirm that English item text is being copied. |
+| Clipboard owner unknown | Keep the pointer on the stack marked **Ctrl+C**. The next **[Verify]** entry explains whether the copy matched. If the overlay cannot identify that slot, try a **Verify slot** key. |
 | No slot copy detected before timeout | Choose **Settings → Game shortcuts → Verify slot → F9**. Scan again, hover the item and tap F9 once. |
 | Item verified and prices refreshed | The copy succeeded. Review the updated stack count and subtotal. |
 | Market timeout or missing prices | Check your league, internet connection and whether the prices are stale. |
 
 While PoE2 has focus, the overlay compares the configured scan key with shortcut messages from Windows. This check only writes diagnostics. While a scanned grid is visible, a second check can pick up a missed Ctrl+C or a fresh copy from the game over the same slot. Look for **[Verify]** in the log.
+
+If Windows reports neither the shortcut nor a clipboard owner, the overlay checks fresh text only while you hover a known, uncertain Currency, Essence or Rune stack. The item name and tier must match the slot, and the copy must include a positive stack size. The overlay ignores copies attributed to other apps.
 
 The latest 400 events stay in memory until you exit. Entries include local timestamps, app version, shortcut status, game and monitor dimensions, recognition counts, price service responses and error codes. The overlay never uploads this log. Review the text before sharing. It excludes screenshots, item text, clipboard contents, chat messages, account names and file paths.
 
@@ -114,7 +117,7 @@ Poe2 Overlay reads the game window locally and discards the captured image. Bulk
 
 ## Infusion rings
 
-Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Use **Windowed** or **Windowed Fullscreen** with the keyboard and mouse HUD and keep the top buff row visible.
+Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Use **Windowed** or **Windowed Fullscreen** with the keyboard and mouse HUD and keep the buff rows visible.
 
 - Cyan shows Ice (Cold), violet shows Lightning, orange shows Fire and green double chevrons show Frenzy Charges. Each lit segment represents one stack or charge. A lit diamond marks a full ring. Clear **Frenzy Charges** to keep only the three infusion rings.
 - The overlay appears beside your character when a tracked buff or resource is active. It lets clicks through and hides when everything is empty, you switch away or the vendor picker opens. **Hide individual empty rings** also hides empty badges.
@@ -122,13 +125,13 @@ Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Us
 - Drag **Transparency** to fade all rings and badges. At 0% they retain their original brightness. At 100% they disappear and scanning pauses. The setting saves when you release the slider.
 - Adjust **Size**, **Horizontal offset** and **Vertical offset** to position the rings. Positive offsets move them outward and down. **Split rings across both sides** puts Ice and Frenzy on the left and Lightning and Fire on the right. **Reset layout** restores 0% transparency and keeps your limits and tracking preferences.
 
-Poe2 Overlay checks the top strip of the focused game about six times a second. It follows buff icons anywhere along the first row, reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection. Clear **Show buff rings in PoE2** to stop tracking.
+Poe2 Overlay checks the top strip of the focused game about six times a second. It follows buff icons across the first two rows, reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection. Clear **Show buff rings in PoE2** to stop tracking.
 
 ### Sand timer
 
-**Infusions → Sand timer** starts enabled. Keep the gold swirl and the time directly under it visible in the top buff row. The hourglass beside your character shows the remaining minutes and seconds, turns red at **0:05** and disappears when the buff ends. It works even if you have no infusions.
+**Infusions → Sand timer** starts enabled. It follows the gold swirl and the time directly below it on either buff row. The hourglass beside your character shows the remaining minutes and seconds, turns red at **0:05** and disappears when the buff ends. It works even if you have no infusions.
 
-The countdown keeps running for up to 0.7 seconds when the icon disappears or up to 2.2 seconds when the icon remains visible but the digits become unreadable. A visible **0:00** clears it immediately. Longer gaps appear in **Debug Log** under **Sand**. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
+While the icon stays visible, the countdown uses the last readable time if the digits become obscured. It allows up to 1.6 seconds for a missing icon to reappear as buffs rearrange. The timer clears at expiry and double-checks an unexpectedly early **0:00**. Longer icon gaps appear in **Debug Log** under **Sand**. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
 
 ### Rage and Glory
 

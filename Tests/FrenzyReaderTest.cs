@@ -27,6 +27,18 @@ internal static class FrenzyReaderTest
 
     internal static void Run()
     {
+        var size = InfusionReader.StripSize(new Size(1920, 1360), false);
+        using (var wrapped = new Bitmap(size.Width, size.Height, PixelFormat.Format24bppRgb))
+        {
+            using (var g = Graphics.FromImage(wrapped))
+            {
+                g.TranslateTransform(0, 105);
+                DrawIcon(g, 55, true);
+                g.DrawLine(Pens.Gray, 35, 72, 75, 72);
+            }
+            Expect(wrapped, 1);
+            Expect(wrapped, 0, false);
+        }
         using (var strip = new Bitmap(1920, 94, PixelFormat.Format24bppRgb))
         foreach (int x in new[] { 55, 430, 1865 })
         {

@@ -4,7 +4,7 @@ Run `.\Tests\RunTests.ps1` from the root directory for the automated suite. The 
 
 The settings tests cover shortcut conflicts, saved preferences, log retention, exception privacy and verification guards. The stash tests compare the original grid to the same grid with badges, a closed panel and a changed tab. The optional `--tabs` replay checks the same behavior on real panels.
 
-Shortcut tests use simulated key presses and message delivery to check missed scans, disabled keys, unsupported combinations, held keys and focus changes. Slot verification tests simulate clipboard changes before and after a keyboard callback, including stale data, switched slots, other applications and duplicate signals. The Essence test verifies the stack count and subtotal after copying a previously unreadable item.
+Shortcut tests use simulated key presses and message delivery to check missed scans, disabled keys, unsupported combinations, held keys and focus changes. Slot verification tests simulate clipboard changes before and after a keyboard callback, including stale data, switched slots, other applications and duplicate signals. The Essence test verifies the stack count and subtotal after copying a previously unreadable item. The tests for copies without an owner cover exact tier matching, unknown slots, missing stack counts and previously verified rows.
 
 For a live smoke test, set the scan key to F8 and verify key to F9. Try both F8 and Ctrl+Alt+F8 in separate scans. Wait for prices, hover a stack and press F9 once, then test native Ctrl+C. Change tabs during pricing and after results appear. Close the stash and confirm the badges and summary disappear. Check **Debug Log** for the registered keys, scan results and verification events. Restore your preferred keys afterward.
 
@@ -18,9 +18,11 @@ For an offline Expedition check, run `.\Build.ps1 -ExpeditionTest` and then `.\T
 
 After building the Expedition tests, run `.\Tests\ExpeditionTest.exe --idle` to check idle market traffic and cancellation with intercepted requests. This runs in a separate process without contacting any market provider.
 
-For an offline buff check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\InfusionTest.exe`. This tests ring layouts, saved settings, Frenzy counters, Sand countdowns, Rage bars and Glory icon matching with generated samples. To test a game screenshot, use `.\Tests\InfusionTest.exe .\sample.png 2 1 --fire 3 --frenzy 2 --sand 16` for two Ice, one Lightning, three Fire, two Frenzy Charges and 16 seconds of Sand. All three flags are optional. For a crop starting at the top of the client, add the original client height after the Lightning count. Include the full timer plate for `--sand`. The screenshot check reads the top row only.
+For an offline buff check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\InfusionTest.exe`. This tests ring layouts, saved settings, Frenzy counters, Sand countdowns, Rage bars and Glory icon matching with generated samples. To test a game screenshot, use `.\Tests\InfusionTest.exe .\sample.png 2 1 --fire 3 --frenzy 2 --sand 16` for two Ice, one Lightning, three Fire, two Frenzy Charges and 16 seconds of Sand. All three flags are optional. For a crop starting at the top of the client, add the original client height after the Lightning count. Include the full timer plate for `--sand`. The screenshot check reads the first two buff rows when available.
 
 After building the infusion tests, use `.\Tests\InfusionTest.exe --sand-replay <sixteen.png> <five.png>` with the original 0:16 and 0:05 crops to check Sand across 18 display sizes, including moving icons and obscured timers.
+
+Use `.\Tests\InfusionTest.exe --sand-rows <five.png> <thirteen.png>` with the two full reference captures to check a vertical shift, a simulated wrap to the second row and the return to the first row. This replay removes the screen share borders and tests 19 display sizes.
 
 To check the Space shortcut locally, build the test with `.\Build.ps1 -SellerKeyboardTest`. Open `Tests\SellerKeyboardTest.exe` and click **Test Space in this window**. The test replaces the clipboard contents. Keep the window focused until it shows **PASS**. It checks the sequence from trade 2 to 3 and back to 2 in a local text box, with exactly one Ctrl+V per draft. No game is required.
 

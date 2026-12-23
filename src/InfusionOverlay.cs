@@ -82,10 +82,8 @@ internal sealed class InfusionOverlay : GameOverlay
             if (!settings.TrackSand || client != lastClient || lastSettings != settings) sand.Clear();
             int seconds = sand.Observe(stacks.SandSample, clock.ElapsedMilliseconds);
             if (Visible && lastClient == client && lastSettings == settings && lastStacks.SandSeconds > 1 &&
-                seconds == 0 && settings.TrackSand && stacks.SandSample != SandTimer.Expired)
-                DebugLog.Write("Sand", stacks.SandSample == 0
-                    ? "Icon no longer detected. Countdown cleared."
-                    : "Timer unreadable for too long. Countdown cleared.");
+                seconds == 0 && settings.TrackSand && stacks.SandSample == 0)
+                DebugLog.Write("Sand", "Icon missing for over 1.6 seconds. Countdown cleared.");
             if (seconds != stacks.SandSeconds)
                 stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
                     stacks.Rage, stacks.Glory, seconds);

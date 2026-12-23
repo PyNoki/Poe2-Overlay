@@ -22,6 +22,7 @@ internal sealed class Poe2ClipboardItem
     public string ItemLevel { get; private set; }
     public string Quality { get; private set; }
     public int StackCount { get; private set; }
+    internal bool HasStackSize { get; private set; }
     public int? GemLevel { get; private set; }
     public string[] Flags { get; private set; }
     public string RawText { get; private set; }
@@ -111,7 +112,10 @@ internal sealed class Poe2ClipboardItem
                 parsed.GemLevel = numeric;
             if (stack.Length > 0 && int.TryParse(stack.Split('/')[0].Trim(),NumberStyles.AllowThousands,
                 CultureInfo.InvariantCulture,out numeric) && numeric >= 1)
+            {
                 parsed.StackCount = numeric;
+                parsed.HasStackSize = true;
+            }
         }
         if (parsed.IsUncutGem)
             parsed.ReadLevelSuffix();

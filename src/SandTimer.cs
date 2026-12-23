@@ -2,23 +2,34 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 
-// The icon can briefly disappear as buffs reorder. Count down through short
-// gaps using the last digit change, without extending the buff on every poll.
+// A visible icon with unreadable digits can use the last known deadline.
+// A missing icon gets a shorter grace period while the buff row rearranges.
 internal sealed class SandCountdown
 {
-    private const int IconGrace = 700, PlateGrace = 2200, RefreshWindow = 500;
+    private const int IconGrace = 1600, RefreshWindow = 500;
     private int last, candidate;
-    private long changedAt, readAt, seenAt, candidateAt;
+    private long changedAt, seenAt, candidateAt;
 
     internal void Clear() { last = candidate = 0; }
 
     internal int Observe(int seconds, long now)
     {
-        if (seconds == SandTimer.Expired || now - readAt > PlateGrace ||
-            (seconds == 0 && now - seenAt > IconGrace))
-            Clear();
+        if (seconds == 0 && now - seenAt > IconGrace) Clear();
         if (seconds != 0) seenAt = now;
         int expected = last == 0 ? 0 : Math.Max(0, last - (int)((now - changedAt) / 1000));
+        // A single bad digit can turn 0:08 into 0:00. Confirm an early zero
+        // just like any other unexpected jump, but honour a normal expiry now.
+        if (seconds == SandTimer.Expired)
+        {
+            if (expected <= 1 || (candidate == seconds && now - candidateAt <= RefreshWindow))
+            {
+                Clear();
+                return 0;
+            }
+            candidate = seconds;
+            candidateAt = now;
+            return expected;
+        }
         if (seconds > 0)
         {
             // A refresh can already have ticked down by the next good frame.
@@ -28,7 +39,6 @@ internal sealed class SandCountdown
             {
                 if (seconds != last || now - changedAt >= 1000) changedAt = now;
                 last = seconds;
-                readAt = now;
                 candidate = 0;
                 return last;
             }
@@ -51,12 +61,16 @@ internal static class SandTimer
     private static readonly string[][] Digits =
     {
         new[] { "02320141423302443024330242413202320", "13420321424103441034410344203333231",
-            "02344133232321233101332012431213333" }, // 0
-        new[] { "01243234440014400144001440014400144", "11233233441003400034000340003400023" }, // 1
+            "02344133232321233101332012431213333", "00221023441322424213242131332401221",
+            "33431323422123310133211333123243320" }, // 0
+        new[] { "01243234440014400144001440014400144", "11233233441003400034000340003400023",
+            "33322333223333322222222222222222222" }, // 1
         new[] { "23320322420014200241014101321044443", "13320421441004400142013201331045444" }, // 2
-        new[] { "23320221420024101342001440024223310", "23321320440024201343000350014433320" }, // 3
+        new[] { "23320221420024101342001440024223310", "23321320440024201343000350014433320",
+            "12322333331123301233001340013412332" }, // 3
         new[] { "00130014400334023240344530124000230", "00241014410334113241344531134200241" }, // 4
-        new[] { "14442330002333100243001440024223320", "14331241102322011342001530014213320" }, // 5
+        new[] { "14442330002333100243001440024223320", "14331241102322011342001530014213320",
+            "01222013211232011233100240013301221" }, // 5
         new[] { "13442340005222052144510344304312320", "13321330114211041241401424104233231",
             "01221132112411023132330322323201210", "31111210002332001342102322123232321" }, // 6
         new[] { "24454111410014000420014000420014000", "24444112330014200231013100240003200" }, // 7
@@ -118,14 +132,16 @@ internal static class SandTimer
 
     private static bool HasColon(BitmapData pixels, int left, int right, int top, int bottom)
     {
+        // The dots can be dimmer than the digits after scaling. Check the
+        // brighter cores first since a lower threshold can join both dots.
+        for (int threshold = 75; threshold >= 60; threshold -= 15)
         for (int x = left; x < right; x++)
         {
             int groups = 0;
             bool ink = false;
             for (int y = top; y < bottom; y++)
             {
-                // The two dots are often dimmer than the digits.
-                bool lit = InfusionReader.Green(pixels, x, y) >= 75;
+                bool lit = InfusionReader.Green(pixels, x, y) >= threshold;
                 if (lit && !ink) groups++;
                 ink = lit;
             }
@@ -144,7 +160,9 @@ internal static class SandTimer
         for (int d = 0; d < Digits.Length; d++)
         for (int variant = 0; variant < Digits[d].Length; variant++)
         {
-            if (variant >= 2 && box.Height > 8) break;
+            // Resampling can turn a 3 into a 1. Only compare the extra
+            // compact glyphs at the stroke widths where they occur.
+            if (variant >= 2 && !UseExtraGlyph(d, box)) break;
             double score = Similarity(ink, Digits[d][variant]);
             if (score > best)
             {
@@ -153,6 +171,18 @@ internal static class SandTimer
             }
         }
         return result;
+    }
+
+    private static bool UseExtraGlyph(int digit, Rectangle box)
+    {
+        switch (digit)
+        {
+            case 1: return box.Height <= 8 && box.Width == 2;
+            case 3: return box.Height <= 8 && box.Width >= 4;
+            case 5: return true;
+            case 6: return box.Height <= 11;
+            default: return box.Height <= 8;
+        }
     }
 
     // Normalized correlation tolerates changes in contrast as the HUD scales.

@@ -50,11 +50,23 @@ internal static class SlotCopyTest
         Check(!watch.Active && !watch.Changed(31), "tracked after focus loss");
         watch.Arm(31, true);
         Check(watch.Poll(31, a, true, false, CopySource.Game) == CopySignal.None && !watch.Attempted, "reused held input");
-        Check(!SlotCopyWatch.Accepts(0, 31, false) && !SlotCopyWatch.Accepts(31, 31, false) &&
-            !SlotCopyWatch.Accepts(31, 0, false) &&
-            SlotCopyWatch.Accepts(31, 32, false), "key-first revision guard");
-        Check(SlotCopyWatch.Accepts(32, 32, true) && !SlotCopyWatch.Accepts(32, 33, true) &&
-            !SlotCopyWatch.Accepts(0, 0, true), "already copied revision guard");
+        foreach (var signal in new[] { CopySignal.None, CopySignal.Chord })
+            Check(!SlotCopyWatch.Accepts(0, 31, signal) && !SlotCopyWatch.Accepts(31, 31, signal) &&
+                !SlotCopyWatch.Accepts(31, 0, signal) && SlotCopyWatch.Accepts(31, 32, signal), "key-first revision guard");
+        foreach (var signal in new[] { CopySignal.GameCopy, CopySignal.Unattributed })
+            Check(SlotCopyWatch.Accepts(32, 32, signal) && !SlotCopyWatch.Accepts(32, 33, signal) &&
+                !SlotCopyWatch.Accepts(0, 0, signal), "already copied revision guard");
+
+        watch.Arm(60, false);
+        watch.Poll(60, a, false, false, CopySource.Unknown);
+        Check(watch.Poll(61, a, false, false, CopySource.Unknown) == CopySignal.Unattributed &&
+            watch.Attempted, "ownerless change led to a misleading timeout");
+        watch.Claim();
+        watch.Finish(61);
+        Check(watch.Poll(61, a, false, false, CopySource.Unknown) == CopySignal.None &&
+            watch.Poll(62, b, false, false, CopySource.Unknown) == CopySignal.Moved &&
+            watch.Poll(63, b, false, false, CopySource.Other) == CopySignal.Foreign,
+            "repeated, misplaced or foreign copy entered the fallback");
 
         var board = new Rectangle(13, 8, 497, 211);
         Check(RitualItem.CellAt(board, new Point(13, 8), 5) == new Rectangle(13, 8, 41, 42) &&

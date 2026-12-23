@@ -123,6 +123,33 @@ internal static class StashReader
         return results.ToArray();
     }
 
+    // A clipboard change without a key event or an owner needs an independent
+    // identity from the stash. Never insert a missed row or overwrite a price.
+    internal static string ExpectedCopyName(StashGrid grid, ExpeditionResult[] scanned, Rectangle slot)
+    {
+        if (grid == null || grid.Cells == null || scanned == null || slot.IsEmpty ||
+            (grid.Kind != "Currency" && grid.Kind != "Essence" && grid.Kind != "Runes")) return null;
+        int index = Array.IndexOf(grid.Cells, slot);
+        if (index < 0 || (grid.Kind == "Runes" && index >= Families.Length * 3 + Special.Length)) return null;
+        var result = Array.Find(scanned, r => r.Row.Bounds == slot);
+        var item = result == null ? null : result.Row.Ritual;
+        if (item == null || !item.Verify || item.Confirmed) return null;
+        string fixedName = NameAt(index, grid.Kind);
+        if (fixedName != null) return fixedName;
+        // In a flexible slot, the icon must have identified the item already.
+        return String.IsNullOrWhiteSpace(item.Name) || item.Name == "Check item" ? null : item.Name;
+    }
+
+    internal static string StackCopyProblem(string expected, Poe2ClipboardItem copy)
+    {
+        if (String.IsNullOrEmpty(expected) || copy == null || copy.Name != copy.BaseType ||
+            !String.Equals(copy.BaseType, expected, StringComparison.OrdinalIgnoreCase))
+            return "Copied item or tier does not match the uncertain slot.";
+        if (!String.Equals(copy.Rarity, "Currency", StringComparison.OrdinalIgnoreCase) || !copy.HasStackSize)
+            return "Expected a currency item with a readable stack size.";
+        return null;
+    }
+
     internal static ExpeditionRow[] ApplyCopy(StashGrid grid, ExpeditionResult[] scanned, Point point,
         Poe2ClipboardItem copy)
     {

@@ -45,7 +45,8 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 
 ## Data and controls
 
-- Screen captures are processed locally. Top-row buff tracking starts enabled and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings. Item checks use copied item text. Vendor presets and Chat Seller can replace clipboard contents.
+- Screen captures are processed locally. Tracking covers the first two buff rows by default and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings.
+- Item checks use copied item text. When PoE2 has focus and you hover an uncertain stash stack, the overlay can also check a fresh clipboard change with no reported owner against the expected item and tier. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
 - **Debug Log** keeps the latest 400 events in memory. You choose whether to copy or save the text. It excludes screenshots, clipboard contents, chat messages, file paths and account names.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.

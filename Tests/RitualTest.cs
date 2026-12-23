@@ -130,6 +130,7 @@ internal static class RitualTest
 
     private static void StashChecks()
     {
+        CheckOwnerlessSlots();
         CheckEssenceCopy();
         var grid = new StashGrid { Bounds = new Rectangle(16,53,801,801),
             Cells = new[] { new Rectangle(50,70,76,76), new Rectangle(127,70,76,76) } };
@@ -180,6 +181,45 @@ internal static class RitualTest
             !new StashValue(results).Total.HasValue, "Expired subtotal shown as zero");
     }
 
+    private static void CheckOwnerlessSlots()
+    {
+        var cell = new Rectangle(50, 70, 72, 72);
+        var missing = new Rectangle(126, 70, 72, 72);
+        var uncertain = new RitualItem { Name = "Check item", Verify = true };
+        var row = new ExpeditionRow(cell, "", uncertain);
+        var scan = new[] { uncertain.Result(row) };
+        var grid = new StashGrid { Kind = "Currency", Cells = new Rectangle[51] };
+        grid.Cells[10] = cell;
+        grid.Cells[11] = missing;
+        Check(StashReader.ExpectedCopyName(grid, scan, cell) == "Greater Exalted Orb" &&
+            StashReader.ExpectedCopyName(grid, scan, missing) == null &&
+            StashReader.ExpectedCopyName(grid, scan, Rectangle.Empty) == null,
+            "Ownerless currency copy must target an occupied slot of the exact tier");
+        grid = new StashGrid { Kind = "Runes", Cells = new Rectangle[67] };
+        grid.Cells[0] = cell;
+        Check(StashReader.ExpectedCopyName(grid, scan, cell) == "Lesser Desert Rune", "Fixed rune slot name");
+        const string heading = "Item Class: Socketable\nRarity: Currency\nLesser Desert Rune\n--------\n";
+        Poe2ClipboardItem copy;
+        Check(Poe2ClipboardItem.TryParse(heading + "Stack Size: 1,234/5,000", out copy) &&
+            StashReader.StackCopyProblem("Lesser Desert Rune", copy) == null &&
+            StashReader.StackCopyProblem("Greater Desert Rune", copy) != null,
+            "Ownerless copy must match the precise item tier");
+        foreach (string stack in new[] { "", "Stack Size: 0/10", "Stack Size: ?/10" })
+            Check(Poe2ClipboardItem.TryParse(heading + stack, out copy) &&
+                StashReader.StackCopyProblem("Lesser Desert Rune", copy) != null,
+                "Default count of one must not verify an unreadable stack");
+        var known = new RitualItem { Name = "Divine Orb", Verify = true };
+        var flex = new[] { known.Result(new ExpeditionRow(cell, known.Name, known)) };
+        foreach (string kind in new[] { "Currency", "Essence" })
+        {
+            grid = new StashGrid { Kind = kind, Cells = new Rectangle[kind == "Currency" ? 51 : 86] };
+            grid.Cells[kind == "Currency" ? 37 : 82] = cell;
+            Check(StashReader.ExpectedCopyName(grid, scan, cell) == null, "Unknown flexible slot accepted");
+            Check(StashReader.ExpectedCopyName(grid, flex, cell) == "Divine Orb",
+                "Known flexible slot with unreadable quantity rejected");
+        }
+    }
+
     private static void CheckEssenceCopy()
     {
         const string name = "Perfect Essence of Thawing";
@@ -198,11 +238,24 @@ internal static class RitualTest
         var results = scan.Evaluate();
         var before = new StashValue(results);
         Check(before.Verify == 1 && before.Total == 12m, "Uncertain Essence included before verification");
+        Check(StashReader.ExpectedCopyName(grid, results, unknown.Bounds) == name &&
+            StashReader.ExpectedCopyName(grid, results, neighbor.Bounds) == null,
+            "Only the uncertain Perfect Essence slot should accept an ownerless copy");
         foreach (int count in new[] { 1, 7 })
         {
             Poe2ClipboardItem copy;
             Check(Poe2ClipboardItem.TryParse("Item Class: Stackable Currency\r\nRarity: Currency\r\n" + name +
                 "\r\n--------\r\nStack Size: " + count + "/10", out copy) && copy.StackCount == count, "Essence stack copy");
+            if (count == 1)
+            {
+                var watch = new SlotCopyWatch();
+                watch.Arm(101, false);
+                watch.Poll(101, unknown.Bounds, false, false, CopySource.Unknown);
+                var signal = watch.Poll(102, unknown.Bounds, false, false, CopySource.Unknown);
+                string expected = StashReader.ExpectedCopyName(grid, results, unknown.Bounds);
+                Check(signal == CopySignal.Unattributed && SlotCopyWatch.Accepts(102, 102, signal) &&
+                    StashReader.StackCopyProblem(expected, copy) == null, "Missed Ctrl+C with no clipboard owner");
+            }
             var rows = StashReader.ApplyCopy(grid, results, new Point(240, 172), copy);
             Check(rows != null && rows.Length == 2 && rows.Contains(neighbor), "Essence copy duplicated or replaced a neighbor");
             var item = rows.Single(r => r.Bounds == grid.Cells[27]).Ritual;
@@ -211,6 +264,8 @@ internal static class RitualTest
             var refresh = new ExpeditionPricing("Test", rows);
             refresh.AddScout(feed, stamp);
             results = refresh.Evaluate();
+            Check(StashReader.ExpectedCopyName(grid, results, unknown.Bounds) == null,
+                "Ownerless copy could replace a verified Essence");
             var after = new StashValue(results);
             Check(!after.Partial && after.Quantity == 4 + count && after.Total == 12m + count * 4.5m,
                 "Verified Essence did not update the stash estimate");

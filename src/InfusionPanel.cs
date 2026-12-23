@@ -287,11 +287,11 @@ internal sealed class InfusionPanel : UserControl
         frenzy.Enabled = value.TrackFrenzy;
         preview.SetOptions(value);
         footer.ForeColor = Muted;
-        footer.Text = "Keep the buff row visible. Open Resources to track Rage or Glory.";
+        footer.Text = "Keep both buff rows visible. Open Resources to track Rage or Glory.";
         if (value.TrackGlory && String.IsNullOrWhiteSpace(value.GloryReference))
             footer.Text = "Open Resources and learn the ready icon for your Glory skill.";
         else if (value.TrackRage || value.TrackGlory)
-            footer.Text = "Keep the buff row and the lower HUD visible while playing.";
+            footer.Text = "Keep the buff rows and the lower HUD visible while playing.";
         if (!value.Enabled)
             footer.Text = "In-game tracking is off. You can still try the rings in the preview.";
         if (value.OpacityAlpha == 0)

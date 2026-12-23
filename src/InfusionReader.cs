@@ -97,10 +97,26 @@ internal static class InfusionReader
         { -11, 13,  42, 122,  0 }, {  -6,   8, 215, 225,  0 }
     };
 
+    // Scaling softens the two yellow highlights. Keep native matches first
+    // so the counter stays aligned with the original icon centre.
+    private static readonly int[,] ScaledFrenzy = ScaledFrenzySignature();
+
+    private static int[,] ScaledFrenzySignature()
+    {
+        var pattern = (int[,])Frenzy.Clone();
+        pattern[0, 2] = 218; pattern[0, 3] = 235; pattern[0, 4] = 20;
+        pattern[2, 2] = 214; pattern[2, 3] = 223; pattern[2, 4] = 23;
+        return pattern;
+    }
+
+    // Icon centres in a 1360px client. Allow for extra top padding and the
+    // shift when a buff includes both a stack and a timer.
+    private const int FirstRowBottom = 80, SecondRowTop = 106, SecondRowBottom = 180;
+
     public static Size StripSize(Size client, bool trackSand = true)
     {
-        // The countdown sits lower than the stack counter.
-        return new Size(client.Width, (int)Math.Ceiling(client.Height * (trackSand ? 108.0 : 94.0) / 1360));
+        int height = SecondRowBottom + (trackSand ? 60 : 44);
+        return new Size(client.Width, (int)Math.Ceiling(client.Height * height / 1360.0));
     }
 
     // A missing icon is zero. An unreadable plate
@@ -125,7 +141,11 @@ internal static class InfusionReader
     private static int Find(BitmapData pixels, double scale, int[,] signature)
     {
         Point center = FindIcon(pixels, scale, signature);
-        return center.IsEmpty ? 0 : ReadCount(pixels, center, scale);
+        if (center.IsEmpty && signature == Frenzy)
+            center = FindIcon(pixels, scale, ScaledFrenzy);
+        if (center.IsEmpty) return 0;
+        if (center.Y + (int)(41 * scale) >= pixels.Height) return -1;
+        return ReadCount(pixels, center, scale);
     }
 
     internal static Point FindIcon(BitmapData pixels, double scale, int[,] signature)
@@ -141,8 +161,11 @@ internal static class InfusionReader
         int limit = count * 3 * 24;
         Point center = Point.Empty;
         int margin = (int)Math.Ceiling(24 * scale);
-        for (int y = (int)(40 * scale); y <= 49 * scale; y++)
+        int firstEnd = (int)(FirstRowBottom * scale), secondStart = (int)(SecondRowTop * scale);
+        int last = Math.Min((int)(SecondRowBottom * scale), pixels.Height - margin - 1);
+        for (int y = (int)(40 * scale); y <= last; y++)
         {
+            if (y > firstEnd && y < secondStart) continue;
             int start = y * pixels.Stride + margin * 3;
             for (int x = margin; x < pixels.Width - margin; x++, start += 3)
             {

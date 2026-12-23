@@ -256,6 +256,7 @@ internal sealed partial class OverlayApp
         {
             case CopySignal.Chord:
             case CopySignal.GameCopy:
+            case CopySignal.Unattributed:
                 BeginSlotCopy(false, pointer, current, signal);
                 break;
             case CopySignal.Moved:
@@ -265,9 +266,6 @@ internal sealed partial class OverlayApp
                 break;
             case CopySignal.Foreign:
                 DebugLog.Write("Verify", "Ignored clipboard change from another application.");
-                break;
-            case CopySignal.Unattributed:
-                DebugLog.Write("Verify", "No copy shortcut or game clipboard owner detected. Try a Verify slot key in Settings.");
                 break;
         }
     }
@@ -290,6 +288,21 @@ internal sealed partial class OverlayApp
         string key = sendCopy ? settings.VerifyKey : "Ctrl+C";
         bool ready = !rewardScanPending && expeditionRows != null && expeditionOverlay.Visible;
         var slot = ready ? SlotAt(pointer) : Rectangle.Empty;
+        string expected = null;
+        if (signal == CopySignal.Unattributed)
+        {
+            expected = StashReader.ExpectedCopyName(stashGrid, expeditionRows, slot);
+            if (expected == null)
+            {
+                DebugLog.Write("Verify", "Clipboard owner unknown. No uncertain stack with a known item here. Try a Verify slot key in Settings.");
+                return;
+            }
+            if (expeditionRequest != null)
+            {
+                DebugLog.Write("Verify", "Skipped clipboard change while refreshing prices. Retry when prices appear.");
+                return;
+            }
+        }
         string hint = VerificationHint(ready, VendorDismissal.IsKeyDown(Keys.Menu), !slot.IsEmpty);
         if (hint != null)
         {
@@ -311,9 +324,21 @@ internal sealed partial class OverlayApp
             try
             {
                 if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
-                DebugLog.Write("Verify", signal == CopySignal.GameCopy ? "Fresh item copy detected over a slot without a keyboard callback." :
-                    signal == CopySignal.Chord ? "Ctrl+C detected by the backup check." : key + " received over a scanned slot.");
-                RestartVendorLifetime();
+                if (signal == CopySignal.Unattributed)
+                {
+                    if (!StashStillVisible())
+                    {
+                        DismissChangedStash();
+                        return;
+                    }
+                    DebugLog.Write("Verify", "Clipboard owner unknown. Checking for an exact match to the uncertain stack.");
+                }
+                else
+                {
+                    DebugLog.Write("Verify", signal == CopySignal.GameCopy ? "Fresh item copy detected over a slot without a keyboard callback." :
+                        signal == CopySignal.Chord ? "Ctrl+C detected by the backup check." : key + " received over a scanned slot.");
+                    RestartVendorLifetime();
+                }
                 if (sequence == 0)
                 {
                     DebugLog.Write("Verify", "Could not establish clipboard state.");
@@ -338,7 +363,7 @@ internal sealed partial class OverlayApp
                         return;
                     }
                 }
-                await ConfirmSlotCopy(pointer, slot, sequence, signal == CopySignal.GameCopy, id, revision);
+                await ConfirmSlotCopy(pointer, slot, sequence, signal, expected, id, revision);
             }
             finally
             {
@@ -354,10 +379,12 @@ internal sealed partial class OverlayApp
         return onSlot ? null : "Move the pointer over a scanned slot and retry.";
     }
 
-    private async Task ConfirmSlotCopy(Point pointer, Rectangle slot, uint sequence, bool alreadyCopied, int id, int revision)
+    private async Task ConfirmSlotCopy(Point pointer, Rectangle slot, uint sequence, CopySignal signal,
+        string expected, int id, int revision)
     {
         IntPtr source = vendorWindow;
         Rectangle client = vendorClient;
+        bool alreadyCopied = SlotCopyWatch.AlreadyCopied(signal);
         Poe2ClipboardItem copy = null;
         string failure = "Clipboard unchanged. Hover an item and try Ctrl+C.";
         for (int i = 0; i < 24; i++)
@@ -366,7 +393,7 @@ internal sealed partial class OverlayApp
             if (id != verificationRevision || !StillInExpedition(revision, source, client))
                 return;
             uint current = GetClipboardSequenceNumber();
-            if (!SlotCopyWatch.Accepts(sequence, current, alreadyCopied))
+            if (!SlotCopyWatch.Accepts(sequence, current, signal))
             {
                 if (current == 0 || !alreadyCopied) continue;
                 failure = "Clipboard changed during verification. Try Ctrl+C again.";
@@ -390,14 +417,29 @@ internal sealed partial class OverlayApp
                     failure = "Slot changed. Hold the pointer still and retry.";
                     break;
                 }
-                if (GetClipboardSequenceNumber() == current && Poe2ClipboardItem.TryParse(text, out copy))
+                if (GetClipboardSequenceNumber() != current) continue;
+                if (Poe2ClipboardItem.TryParse(text, out copy))
                     break;
                 failure = "No readable English item text. Try Ctrl+C again.";
+                if (alreadyCopied) break;
             }
             catch (ExternalException) { failure = "Clipboard busy. Try Ctrl+C again."; }
         }
         if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
-        copyWatch.Finish(GetClipboardSequenceNumber());
+        // If the writer replaced a partial copy during the read, leave the
+        // newer revision for the next poll with its own slot and owner checks.
+        copyWatch.Finish(alreadyCopied ? sequence : GetClipboardSequenceNumber());
+        if (signal == CopySignal.Unattributed)
+        {
+            string problem = copy == null ? failure : StashReader.StackCopyProblem(expected, copy);
+            if (problem != null)
+            {
+                DebugLog.Write("Verify", "Ignored clipboard change. " + problem + " Try a Verify slot key in Settings.");
+                return;
+            }
+            DebugLog.Write("Verify", "Copied stack matches the uncertain slot and tier.");
+            RestartVendorLifetime();
+        }
         if (copy == null)
         {
             DebugLog.Write("Verify", failure);

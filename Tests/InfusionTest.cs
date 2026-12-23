@@ -56,6 +56,8 @@ internal static class InfusionTest
             }
             if (args.Length == 3 && args[0] == "--sand-replay")
                 SandTimerTest.Replay(args[1], args[2]);
+            else if (args.Length == 3 && args[0] == "--sand-rows")
+                SandTimerTest.ReplayRows(args[1], args[2]);
             else if (args.Length > 0)
                 TestCapture(args, fire, frenzy, sand);
             Console.WriteLine("PASS");
@@ -283,11 +285,13 @@ internal static class InfusionTest
         Check(timer.Observe(16, 0) == 16 && timer.Observe(15, 950) == 15, "Sand timer lost a second.");
         Check(timer.Observe(55, 1110) == 15 && timer.Observe(15, 1270) == 15, "Spurious timer jump.");
         Check(timer.Observe(-1, 1430) == 15 && timer.Observe(-1, 2330) == 14, "Briefly unreadable timer.");
-        Check(timer.Observe(-1, 3340) == 13 && timer.Observe(-1, 3480) == 0, "Stale sand timer did not clear.");
+        Check(timer.Observe(-1, 3340) == 13 && timer.Observe(-1, 3480) == 13, "Unreadable digits hid active Sand.");
+        timer.Clear();
         Check(timer.Observe(5, 3640) == 5 && timer.Observe(16, 3800) == 5 && timer.Observe(16, 3960) == 16,
             "Sand refresh was ignored.");
         Check(timer.Observe(0, 4120) == 16 && timer.Observe(0, 4600) == 16 &&
-            timer.Observe(0, 4760) == 0 && timer.Observe(-1, 4920) == 0, "Missing Sand icon grace period.");
+            timer.Observe(0, 5080) == 15 && timer.Observe(0, 5720) == 0 && timer.Observe(-1, 5880) == 0,
+            "Missing Sand icon grace period.");
         var options = new InfusionSettings { HideEmpty = true };
         var active = new InfusionStacks(0, 0, 0, sandSeconds: 16);
         var warning = new InfusionStacks(0, 0, 0, sandSeconds: 5);
@@ -321,7 +325,9 @@ internal static class InfusionTest
             int height = args.Length == 4 ? int.Parse(args[3]) : picture.Height;
             int ice = int.Parse(args[1]), lightning = int.Parse(args[2]);
             var size = InfusionReader.StripSize(new Size(picture.Width, height), sand.HasValue);
-            Check(picture.Height >= size.Height, "The screenshot is missing part of the buff row.");
+            // A cropped single-row sample is still useful for the first row.
+            size.Height = Math.Min(size.Height, picture.Height);
+            Check(size.Height >= height * 92.0 / 1360, "The screenshot is missing part of the buff row.");
             using (var strip = picture.Clone(new Rectangle(Point.Empty, size), PixelFormat.Format24bppRgb))
             {
                 var actual = InfusionReader.Read(strip, height, trackSand: sand.HasValue);
