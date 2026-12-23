@@ -30,8 +30,10 @@ See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallbac
 Open **Settings** in the app or from its system tray menu. Closing the window keeps the overlay running by default. Double-click the tray icon to reopen it or right-click and choose **Exit** to quit.
 
 - Automatic checks run at startup and every six hours while the app is open. A newer stable GitHub release with an installer triggers a tray notice and an update link in the window.
-- Turn off automatic checks at any time. **Check for updates** also works on demand. Opening a release takes you to GitHub in your browser.
-- To upgrade, download the new installer, choose **Exit** from the tray and run setup again. The app never installs an update by itself.
+- Turn off automatic checks at any time. **Check for updates** works on demand. The app only downloads an installer when you choose **Update now**.
+- In **Settings**, choose **Update now** when a new version is available. You can cancel the download. The overlay verifies the installer and asks Windows to open it. If Windows prompts you, review the download before continuing. The overlay exits for setup, then reopens to **Settings**.
+- **Upgrading from v1.0.0 or v1.1.0?** These versions need one manual upgrade. [Download the installer](https://github.com/PyNoki/Poe2-Overlay/releases/latest/download/Poe2Overlay-Setup.exe), choose **Exit** from the overlay's tray menu and run setup. You can skip intermediate releases.
+- If an update fails, choose **Check for updates** and retry. **View releases on GitHub** is always available for a manual upgrade.
 - Preferences live in `%LOCALAPPDATA%\Poe2Overlay\settings.xml` and survive upgrades and uninstall. **Open settings folder** shows the file after your first saved change.
 
 ### Moving from Shop Desk
@@ -43,7 +45,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 - Screen captures are processed locally. Top-row buff tracking starts enabled and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings. Item checks use copied item text. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
-- The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials.
+- The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials. When you choose to update, it checks the selected version, installer size and SHA-256 digest against GitHub's release data. The installer is unsigned.
 
 This is an unofficial community project. Review [Grinding Gear Games’ developer policy](https://www.pathofexile.com/developer/docs/index#policy) before using third-party tools.
 

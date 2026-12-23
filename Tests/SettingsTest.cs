@@ -98,6 +98,104 @@ internal static class SettingsTest
         }
     }
 
+    private static void UpdateButton(string root)
+    {
+        var remote = new Version(9, 2, 0);
+        var response = new TaskCompletionSource<UpdatePackage>();
+        int checks = 0, downloads = 0, launches = 0, exits = 0;
+        CancellationToken observed = CancellationToken.None;
+        IProgress<int> report = null;
+        using (var panel = new SettingsPanel(ShopSettings.CreateDefault(), () => true,
+            token => { checks++; return Task.FromResult(remote); },
+            (version, progress, token) =>
+            {
+                Check(version == remote, "Unexpected download version");
+                downloads++;
+                observed = token;
+                report = progress;
+                return response.Task;
+            },
+            path =>
+            {
+                Check(path.FilePath == Path.Combine(root, "verified.exe"), "Installer must come from the verified download");
+                if (++launches == 1) throw new System.ComponentModel.Win32Exception();
+            }))
+        {
+            panel.UpdateStarted += delegate { exits++; };
+            var update = (Button)panel.Controls.Find("UpdateNow", true)[0];
+            var cancel = (Button)panel.Controls.Find("CancelUpdate", true)[0];
+            var check = (Button)panel.Controls.Find("CheckNow", true)[0];
+            var status = panel.Controls.Find("UpdateStatus", true)[0];
+            var bar = (ProgressBar)panel.Controls.Find("UpdateProgress", true)[0];
+            Check(!update.Enabled && !cancel.Visible && !bar.Visible, "Unexpected initial update actions");
+            panel.CheckAsync(true).GetAwaiter().GetResult();
+            Check(update.Enabled && downloads == 0 && launches == 0, "Update must require an explicit click");
+            update.PerformClick();
+            panel.UpdateAsync().GetAwaiter().GetResult();
+            panel.CheckAsync(true).GetAwaiter().GetResult();
+            Check(!check.Enabled && !update.Enabled && cancel.Visible && bar.Visible &&
+                checks == 1 && downloads == 1, "Concurrent update or check");
+            report.Report(43);
+            Application.DoEvents();
+            Check(bar.Value == 43 && status.Text.Contains("43%"), "Missing progress");
+            ((CheckBox)panel.Controls.Find("AutomaticUpdates", true)[0]).Checked = false;
+            Check(!observed.IsCancellationRequested, "Disabling automatic checks interrupted a manual update");
+            cancel.PerformClick();
+            Check(observed.IsCancellationRequested, "Cancel did not reach downloader");
+            response.SetResult(new UpdatePackage(Path.Combine(root, "late.exe"), null));
+            Application.DoEvents();
+            Check(launches == 0 && check.Enabled && update.Enabled && !bar.Visible && !cancel.Visible &&
+                status.Text.Contains("cancelled"), "Late or cancelled download launched");
+
+            report.Report(99);
+            response = new TaskCompletionSource<UpdatePackage>();
+            Task retry = panel.UpdateAsync();
+            Application.DoEvents();
+            Check(bar.Value == 0, "Stale progress overwrote a retry");
+            response.SetException(new IOException());
+            Application.DoEvents();
+            Check(retry.IsCompleted && update.Enabled && launches == 0 && status.Text.Contains("verify"),
+                "Failed verification should allow retry without launching");
+
+            response = new TaskCompletionSource<UpdatePackage>();
+            response.SetResult(new UpdatePackage(Path.Combine(root, "verified.exe"), null));
+            panel.UpdateAsync().GetAwaiter().GetResult();
+            Check(launches == 1 && exits == 0 && update.Enabled && status.Text.Contains("start the installer"),
+                "Installer start error must allow retry");
+
+            bool withdrawn = false;
+            panel.UpdateAvailable += (version, automatic) => { if (version == null) withdrawn = true; };
+            remote = null;
+            panel.CheckAsync(false).GetAwaiter().GetResult();
+            Check(withdrawn && !update.Enabled && status.Text.Contains("up to date"), "Stale update remained available");
+            remote = new Version(9, 3, 0);
+            panel.CheckAsync(false).GetAwaiter().GetResult();
+            update.PerformClick();
+            update.PerformClick();
+            Check(launches == 2 && exits == 1 && !update.Enabled && !check.Enabled, "Installer should launch once");
+        }
+    }
+
+    private static void CancelOnDispose(string root)
+    {
+        bool launched = false;
+        var response = new TaskCompletionSource<UpdatePackage>();
+        CancellationToken observed = CancellationToken.None;
+        Task update;
+        using (var panel = new SettingsPanel(ShopSettings.CreateDefault(), () => true,
+            token => Task.FromResult(new Version(9, 2, 0)),
+            (version, progress, token) => { observed = token; return response.Task; },
+            path => launched = true))
+        {
+            panel.CheckAsync(false).GetAwaiter().GetResult();
+            update = panel.UpdateAsync();
+        }
+        response.SetResult(new UpdatePackage(Path.Combine(root, "late.exe"), null));
+        Application.DoEvents();
+        Check(observed.IsCancellationRequested && update.Status == TaskStatus.RanToCompletion && !launched,
+            "Panel shutdown did not cancel the update");
+    }
+
     [STAThread]
     private static int Main()
     {
@@ -108,7 +206,9 @@ internal static class SettingsTest
             Profile(root);
             Updates();
             Cancellation();
-            Console.WriteLine("PASS  Preferences, migration, update notices, opt-out and cancellation.");
+            UpdateButton(root);
+            CancelOnDispose(root);
+            Console.WriteLine("PASS  Preferences, migration, update notices, opt-out, download, cancellation and install handoff.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

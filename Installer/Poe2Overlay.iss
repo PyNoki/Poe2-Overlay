@@ -46,3 +46,25 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Parameters: "--settings"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsOverlayUpdate
+
+[Code]
+function IsOverlayUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:OVERLAYUPDATE|0}') = '1';
+end;
+
+// The overlay stays open until Windows successfully starts Setup. Give it
+// time to release the mutex before the normal AppMutex check runs.
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if IsOverlayUpdate then
+    for I := 1 to 150 do
+    begin
+      if not CheckForMutexes('Local\PoE2ShopDesk') then Exit;
+      Sleep(100);
+    end;
+end;

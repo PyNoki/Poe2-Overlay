@@ -2,6 +2,8 @@
 
 Run `.\Tests\RunTests.ps1` from the root directory for the automated suite. The screenshot examples below use your own local captures. These images are optional and are excluded from the repository.
 
+The offline update tests simulate GitHub responses, corrupt downloads, cancellations and installer launches. The Windows release workflow separately runs the installer on a clean runner. It checks that setup waits for the overlay to exit, reopens it on a user-initiated update and preserves the settings file.
+
 For an offline Ritual check, run `.\Build.ps1 -RitualTest` and then `.\Tests\RitualTest.exe`. Pass a game screenshot as the first argument to print recognized positions, quantities and names. The build embeds `Ritual.idx`, which stores matching data and labels without prices or source images. To update the index, compile `Tools\BuildRitualIndex.cs` with `src\RitualIcons.cs` and references to System.Drawing and System.Web.Extensions. Its arguments are the Scout Items JSON file, the folder of PNG references named by item ID and the output index path.
 
 To replay the nine-reward Favours reference and spent reroll, run `.\Tests\RitualTest.exe --favours <1449.png> <1142.png>`. This checks item positions, stack counts, pending and final badges across nine window sizes, plus an ultrawide reroll.

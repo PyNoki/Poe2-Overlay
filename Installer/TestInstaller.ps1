@@ -39,11 +39,35 @@ Invoke-OverlayInstaller $setup
 Assert-OverlayInstalled
 
 New-Item -ItemType Directory -Path $dataDir | Out-Null
-Set-Content -LiteralPath $settings -Value '<ShopSettings><League>Test</League></ShopSettings>'
+Set-Content -LiteralPath $settings -Value '<ShopSettings><League>Test</League><CheckForUpdates>false</CheckForUpdates><CloseToTray>false</CloseToTray></ShopSettings>'
 $original = (Get-FileHash -LiteralPath $settings).Hash
 Invoke-OverlayInstaller $setup
 Assert-OverlayInstalled
 if ((Get-FileHash -LiteralPath $settings).Hash -ne $original) { throw 'Upgrade changed settings.' }
+
+# Simulate the old overlay taking time to leave the tray after starting Setup.
+# Wait only for Setup itself, since its child overlay should remain running.
+$instance = [Threading.Mutex]::new($false, 'Local\PoE2ShopDesk')
+try {
+    $upgrade = Start-Process -FilePath $setup -WindowStyle Hidden -PassThru -ArgumentList '/SP-', '/SILENT', '/NORESTART', '/SUPPRESSMSGBOXES', '/OVERLAYUPDATE=1'
+    Start-Sleep -Seconds 2
+    if ($upgrade.HasExited) { throw 'Setup did not wait for the overlay.' }
+} finally {
+    $instance.Dispose()
+}
+if (!$upgrade.WaitForExit(60000) -or $upgrade.ExitCode -ne 0) { throw 'In-app update failed.' }
+Assert-OverlayInstalled
+$deadline = [DateTime]::UtcNow.AddSeconds(30)
+do {
+    Start-Sleep -Milliseconds 250
+    $overlay = Get-Process -Name Poe2Overlay -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq (Join-Path $installDir 'Poe2Overlay.exe') -and $_.MainWindowTitle -eq 'Poe2 Overlay' }
+} until ($overlay -or [DateTime]::UtcNow -ge $deadline)
+if (!$overlay -or !$overlay.CloseMainWindow() -or !$overlay.WaitForExit(15000)) {
+    throw 'The updated overlay did not reopen and close normally.'
+}
+if ((Get-FileHash -LiteralPath $settings).Hash -ne $original) { throw 'In-app update changed settings.' }
+Write-Host 'In-app update, restart and settings retention passed.'
 
 Invoke-OverlayInstaller (Join-Path $installDir 'unins000.exe')
 foreach ($path in @((Join-Path $installDir 'Poe2Overlay.exe'), (Join-Path $installDir 'LICENSE'), $startLink, $registration)) {

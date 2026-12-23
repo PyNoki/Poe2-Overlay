@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -12,19 +13,36 @@ internal sealed class SettingsPanel : UserControl
     private readonly ShopSettings settings;
     private readonly Func<bool> save;
     private readonly Func<CancellationToken, Task<Version>> check;
+    private readonly Func<Version, IProgress<int>, CancellationToken, Task<UpdatePackage>> download;
+    private readonly Action<UpdatePackage> install;
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 6 * 60 * 60 * 1000 };
     private readonly Label status = new Label { AutoSize = true, Name = "UpdateStatus" };
     private readonly Button checkNow = new Button { AutoSize = true, Name = "CheckNow", Text = "Check for updates" };
+    private readonly Button updateNow = new Button
+    {
+        AutoSize = true, Name = "UpdateNow", Text = "Update now", Enabled = false,
+        FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(227, 232, 239)
+    };
+    private readonly Button cancel = new Button { AutoSize = true, Name = "CancelUpdate", Text = "Cancel", Visible = false };
+    private readonly ProgressBar progress = new ProgressBar
+    {
+        Name = "UpdateProgress", AccessibleName = "Download progress", Dock = DockStyle.Top, Height = 8, Visible = false
+    };
     private CancellationTokenSource pending;
     private Version available;
     private bool automaticCheck;
+    private bool installing;
     public event Action<Version, bool> UpdateAvailable;
+    public event Action UpdateStarted;
 
-    public SettingsPanel(ShopSettings settings, Func<bool> save, Func<CancellationToken, Task<Version>> check)
+    public SettingsPanel(ShopSettings settings, Func<bool> save, Func<CancellationToken, Task<Version>> check,
+        Func<Version, IProgress<int>, CancellationToken, Task<UpdatePackage>> download = null, Action<UpdatePackage> install = null)
     {
         this.settings = settings;
         this.save = save;
         this.check = check;
+        this.download = download;
+        this.install = install;
         Dock = DockStyle.Fill;
         AutoScroll = true;
         BackColor = Color.FromArgb(247, 248, 251);
@@ -44,17 +62,27 @@ internal sealed class SettingsPanel : UserControl
         status.Margin = new Padding(3, 8, 3, 5);
         status.Text = "No update check yet.";
         layout.Controls.Add(status);
+        layout.Controls.Add(progress);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
-        checkNow.Padding = new Padding(8, 2, 8, 2);
+        checkNow.Padding = updateNow.Padding = cancel.Padding = new Padding(8, 2, 8, 2);
         checkNow.Click += async delegate { await CheckAsync(false); };
+        updateNow.Click += async delegate { await UpdateAsync(); };
+        cancel.Click += delegate
+        {
+            cancel.Enabled = false;
+            status.Text = "Cancelling download…";
+            if (pending != null) pending.Cancel();
+        };
+        actions.Controls.Add(updateNow);
         actions.Controls.Add(checkNow);
+        actions.Controls.Add(cancel);
         actions.Controls.Add(Link("View releases on GitHub", ReleaseChecker.ReleasesUrl));
         layout.Controls.Add(actions);
         var hint = new Label
         {
             AutoSize = true, Margin = new Padding(3, 6, 3, 12), ForeColor = Color.FromArgb(76, 93, 112),
-            Text = "Updates are optional. To upgrade, download Poe2Overlay-Setup.exe, choose Exit in the system tray, then run the installer."
+            Text = "Update now downloads and verifies the installer. The overlay closes for setup, then reopens here with your settings."
         };
         layout.Controls.Add(hint);
         layout.Controls.Add(Heading("Window and preferences"));
@@ -130,18 +158,22 @@ internal sealed class SettingsPanel : UserControl
 
     internal async Task CheckAsync(bool automatic)
     {
-        if (pending != null || (automatic && !settings.CheckForUpdates)) return;
+        if (IsDisposed || installing || pending != null || (automatic && !settings.CheckForUpdates)) return;
         automaticCheck = automatic;
         pending = new CancellationTokenSource();
-        checkNow.Enabled = false;
+        RefreshActions();
         status.Text = "Checking GitHub…";
+        status.ForeColor = ForeColor;
         string result = "Update check cancelled.";
         try
         {
             var newer = await check(pending.Token);
             if (pending.IsCancellationRequested || IsDisposed) return;
-            result = "You're up to date. Checked " + DateTime.Now.ToString("g") + ".";
-            if (newer != null && (available == null || newer > available))
+            if (newer != null && newer <= ReleaseChecker.CurrentVersion) newer = null;
+            result = newer == null ? "You're up to date. Checked " + DateTime.Now.ToString("g") + "." :
+                "Version " + newer + " is available.";
+            if (newer != null) status.ForeColor = Color.FromArgb(10, 112, 84);
+            if (available != newer)
             {
                 available = newer;
                 if (UpdateAvailable != null) UpdateAvailable(newer, automatic);
@@ -155,11 +187,68 @@ internal sealed class SettingsPanel : UserControl
             pending = null;
             if (!IsDisposed)
             {
-                status.Text = available == null ? result : "Version " + available + " is available on GitHub.";
-                status.ForeColor = available == null ? ForeColor : Color.FromArgb(10, 112, 84);
-                checkNow.Enabled = true;
+                status.Text = result;
+                RefreshActions();
             }
         }
+    }
+
+    private void RefreshActions()
+    {
+        checkNow.Enabled = !installing && pending == null;
+        updateNow.Enabled = checkNow.Enabled && available != null && download != null && install != null;
+        updateNow.BackColor = updateNow.Enabled ? Color.FromArgb(10, 112, 84) : Color.FromArgb(227, 232, 239);
+    }
+
+    internal async Task UpdateAsync()
+    {
+        if (IsDisposed || !updateNow.Enabled || pending != null || installing) return;
+        automaticCheck = false;
+        var request = pending = new CancellationTokenSource();
+        RefreshActions();
+        progress.Value = 0;
+        cancel.Enabled = cancel.Visible = progress.Visible = true;
+        status.ForeColor = ForeColor;
+        status.Text = "Preparing to download version " + available + "…";
+        var reporter = new Progress<int>(percent =>
+        {
+            // A queued callback may arrive after cancellation, a retry, or shutdown.
+            if (pending != request || request.IsCancellationRequested || IsDisposed || installing) return;
+            progress.Value = Math.Max(0, Math.Min(100, percent));
+            status.Text = progress.Value == 100 ? "Installer verified." :
+                "Downloading version " + available + "… " + progress.Value + "%";
+        });
+        string failure = "Could not download or verify the update. Check for updates again or view releases on GitHub.";
+        UpdatePackage package = null;
+        try
+        {
+            package = await download(available, reporter, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (IsDisposed || package == null) return;
+            cancel.Visible = progress.Visible = false;
+            status.Text = "Starting the installer…";
+            failure = "Could not start the installer. Try again or view releases on GitHub.";
+            install(package);
+            installing = true;
+        }
+        catch (OperationCanceledException) { failure = "Download cancelled. You can retry with Update now."; }
+        catch (IOException) { }
+        catch (HttpRequestException) { }
+        catch (Win32Exception) { }
+        catch (UnauthorizedAccessException) { failure = "Access denied. Check your permissions and try again."; }
+        finally
+        {
+            pending = null;
+            request.Dispose();
+            if (package != null && !installing) UpdateDownloader.TryDelete(package.FilePath);
+            if (!IsDisposed && !installing)
+            {
+                cancel.Visible = progress.Visible = false;
+                status.Text = failure;
+                RefreshActions();
+            }
+        }
+        if (installing && UpdateStarted != null) UpdateStarted();
     }
 
     protected override void Dispose(bool disposing)

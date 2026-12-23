@@ -12,12 +12,12 @@ internal static class ReleaseChecker
 {
     internal const string ReleasesUrl = AppInfo.Repository + "/releases/latest";
     private const string Api = "https://api.github.com/repos/PyNoki/Poe2-Overlay/releases/latest";
-    private const string Installer = "Poe2Overlay-Setup.exe";
+    internal const string Installer = "Poe2Overlay-Setup.exe";
     private static readonly Version AssemblyVersion = typeof(ReleaseChecker).Assembly.GetName().Version;
     internal static readonly Version CurrentVersion =
         new Version(AssemblyVersion.Major, AssemblyVersion.Minor, AssemblyVersion.Build);
 
-    private static readonly HttpClient Client = new HttpClient(new HttpClientHandler
+    internal static readonly HttpClient Client = new HttpClient(new HttpClientHandler
     {
         AllowAutoRedirect = false,
         UseCookies = false,
@@ -34,6 +34,12 @@ internal static class ReleaseChecker
     }
 
     internal static async Task<Version> CheckAsync(HttpClient client, Version installed, CancellationToken token)
+    {
+        var update = await LatestAsync(client, installed, token).ConfigureAwait(false);
+        return update == null ? null : update.Version;
+    }
+
+    internal static async Task<Update> LatestAsync(HttpClient client, Version installed, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -67,12 +73,13 @@ internal static class ReleaseChecker
         }
     }
 
-    private static Version NewerRelease(string json, Version installed)
+    private static Update NewerRelease(string json, Version installed)
     {
         Release release;
         try { release = new JavaScriptSerializer().Deserialize<Release>(json); }
         catch (ArgumentException ex) { throw new IOException("Invalid GitHub release data.", ex); }
         catch (FormatException ex) { throw new IOException("Invalid GitHub release data.", ex); }
+        catch (OverflowException ex) { throw new IOException("Invalid GitHub release data.", ex); }
         catch (InvalidOperationException ex) { throw new IOException("Invalid GitHub release data.", ex); }
         if (release == null || string.IsNullOrEmpty(release.tag_name) ||
             !release.draft.HasValue || !release.prerelease.HasValue || release.assets == null)
@@ -86,8 +93,18 @@ internal static class ReleaseChecker
             version <= installed)
             return null;
 
-        return release.assets.Any(asset => asset != null && asset.name == Installer &&
-            asset.state == "uploaded") ? version : null;
+        var setup = release.assets.FirstOrDefault(asset => asset != null && asset.name == Installer &&
+            asset.state == "uploaded");
+        if (setup == null) return null;
+        return new Update { Version = version, Size = setup.size, Digest = setup.digest };
+    }
+
+    internal sealed class Update
+    {
+        public Version Version;
+        public long Size;
+        public string Digest;
+        public string Url { get { return AppInfo.Repository + "/releases/download/v" + Version + "/" + Installer; } }
     }
 
     private sealed class Release
@@ -102,5 +119,7 @@ internal static class ReleaseChecker
     {
         public string name { get; set; }
         public string state { get; set; }
+        public long size { get; set; }
+        public string digest { get; set; }
     }
 }

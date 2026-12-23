@@ -15,7 +15,7 @@ using Timer = System.Windows.Forms.Timer;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         bool firstInstance;
         // Share a mutex with legacy builds so they cannot register the same game shortcuts.
@@ -30,7 +30,8 @@ internal static class Program
             GameWindows.EnablePhysicalCoordinates();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using (var app = new OverlayApp())
+            UpdateDownloader.CleanUp();
+            using (var app = new OverlayApp(args.Length == 1 && args[0] == "--settings"))
                 Application.Run(app);
         }
     }
@@ -86,7 +87,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     private bool sellerSpaceRegistered;
     private readonly List<int> sellerShortcuts = new List<int>();
 
-    public OverlayApp()
+    public OverlayApp(bool openSettings)
     {
         const string settingsWarning = "Could not read saved settings. The starter preset is available.";
         ShopSettings loaded = null;
@@ -117,6 +118,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         desk.Favorites.LeagueResolved += delegate { SyncExpeditionLeague(desk.Favorites.ResolvedLeague); };
         desk.Seller.WhisperSettingsChanged += ConfigureWhisperSound;
         desk.Infusions.LearnGloryRequested += LearnGlory;
+        desk.Settings.UpdateStarted += ExitThread;
         desk.Shown += delegate { RefreshGame(); desk.Settings.StartUpdates(); };
         desk.FormClosed += delegate { ExitThread(); };
         button.OpenRequested += delegate { OpenManualPicker(game); };
@@ -148,12 +150,18 @@ internal sealed partial class OverlayApp : ApplicationContext
         tray.BalloonTipClicked += delegate { if (updateBalloon) ShowDesk(DeskTab.Settings); };
         desk.Settings.UpdateAvailable += delegate(Version version, bool automatic)
         {
+            if (version == null)
+            {
+                settingsMenu.Text = "Settings…";
+                updateBalloon = false;
+                return;
+            }
             settingsMenu.Text = "Settings · Update to " + version + "…";
             if (automatic)
             {
                 updateBalloon = true;
                 tray.ShowBalloonTip(5000, AppInfo.Name + " " + version + " is available",
-                    "Open Settings to view the new release on GitHub.", ToolTipIcon.Info);
+                    "Open Settings and choose Update now to install it.", ToolTipIcon.Info);
             }
         };
         foregroundTimer.Tick += delegate { RefreshGame(); };
@@ -168,7 +176,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         StartLootFilter();
 #endif
         foregroundTimer.Start();
-        ShowDesk(DeskTab.Vendor);
+        ShowDesk(openSettings ? DeskTab.Settings : DeskTab.Vendor);
         if (loaded == null)
             desk.Presets.ShowStatus(settingsWarning);
     }
@@ -842,7 +850,8 @@ internal sealed class DeskWindow : Form
             }
         };
         toolbar.Controls.Add(show);
-        Settings = new SettingsPanel(settings, saveSettings, ReleaseChecker.CheckAsync);
+        Settings = new SettingsPanel(settings, saveSettings, ReleaseChecker.CheckAsync,
+            UpdateDownloader.DownloadAsync, package => package.Start());
         var versionLink = new LinkLabel
         {
             Text = AppInfo.Name + "  v" + ReleaseChecker.CurrentVersion,
@@ -853,8 +862,9 @@ internal sealed class DeskWindow : Form
         versionLink.LinkClicked += delegate { SelectTab(DeskTab.Settings); };
         Settings.UpdateAvailable += delegate(Version version, bool automatic)
         {
-            versionLink.Text = "Update available · v" + version;
-            versionLink.LinkColor = Color.FromArgb(255, 213, 128);
+            versionLink.Text = version == null ? AppInfo.Name + "  v" + ReleaseChecker.CurrentVersion :
+                "Update available · v" + version;
+            versionLink.LinkColor = version == null ? Color.White : Color.FromArgb(255, 213, 128);
         };
         toolbar.Controls.Add(versionLink);
 
