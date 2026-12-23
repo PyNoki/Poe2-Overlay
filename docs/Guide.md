@@ -1,0 +1,137 @@
+# Poe2 Overlay user guide
+
+[Installation and settings](../README.md) · [Ground loot](#ground-loot) · [Infusions](#infusion-rings) · [Price checks](#price-checks) · [Chat Seller](#chat-seller)
+
+## Ground loot
+
+1. Choose the league in Poe2 Overlay. In PoE2, show item labels, close any open panels and stand still. Press **F6** once with the labels visible. The default fallback is **Ctrl+Alt+F6**.
+2. Poe2 Overlay reads English labels locally and checks supported names against market prices. The card lists up to five of the highest fresh stack totals. Cyan highlights the highest value when at least two stacks have current prices. Open **Rewards** to review all matched stacks.
+3. The subtotal covers matched stacks with fresh prices only. Gold appears separately. Purple **Inspect** markers flag visible Tier 4 and Tier 5 gear. A base name cannot establish rolls, so equipment contributes nothing to the subtotal.
+4. Hidden drops, overlapping labels, very small text or custom filters can cause missed items or incorrect readings. Check stack counts and gem levels before acting. Press **F6** again or move to dismiss. Rescan when the pile changes. Poe2 Overlay never picks up loot.
+
+## Stash values
+
+Choose your league in Poe2 Overlay. Open a supported stash tab in the English keyboard and mouse interface. Clear search highlighting, keep the full panel visible and move the pointer off the items. Press **F6**. Custom tab names are fine.
+
+| Tab | What the scanner includes |
+| --- | --- |
+| Currency | 37 fixed positions, including different orb tiers, and 14 flexible storage slots |
+| Essence | 82 fixed positions, including special essences, and four flexible slots |
+| Gems | Visible uncut Skill, Spirit and Support Gems grouped by type and level |
+| Augments | 67 storage positions on the **Runes** page, the first of the five icons |
+
+Prices on items cover the whole stack. The card shows the three highest values, the total in Exalted Orbs and a Divine equivalent when a current conversion is available. The scanner skips crafting and upgrade slots. Flexible slots require a recognizable item icon. A **Fresh subtotal** excludes stale quotes, missing prices and uncertain items. Small UI scales and tooltips can interfere with recognition.
+
+On the **Gems** tab, group by level and keep at least two English **Level** headings visible. Each heading shows a subtotal for the complete rows in view under it, including rows that wrap. **Visible subtotal** covers only the scanned groups. It leaves out cut gems, hidden rows and groups whose heading is offscreen. Scroll and press **F6** again to replace the scan. Overlapping pages may contain the same gems.
+
+While prices are visible, hover a stored item and press **Ctrl+C** to check it or correct the quantity. Copied cut gems can be checked in trade. Open **Rewards** to review individual items, unit prices, sources and check times. Rescan after moving or upgrading items. Estimates can differ from actual sales.
+
+## Vendor prices
+
+1. Choose your league in **Price check**. Open **Buy or Sell**, clear the search field and move your pointer off the stock so the title, grid and search box stay visible. Press **F6** once. The scanner checks the full visible game window, including on ultrawide displays. **F5** still opens vendor filters.
+2. Each recognized item gets a market estimate for the selected league. Cyan marks the highest fresh value when at least two are priced. The side card lists up to three fresh estimates. Gold outlines use the same threshold as Ritual. Vendor cost is excluded. Item rolls can change the resale price.
+3. For a **Ctrl+C** badge, hover that item and press **Ctrl+C** while the overlay is visible. You can also verify an icon match or add a missed slot this way. Gear with unknown modifiers or special variants may need individual inspection. Poe2 Overlay leaves unsupported items out of the ranking.
+4. Open **Rewards** to see the full list, grid positions, quote sources and check times. Select an item and use **Open trade** to compare listings in your browser. A vendor scan uses POE2 Scout and poe.ninja. It makes no automated requests to PoE2 Trade. Rescan after changing stock or pages.
+
+Poe2 Overlay shows the item count while it fetches prices. If nothing appears, try **Ctrl+Alt+F6** with PoE2 focused. The **Rewards** tab shows the last shortcut state and scan time, including any cancellation or error. A table of previously priced items can still be present after a failed scan.
+
+## Ritual rewards
+
+1. Use the English keyboard and mouse interface in **Windowed** or **Windowed Fullscreen** mode. Rewards uses the current trade league by default. You can override it in **Price check** or **Price favorites**.
+2. Keep the whole Ritual reward grid and Tribute header visible. Move your pointer off the rewards so a tooltip won't cover them. Press **F6** once or **Ctrl+Alt+F6** if another app uses F6. Poe2 Overlay searches the full game window and sizes badges to the detected grid. The Ritual card shows how many rewards it found while checking prices.
+3. Cyan outlines mark the highest fresh stack value, including ties. Gold outlines mark additional stacks worth at least **5 ex** by default. Adjust this under **Rewards** or set it to **0** for the best only. The summary lists up to three highlights. Grid references start at A1 in the top left, with columns A–L and rows 1–10.
+4. While the results are visible, hover any reward in the grid and press **Ctrl+C** to verify it, even if it has no badge. When PoE2 copies the item text, Poe2 Overlay adds or updates the badge using the copied name, level and stack size. It never sends keys, buys rewards or spends Tribute.
+5. Clicking the active reroll button while the card is visible clears the previous badges, even if prices are still loading. Poe2 Overlay waits for two matching reads of a changed board, then refreshes prices. If the overlay has closed or the new board stays obscured, move the pointer aside and press **F6** again. Scanning also works with gray dice and zero rolls left.
+
+Prices compare total market value in Exalted Orbs. Totals of at least one Divine Orb display in Divines when the same feed supplies the conversion. The comparison requires two current values. It excludes stale quotes and uncertain items. Check individual Tribute costs and affordability in-game. A high market value alone does not establish value per Tribute.
+
+The scanner uses local icon fingerprints and visible stack counts. It checks red and blue slots and groups dimmed equipment across cells. Shared artwork, obscured icons or unusual UI scaling may require manual checking. Unique estimates cover the ordinary item and cannot account for specific rolls. Copied rare, magic, unidentified, corrupted, mirrored and upgraded gear is left unpriced. Select the reward under **Rewards** to compare listings on official trade. Check high-value items before making your choice.
+
+## Expedition rewards
+
+1. Check your league in **Price check** or **Price favorites**. In PoE2, use the English keyboard and mouse interface in **Windowed** or **Windowed Fullscreen** mode.
+2. Open **Runeshape Combinations** and press **F6** once. Keep the list still and clear of tooltips. Poe2 Overlay reads the name and count beside or below the rune symbols. It skips clipped and **Undiscovered** rows. To check the next page, scroll and press **F6** again.
+3. Poe2 Overlay automatically checks trade listings for recognized skill and support gems missing a fresh bulk price. **LV 20** uses that exact level. **ANY LV** compares all levels when the recipe doesn't specify one. **≈** marks an estimate from current asking prices. A Verisium pile shows the price per unit because the list omits the quantity.
+4. Once the checks finish, cyan marks the highest fresh total in Exalted Orbs (ex). Equal winners show **TIE**. **TOP FRESH** or **FRESH TIE** means only some totals qualified. At least two current totals are needed. Stale quotes, single-seller estimates and prices without a stack size cannot win. You select the reward yourself.
+
+The trade check samples up to ten of the cheapest available uncorrupted listings in the selected league, keeping the lowest ask per seller. It uses the second-lowest ask with three or more sellers and the lower ask with two. **1 ASK** is for reference only. The **Rewards** tab shows the source and check time. Actual sale prices may differ.
+
+**Rewards → Use Trade for gems** is on by default. Turn it off to use bulk prices only. Missing gems then show **Trade off**, and **Open trade** remains available for a manual comparison.
+
+Only an F6 Expedition scan can start automatic requests to PoE2 Trade. Poe2 Overlay combines duplicate searches, reuses eligible results in memory for up to five minutes and sends one request at a time. To leave capacity for the browser, searches are at least 7.2 seconds apart, with a local ceiling of seven per minute. Poe2 Overlay also limits itself to half of each reported window, rounded down with a minimum of one request. Ten uncached gems can take about 75 seconds or longer. **Waiting** shows short pauses. A long wait or a rate-limit response stops remaining requests and marks them **Rate limit**. The app observes the server cooldown. Switch away from PoE2 or press **Escape** or **F6** to cancel.
+
+## Reward controls and prices
+
+Click away from the reroll button, press Escape or the shortcut again, or switch windows to dismiss the overlay. The 15-second display period begins after pricing finishes. Rescan after a purchase. Poe2 Overlay registers **Ctrl+Alt+F6** separately so you can use it even when **F6** is available. If two tools react to F6, turn off **Use F6 in PoE2** in the **Rewards** tab to use **Ctrl+Alt+F6** instead.
+
+### Support gems and other rewards
+
+Open **Rewards** in Poe2 Overlay or the tray menu to review the last scan, quantities, prices, sources and local check times. Poe2 Overlay uses [POE2 Scout](https://api.poe2scout.com/swagger/index.html) and checks [poe.ninja](https://poe.ninja/docs/api) for missing or expired estimates. For unique Ritual charms, Poe2 Overlay prefers fresh poe.ninja charm listings and falls back to Scout. Other supported rewards include Omens, uniques, currency, some support gems, runes, alloys and flux. Manual prices from older versions are ignored.
+
+- Amber **STALE** marks an old or unverified estimate. Its value is shown for reference in **Rewards** and excluded from the ranking. If a price expires while the overlay is open, the badge and ranking change automatically.
+- **No quote** means the reward lacks a usable estimate. **No asks** means the listing check found no matching offers. **No rate** means a current conversion was unavailable. For optional verification, select a reward in **Rewards** and click **Open trade**.
+- **Rechecking reward text** means Poe2 Overlay is taking one more look at the panel. It retries uncertain text locally at different sizes and contrast settings, then takes at most one additional capture before pricing. **Text unclear** means it could not read the reward reliably. That row stays out of the comparison. Check for a tooltip covering the item or a partially visible row.
+
+Poe2 Overlay checks the feed's timestamp, reported age and expiry on each scan. The maximum age is 10 minutes. Earlier expiry, a failed refresh or an unverified timestamp makes the quote stale. Checking an unchanged feed version does not extend its age. **Checked** shows when Poe2 Overlay last received the quote. Providers update on their own schedules, so an individual trade may be older. Exalted Orbs have a fixed value of 1 ex each.
+
+Poe2 Overlay reads the game window locally and discards the captured image. Bulk price requests use the league and item categories. A Runeshape listing check sends the league, gem name, level when shown and search filters to PoE2 Trade, then requests the returned listing IDs. The image stays on your computer. **Open trade** opens a separate search in your browser.
+
+## Infusion rings
+
+Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Use **Windowed** or **Windowed Fullscreen** with the keyboard and mouse HUD and keep the top buff row visible.
+
+- The cyan arc shows Ice (Cold), violet shows Lightning and orange shows Fire. Each glowing segment is one stack. The number beside the snowflake, bolt or flame gives the exact count. A lit diamond marks a full ring.
+- The rings appear beside your character when you have an infusion. They let clicks through and hide when all stacks are gone, you switch away, or the vendor picker opens. **Hide individual empty rings** hides each element as soon as you spend its last stack.
+- **Cycle stacks** tries different counts in the preview. Set the limits to match your build. The starting limits are four Ice, three Lightning and three Fire. If you collect more than the selected limit, the ring expands to display the count.
+- Drag **Transparency** below the preview to fade all three rings, including their counts and glow. At 0% the rings retain their original brightness. At 100% they disappear and scanning pauses. The setting saves when you release the slider. **Reset layout** restores 0% transparency.
+- Adjust **Size**, **Horizontal offset** and **Vertical offset** to position the rings. Positive offsets move them outward and down. **Split rings across both sides** moves Ice to the left. Fire sits just inside Lightning on the right in either layout. **Reset layout** keeps your stack limits and tracking preference.
+
+Poe2 Overlay checks the visible top strip of the focused game about six times a second. It matches the three buff icons wherever they move along the first row, reads the count above the timer, then discards the pixels. A buff without a count plate is one stack. Hidden or covered icons, a different HUD layout, and scaling or colour changes can affect detection. Turn off **Show infusion rings in PoE2** to stop scanning.
+
+## Vendor filters
+
+1. Open PoE2 in **Windowed** or **Windowed Fullscreen**. Open a vendor's **Buy or Sell** window or Ange's **Manage Shop** panel and press **F5**.
+2. Poe2 Overlay takes one snapshot of the visible game window and opens the preset dropdown beside the search field. If the field cannot be located, the dropdown opens at the pointer. Choose **Campaign movement and spells** or another preset. A brief **Copied to clipboard** notice confirms the copy.
+3. Focus the vendor search with **Ctrl+F** or a click, then press **Ctrl+V**.
+
+Use the **Vendor filters** tab to add, change, or delete presets. The editor takes one line per preset and shows PoE2's 250-character limit. Add any quotes that belong to your search. The starter preset already includes the quotes and backslashes from your regex. [PoE2 regex guide](https://mobalytics.gg/poe-2/guides/regex)
+
+### Purple outlines
+
+- Turn on **Bright purple match outlines** and press **F5** after applying the filter. The picker reports the match count. Choose **Keep purple outlines** to close the picker while you look over the matches. Copying a preset also keeps the current outlines visible until you change the filter or leave the shop.
+- Escape, a click outside the picker, and switching away dismiss the vendor overlay. It also expires after 15 seconds. Press **F5** again after changing pages or filters to see the updated matches.
+
+The scan looks for either English keyboard-and-mouse shop layout. Windows text recognition runs locally and the snapshot is discarded after the scan. Use **Ctrl+Alt+V** to open presets directly, or enable **Show the preset button while PoE2 is active** in Poe2 Overlay.
+
+If Windows reports that F5 is already in use, Poe2 Overlay tries **Ctrl+Alt+F5** for scanning. If MultiTool also reacts to F5, reassign its Ritual Loot shortcut. [MultiTool shortcuts](https://poe2mt.com/)
+
+## Price checks
+
+Hover an item in PoE2 and press **Ctrl+C**, then **Ctrl+Alt+P**. You can also open the **Price check** tab and click **Read copied item**. The tab reads English PoE2 item text and shows the base, rarity, properties, and copied modifiers.
+
+The default league follows the current softcore trade league. Choose a different league if needed. Matching currency, level-specific uncut gems, and supported uniques get POE2 Scout estimates when available. Stackable items show per-item and stack estimates. These are aggregate prices, so a unique's exact rolls can change its value. [POE2 Scout API](https://api.poe2scout.com/swagger/index.html)
+
+Use **Open official trade** to compare base or unique listings. For rare items where the modifiers drive the price, **Shift+Alt+click** the original item in PoE2 to open the game's Market with its modifiers filled in. [PoE2 patch notes](https://www.pathofexile.com/forum/view-thread/3932540)
+
+## Price favorites
+
+Open **Price favorites** in Poe2 Overlay or from the system tray. Choose **Normal base** or **Currency**, select or type an item name, and click **Add favorite**. To add a Normal item or currency directly from PoE2, hover it, press **Ctrl+C**, and use **Add copied item**. The starter favorites are Normal Irradiated, Ritual, and Breach Tablets and a Normal Heavy Belt.
+
+**Price check** checks the selected row. **Refresh all** checks your saved favorites, and **Load item list** downloads more names for the picker. Adding a new favorite checks that item if no lookup is in progress. Changing the league clears old prices. Leaving the tab, minimizing Poe2 Overlay or switching to another app cancels pending price checks. Poe2 Overlay makes no market requests at startup or while idle.
+
+**Checked** shows when Poe2 Overlay retrieved the estimate. **STALE** marks expired estimates or a previous price kept after a failed refresh. Hover over the cell for details. The app updates this label locally without downloading prices.
+
+Tablet prices use poe.ninja listings and currencies use its Currency Exchange estimates. Other Normal bases use POE2WAY's 14-day listing median for the first sufficiently sampled item-level band. Each provider publishes updates on its own schedule. **Open official trade** opens the exact base and rarity in the selected league so you can compare individual listings. [poe.ninja API](https://poe.ninja/docs/api) · [POE2WAY base prices](https://www.poe2way.com/market/bases)
+
+## Chat Seller
+
+Open **Chat Seller**, enter your sale message, and select a channel range. The default range is 1–20, with `/trade {channel}` as the command template.
+
+1. Start the rotation and focus PoE2 with chat closed. Tap **Space** to open chat, clear the existing prefix, and paste the entire join command with Ctrl+V. Check the completed line in the game, then tap **Space** again for **Enter**.
+2. Once you see the channel you want in PoE2, use the same two presses to paste and send the listing. Poe2 Overlay includes the trade prefix `$` and leaves the latest pasted line on the Windows clipboard. The next channel is ready as soon as you send the listing.
+3. For a failed join, use **Retry join** (**Ctrl+Alt+J**) to queue the same join command again. **Skip channel** (**Ctrl+Alt+K**) advances to the next channel. Close any open draft before using Space again after a retry, skip, or focus change.
+4. After you send the last listing or skip the last channel, the rotation returns to your first channel. Your next **Space** pastes its join command. Click **Stop** to end the loop.
+
+**Use Space in PoE2** reserves the key while the rotation is active and PoE2 is focused. You control when to advance and can see the line in chat before sending it. [GGG macro rules](https://www.pathofexile.com/developer/docs/index#policy)
+
+**Whisper sound** is off by default. Enabling it reads `Client.txt` for incoming whispers and plays the Windows notification sound while Poe2 Overlay is running, including in the tray. The rotation itself works without the log.

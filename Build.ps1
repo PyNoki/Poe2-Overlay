@@ -1,0 +1,56 @@
+param(
+    [string]$Output,
+    [switch]$SellerKeyboardTest,
+    [switch]$InfusionTest,
+    [switch]$ExpeditionTest,
+    [switch]$RitualTest,
+    [switch]$FilterTest,
+    [switch]$ReleaseCheckerTest,
+    [switch]$SettingsTest
+)
+
+$ErrorActionPreference = 'Stop'
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$runtimeFacade = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll'
+$metadata = Join-Path $env:WINDIR 'System32\WinMetadata'
+$references = @('System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Xml.dll', 'System.Web.Extensions.dll',
+    'System.Net.Http.dll', (Join-Path $framework 'System.Runtime.WindowsRuntime.dll'), $runtimeFacade)
+foreach ($namespace in @('Foundation', 'Globalization', 'Graphics', 'Media', 'Storage')) {
+    $references += Join-Path $metadata "Windows.$namespace.winmd"
+}
+$referenceArgs = $references | ForEach-Object { "/reference:$_" }
+
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    $tests = @($PSBoundParameters.Keys | Where-Object { $_ -like '*Test' -and $PSBoundParameters[$_] })
+    if ($tests.Count -gt 1) { throw 'Choose a single test to build.' }
+    $target = 'winexe'
+    $sources = @(Get-ChildItem -LiteralPath src -File -Filter '*.cs' | Sort-Object Name | Select-Object -ExpandProperty FullName)
+    $options = @()
+    if ($tests.Count) {
+        $test = $tests[0]
+        if (!$Output) { $Output = "Tests\$test.exe" }
+        if (!$SellerKeyboardTest) { $target = 'exe' }
+        $options += "/main:$test"
+        $sources += "Tests\$test.cs"
+        if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs' }
+        # The dormant loot filter editor is compiled only in its test build.
+        if ($FilterTest) {
+            $options += '/define:LOOT_FILTER'
+            $sources += Get-ChildItem -LiteralPath src\LootFilter -File -Filter '*.cs' | Select-Object -ExpandProperty FullName
+        }
+    } else {
+        if (!$Output) { $Output = 'Poe2Overlay.exe' }
+        $icon = Join-Path $PSScriptRoot '.build\Poe2Overlay.ico'
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($icon)) | Out-Null
+        & .\Tools\NewOverlayIcon.ps1 -OutputPath $icon
+        $options += "/win32icon:$icon"
+    }
+    foreach ($resource in @('Ritual.idx', 'FilterBases.tsv', 'GroundItems.tsv')) {
+        $options += "/resource:src\Resources\$resource,$resource"
+    }
+    & (Join-Path $framework 'csc.exe') /nologo "/target:$target" /platform:x64 /optimize+ /warnaserror+ /codepage:65001 "/out:$Output" @referenceArgs @options @sources
+    if ($LASTEXITCODE -ne 0) { throw "Poe2 Overlay build failed with exit code $LASTEXITCODE" }
+} finally {
+    Pop-Location
+}

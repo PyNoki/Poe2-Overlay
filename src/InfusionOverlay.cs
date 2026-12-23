@@ -1,0 +1,94 @@
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+internal sealed class InfusionOverlay : GameOverlay
+{
+    private bool reading;
+    private int revision;
+    private Rectangle lastClient;
+    private InfusionStacks lastStacks;
+    private InfusionSettings lastSettings;
+
+    public InfusionOverlay() : base("PoE2 infusion rings") { }
+
+    public void ClearRings()
+    {
+        revision++;
+        if (Visible)
+            Hide();
+    }
+
+    // Called by Poe2 Overlay's foreground timer. Never queue more than one capture.
+    public async void Track(IntPtr game, Rectangle client, InfusionSettings settings)
+    {
+        if (reading)
+            return;
+
+        if (settings.OpacityAlpha == 0 || client.Height < 480 || client.Width < 640)
+        {
+            ClearRings();
+            return;
+        }
+
+        int request = revision;
+        reading = true;
+        try
+        {
+            var strip = new Rectangle(client.Location, InfusionReader.StripSize(client.Size));
+            var screen = Screen.FromHandle(game).Bounds;
+            if (strip.Y < screen.Y || strip.Bottom > screen.Bottom)
+            {
+                ClearRings();
+                return;
+            }
+            strip = Rectangle.Intersect(screen, strip);
+            InfusionStacks stacks = await Task.Run(delegate
+            {
+                Rectangle current;
+                if (GameWindows.Foreground != game || !GameWindows.TryGetClientBounds(game, out current) || current != client)
+                    return InfusionStacks.Empty;
+                using (Bitmap image = VendorScreenCapture.Capture(strip))
+                    return InfusionReader.Read(image, client.Height);
+            });
+
+            if (IsDisposed || request != revision)
+                return;
+            Rectangle now;
+            if (GameWindows.Foreground != game || !GameWindows.TryGetGameArea(game, out now) || now != client)
+            {
+                ClearRings();
+                return;
+            }
+            Present(client, settings, stacks);
+        }
+        catch (InvalidOperationException) { ClearRings(); }
+        catch (ArgumentException) { ClearRings(); }
+        catch (ExternalException) { ClearRings(); }
+        finally { reading = false; }
+    }
+
+    internal void Present(Rectangle client, InfusionSettings settings, InfusionStacks stacks)
+    {
+        if (settings.OpacityAlpha == 0 || (stacks.Ice <= 0 && stacks.Lightning <= 0 && stacks.Fire <= 0))
+        {
+            ClearRings();
+            return;
+        }
+        if (Visible && lastClient == client && lastStacks == stacks && lastSettings == settings)
+            return;
+
+        Rectangle rect = InfusionRings.Bounds(client.Size, settings);
+        // PoE2 centres the camera at the character's feet.
+        rect.Offset(client.X + client.Width / 2, client.Y + client.Height * 7 / 16);
+        using (Bitmap rings = InfusionRings.Render(client.Size, settings, stacks))
+            PaintLayer(rings, rect.Location, settings.OpacityAlpha);
+        if (!Visible)
+            Show();
+        lastClient = client;
+        lastStacks = stacks;
+        lastSettings = settings;
+    }
+}

@@ -1,0 +1,232 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+internal struct InfusionStacks : IEquatable<InfusionStacks>
+{
+    public static readonly InfusionStacks Empty = new InfusionStacks(0, 0, 0);
+    public readonly int Ice, Lightning, Fire;
+
+    public InfusionStacks(int ice, int lightning, int fire)
+    {
+        Ice = ice;
+        Lightning = lightning;
+        Fire = fire;
+    }
+
+    public bool Equals(InfusionStacks other)
+    {
+        return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire;
+    }
+
+    public override bool Equals(object obj)
+    {
+        return obj is InfusionStacks && Equals((InfusionStacks)obj);
+    }
+
+    public override int GetHashCode()
+    {
+        return (Ice * 31 + Lightning) * 31 + Fire;
+    }
+
+    public static bool operator ==(InfusionStacks a, InfusionStacks b) { return a.Equals(b); }
+    public static bool operator !=(InfusionStacks a, InfusionStacks b) { return !a.Equals(b); }
+
+    public override string ToString()
+    {
+        return String.Format("Ice {0}, Lightning {1}, Fire {2}", Ice, Lightning, Fire);
+    }
+}
+
+internal static class InfusionReader
+{
+    // Offsets from each buff's center at a 1360 px client height, followed by RGB.
+    // Check several highlights and the surrounding shadows. The blue skill buffs
+    // can have almost the same palette as Lightning, but different artwork.
+    private static readonly int[,] Cold =
+    {
+        { 15, -9, 242, 252, 255 }, {  0,   6, 254, 254, 255 }, { -18,   5,  28,  28,  34 },
+        {-10, -9, 211, 216, 227 }, { 16,  13,  62,  71,  81 }, { -18, -18,  50,  57,  71 },
+        { 10, -3, 188, 196, 211 }, { -5,  15, 183, 188, 200 }, {   0,  -8,  77,  86, 100 },
+        {-10,  1,  45,  50,  62 }, { 21, -18, 205, 225, 245 }, { -20,  -4,  31,  34,  38 }
+    };
+
+    private static readonly int[,] Lightning =
+    {
+        { -8, 10, 187, 240, 255 }, { 15, -11,  13,  27, 159 }, {  12,   5, 181, 209, 255 },
+        {-17,-18,   8,   8,  45 }, { -3, -11, 116, 140, 247 }, {   6,  -5,  33,  49, 190 },
+        { 16, 14,  31,  41, 174 }, { -7,  15, 146, 181, 255 }, {   1,   8,  71, 113, 249 },
+        {-19, 10, 151, 205, 255 }, {-19,  -7,  26,  33, 122 }, {   7, -19,   8,  13,  82 }
+    };
+
+    // Fire has three bright embers and a dark upper-left corner. A common
+    // orange skill buff instead has its brightest flame in that corner.
+    private static readonly int[,] Fire =
+    {
+        { -6,  9, 255, 255, 237 }, {-18, -17,  45,  18,   8 }, {  11,  -7, 255, 255, 234 },
+        { 19, 14,  67,  17,   6 }, { -9,  -9, 252, 238, 195 }, { -20,   5, 163,  53,  21 },
+        {  7,-18,  71,  37,  16 }, { 15,   6, 100,  40,  16 }, {   0,  -1, 230,  96,  35 },
+        {-14, -4, 145,  65,  28 }, {-21,  16, 184,  51,  15 }, {   6,  13, 152,  55,  25 }
+    };
+
+    public static Size StripSize(Size client)
+    {
+        return new Size(client.Width, (int)Math.Ceiling(client.Height * 94.0 / 1360));
+    }
+
+    // A missing icon is zero. An unreadable plate
+    // returns -1 so the caller can handle it separately from a spent stack.
+    public static InfusionStacks Read(Bitmap strip, int clientHeight)
+    {
+        double scale = clientHeight / 1360.0;
+        if (clientHeight < 480 || strip.Height < 92 * scale || strip.Width < 76 * scale)
+            return InfusionStacks.Empty;
+
+        var bounds = new Rectangle(0, 0, strip.Width, strip.Height);
+        BitmapData pixels = strip.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            return new InfusionStacks(Find(pixels, scale, Cold), Find(pixels, scale, Lightning),
+                Find(pixels, scale, Fire));
+        }
+        finally { strip.UnlockBits(pixels); }
+    }
+
+    private static int Find(BitmapData pixels, double scale, int[,] signature)
+    {
+        // Scan across the row because collecting or spending a buff changes slot order.
+        int count = signature.GetLength(0);
+        var offsets = new int[count];
+        for (int i = 0; i < count; i++)
+            offsets[i] = (int)Math.Round(signature[i, 0] * scale) * 3 +
+                (int)Math.Round(signature[i, 1] * scale) * pixels.Stride;
+
+        // Require an average channel error under 24, then keep the closest match.
+        int limit = count * 3 * 24;
+        Point center = Point.Empty;
+        int margin = (int)Math.Ceiling(24 * scale);
+        for (int y = (int)(40 * scale); y <= 49 * scale; y++)
+        {
+            int start = y * pixels.Stride + margin * 3;
+            for (int x = margin; x < pixels.Width - margin; x++, start += 3)
+            {
+                // Each signature starts on a bright highlight.
+                if (Marshal.ReadByte(pixels.Scan0, start + offsets[0] + 1) < 145)
+                    continue;
+                int error = 0;
+                for (int i = 0; i < count && error < limit; i++)
+                {
+                    int p = start + offsets[i];
+                    error += Math.Abs(Marshal.ReadByte(pixels.Scan0, p + 2) - signature[i, 2]) +
+                        Math.Abs(Marshal.ReadByte(pixels.Scan0, p + 1) - signature[i, 3]) +
+                        Math.Abs(Marshal.ReadByte(pixels.Scan0, p) - signature[i, 4]);
+                }
+                if (error < limit)
+                {
+                    limit = error;
+                    center = new Point(x, y);
+                }
+            }
+        }
+        return center.IsEmpty ? 0 : ReadCount(pixels, center, scale);
+    }
+
+    private static int Green(BitmapData pixels, int x, int y)
+    {
+        return Marshal.ReadByte(pixels.Scan0, y * pixels.Stride + x * 3 + 1);
+    }
+
+    private static int ReadCount(BitmapData pixels, Point center, double scale)
+    {
+        // A single stack has no count plate. The icon's silver lower rim is
+        // still visible. A black plate covers that rim for two or more stacks.
+        int side = (int)Math.Round(15 * scale);
+        for (int y = center.Y + (int)(25 * scale); y <= center.Y + 32 * scale; y++)
+        {
+            if (Green(pixels, center.X - side, y) > 72 && Green(pixels, center.X + side, y) > 72 &&
+                Green(pixels, center.X, y + (int)Math.Round(5 * scale)) < 80)
+                return 1;
+        }
+
+        // The timer is a separate row. Bound just the white count above it.
+        int radius = (int)Math.Ceiling(9 * scale);
+        int left = pixels.Width, right = 0, top = pixels.Height, bottom = 0;
+        for (int y = center.Y + (int)(24 * scale); y <= center.Y + 41 * scale; y++)
+        {
+            for (int x = center.X - radius; x <= center.X + radius; x++)
+            {
+                if (Green(pixels, x, y) < 75)
+                    continue;
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
+        }
+        int width = right - left + 1, height = bottom - top + 1;
+        if (width < 4 * scale || width > 13 * scale || height < Math.Max(4, 7 * scale) || height > 17 * scale)
+            return -1;
+        return Classify(pixels, left, top, width, height);
+    }
+
+    // Five columns by seven rows of ink density, 0 = black to 5 = white.
+    // Only the numeric counter needs to be read, so no general OCR is required.
+    private static readonly string[] Digits =
+    {
+        "24321" + "32242" + "10242" + "00230" + "01410" + "23211" + "34433", // 2
+        "24431" + "22142" + "01331" + "01342" + "00144" + "01243" + "23310", // 3
+        "00130" + "01340" + "02340" + "23141" + "33343" + "11241" + "00140", // 4
+        "24443" + "33110" + "23331" + "00144" + "00145" + "01242" + "23320", // 5
+        "13432" + "33110" + "53221" + "52243" + "51034" + "43132" + "13320", // 6
+        "44454" + "11142" + "00240" + "01420" + "02410" + "03200" + "13000", // 7
+        "13431" + "42034" + "33133" + "13431" + "33133" + "42034" + "13431", // 8
+        "12320" + "42142" + "51044" + "53144" + "12243" + "10141" + "33420"  // 9
+    };
+
+    private static int Classify(BitmapData pixels, int left, int top, int width, int height)
+    {
+        // Average each cell by pixel coverage so that thin strokes survive rescaling.
+        var ink = new int[35];
+        for (int y = 0; y < height * 7; y++)
+            for (int x = 0; x < width * 5; x++)
+                ink[(y / height) * 5 + x / width] += Green(pixels, left + x / 5, top + y / 7);
+        int best = 35 * 90 * 90, result = -1;
+        for (int d = 0; d < Digits.Length; d++)
+        {
+            int error = 0;
+            for (int i = 0; i < ink.Length; i++)
+            {
+                int diff = ink[i] / (width * height) - (Digits[d][i] - '0') * 51;
+                error += diff * diff;
+            }
+            if (error < best)
+            {
+                best = error;
+                result = d + 2;
+            }
+        }
+        // At small sizes the upright of a four can land a whole column left of
+        // the template. Only accept the fallback with both continuous strokes.
+        if (result < 0 && height >= 6)
+        {
+            for (int row = height / 2; row < height - 1; row++)
+            {
+                int x = 0;
+                while (x < width && Green(pixels, left + x, top + row) >= 120)
+                    x++;
+                if (x != width)
+                    continue;
+                for (int column = width / 2; column < width - 1; column++)
+                {
+                    int y = 0;
+                    while (y < height && Green(pixels, left + column, top + y) >= 120)
+                        y++;
+                    if (y == height)
+                        return 4;
+                }
+            }
+        }
+        return result;
+    }
+}

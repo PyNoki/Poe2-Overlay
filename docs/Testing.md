@@ -1,0 +1,23 @@
+# Additional tests and reference data
+
+Run `.\Tests\RunTests.ps1` from the root directory for the automated suite. The screenshot examples below use your own local captures. These images are optional and are excluded from the repository.
+
+For an offline Ritual check, run `.\Build.ps1 -RitualTest` and then `.\Tests\RitualTest.exe`. Pass a game screenshot as the first argument to print recognized positions, quantities and names. The build embeds `Ritual.idx`, which stores matching data and labels without prices or source images. To update the index, compile `Tools\BuildRitualIndex.cs` with `src\RitualIcons.cs` and references to System.Drawing and System.Web.Extensions. Its arguments are the Scout Items JSON file, the folder of PNG references named by item ID and the output index path.
+
+To replay the nine-reward Favours reference and spent reroll, run `.\Tests\RitualTest.exe --favours <1449.png> <1142.png>`. This checks item positions, stack counts, pending and final badges across nine window sizes, plus an ultrawide reroll.
+
+For an offline Expedition check, run `.\Build.ps1 -ExpeditionTest` and then `.\Tests\ExpeditionTest.exe`. This also tests simulated trade responses, caching, cancellation and rate limits. Pass a game screenshot as the first argument to see the recognized rewards. Additional arguments are the expected labels, one quoted string per revealed row. Use `--scrolled <image.png>` with the eleven-row Runeshape test capture or `--wrapped <image.png>` with the two-line rune capture. Both check multiple sizes. The wrapped test also checks different names, quantities and automatic recovery from obscured text.
+
+After building the Expedition tests, run `.\Tests\ExpeditionTest.exe --idle` to check idle market traffic and cancellation with intercepted requests. This runs in a separate process without contacting any market provider.
+
+For an offline infusion check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\InfusionTest.exe`. To test a game screenshot, use `.\Tests\InfusionTest.exe .\sample.png 2 1 --fire 3` for two Ice, one Lightning and three Fire. For a crop starting at the top of the client, add the original client height immediately before `--fire`.
+
+To check the Space shortcut locally, build the test with `.\Build.ps1 -SellerKeyboardTest`. Open `Tests\SellerKeyboardTest.exe` and click **Test Space in this window**. The test replaces the clipboard contents. Keep the window focused until it shows **PASS**. It checks the sequence from trade 2 to 3 and back to 2 in a local text box, with exactly one Ctrl+V per draft. No game is required.
+
+## Additional reference screenshots
+
+The included `GroundItems.tsv` is an English name and category list. It contains no prices. To replay an English ground loot screenshot, run `.\Build.ps1 -RitualTest` and use `.\Tests\RitualTest.exe --ground <screenshot>` with the reference five-stack pile.
+
+To replay the three reference screenshots locally, build with `.\Build.ps1 -RitualTest` and run `.\Tests\RitualTest.exe --tabs <currency.png> <essence.png> <gems.png>`.
+
+To replay the seven-item vendor reference capture, build with `.\Build.ps1 -RitualTest` and run `.\Tests\RitualTest.exe --vendor <screenshot>`. Use `--zen <screenshot>` for the nine-item Moment of Zen capture.

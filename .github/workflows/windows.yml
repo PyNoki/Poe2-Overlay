@@ -1,0 +1,79 @@
+name: Windows build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Poe2 Overlay and validate the release version
+        shell: pwsh
+        run: |
+          .\Build.ps1
+          $version = [Reflection.AssemblyName]::GetAssemblyName("$PWD\Poe2Overlay.exe").Version.ToString(3)
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "The tag must match v$version in src/AppInfo.cs"
+          }
+      - name: Run offline tests
+        shell: pwsh
+        run: .\Tests\RunTests.ps1
+      - name: Build installer with Inno Setup 6.7.4
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\innosetup-6.7.4.exe"
+          $compiler = "$env:RUNNER_TEMP\inno"
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          if ((Get-FileHash $file).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
+            throw 'Inno Setup checksum mismatch'
+          }
+          $setupArgs = "/portable=1 /verysilent /currentuser /suppressmsgboxes /noicons /norestart /dir=`"$compiler`""
+          $process = Start-Process -FilePath $file -ArgumentList $setupArgs -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup failed with code $($process.ExitCode)" }
+          .\Installer\BuildInstaller.ps1 -CompilerPath "$compiler\ISCC.exe"
+      - name: Test install, reinstall and uninstall
+        shell: pwsh
+        run: .\Installer\TestInstaller.ps1
+      - name: Compute installer checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash .\dist\Poe2Overlay-Setup.exe).Hash.ToLowerInvariant()
+          "$hash  Poe2Overlay-Setup.exe" | Set-Content .\dist\SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: |
+            dist/Poe2Overlay-Setup.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer
+      - name: Publish the tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Poe2Overlay-Setup.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Poe2 Overlay $GITHUB_REF_NAME" \
+            --notes "Download **Poe2Overlay-Setup.exe** below and run it on 64-bit Windows. If you already have the overlay open, right-click its tray icon and choose **Exit** first. Your settings are kept during upgrades." \
+            --generate-notes

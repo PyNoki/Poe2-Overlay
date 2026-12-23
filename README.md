@@ -1,2 +1,62 @@
-# Poe2-Overlay
-The best overlay
+# Poe2 Overlay
+
+[**Download the Windows installer**](https://github.com/PyNoki/Poe2-Overlay/releases/latest/download/Poe2Overlay-Setup.exe) · [Release notes](https://github.com/PyNoki/Poe2-Overlay/releases/latest) · [User guide](docs/Guide.md) · [Report an issue](https://github.com/PyNoki/Poe2-Overlay/issues)
+
+Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, stash stacks and rewards, check prices, save vendor searches and track infusion stacks while playing.
+
+## Get started
+
+1. Download and run **Poe2Overlay-Setup.exe**. Choose **Launch Poe2 Overlay** when setup finishes or open it from the Start menu. Setup installs for your Windows account.
+2. Use PoE2 in **Windowed** or **Windowed Fullscreen** with the English keyboard and mouse interface. Confirm your league under **Price check**.
+3. With PoE2 focused, press **F6** over a pile of visible loot, an open stash or a reward grid. Check the results under **Rewards**.
+
+Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
+
+The installer is unsigned, so Windows may show an unknown publisher warning. Each [release](https://github.com/PyNoki/Poe2-Overlay/releases) includes a SHA-256 checksum for its installer.
+
+| Shortcut | Action |
+| --- | --- |
+| **F6** or **Ctrl+Alt+F6** | Check visible [loot](docs/Guide.md#ground-loot), [stash](docs/Guide.md#stash-values), [vendor offers](docs/Guide.md#vendor-prices), [Ritual](docs/Guide.md#ritual-rewards) or [Expedition](docs/Guide.md#expedition-rewards) |
+| **F5** | Find the vendor search box and open [saved filters](docs/Guide.md#vendor-filters) |
+| **Ctrl+Alt+V** | Open vendor presets directly |
+| **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
+
+See the [full guide](docs/Guide.md) for price favorites, infusion rings, Chat Seller, fallback shortcuts and scan limitations. Check results before trading. Text recognition can miss items and market estimates can be stale.
+
+## Settings and updates
+
+Open **Settings** in the app or from its system tray menu. Closing the window keeps the overlay running by default. Double-click the tray icon to reopen it or right-click and choose **Exit** to quit.
+
+- Automatic checks run at startup and every six hours while the app is open. A newer stable GitHub release with an installer triggers a tray notice and an update link in the window.
+- Turn off automatic checks at any time. **Check for updates** also works on demand. Opening a release takes you to GitHub in your browser.
+- To upgrade, download the new installer, choose **Exit** from the tray and run setup again. The app never installs an update by itself.
+- Preferences live in `%LOCALAPPDATA%\Poe2Overlay\settings.xml` and survive upgrades and uninstall. **Open settings folder** shows the file after your first saved change.
+
+### Moving from Shop Desk
+
+Exit the previous version from the tray. On first launch, Poe2 Overlay imports `PoE2ShopDesk.settings.xml` if it is beside `Poe2Overlay.exe` and no new profile exists. For a separate installation, use **Open settings folder**, exit the overlay and copy your old XML there as `settings.xml`. Back up any existing profile first. The loot filter editor remains paused and the overlay leaves existing loot filters alone.
+
+## Data and controls
+
+- Screen captures are processed locally. Infusion tracking starts enabled and can be turned off under **Infusions**. Item checks use copied item text. Vendor presets and Chat Seller can replace clipboard contents.
+- Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
+- Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
+- The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials.
+
+This is an unofficial community project. Review [Grinding Gear Games’ developer policy](https://www.pathofexile.com/developer/docs/index#policy) before using third-party tools.
+
+## Build and release
+
+On Windows x64, run these commands from the repository root in PowerShell. The build uses the .NET Framework compiler and Windows metadata. Only the packaging step requires [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads).
+
+```powershell
+.\Build.ps1
+.\Tests\RunTests.ps1
+.\Installer\BuildInstaller.ps1
+```
+
+The outputs are `Poe2Overlay.exe` and `dist\Poe2Overlay-Setup.exe`. See [testing notes](docs/Testing.md) for optional screenshot and keyboard tests.
+
+To publish a release, update `AppInfo.Version` in [src/AppInfo.cs](src/AppInfo.cs), commit the change, push `main` and push the matching tag, for example `v1.0.1`. The [Windows workflow](.github/workflows/windows.yml) verifies the version, runs the tests, checks installation and removal, then publishes the tested installer and checksum. Regular commits do not trigger update notices.
+
+Released under the [GNU General Public License v3](LICENSE).
