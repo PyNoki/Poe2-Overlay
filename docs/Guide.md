@@ -16,7 +16,19 @@
 
 The planner maximizes the chance of completion or expected profit over the supported actions. Profit is the weighted value of finishes and failed exits, less expected remaining currency costs and the price you could get now. The chance to beat selling accounts for each branch's actual cost. Break-even is the net sale required **for the displayed strategy**. Changing prices can make a different route preferable. Costs already paid are tracked separately. A maximum per step does not limit total spending.
 
-The model uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens and one blocked-start recovery. It allows one Perfect essence as a finish. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Avoid using it for legacy or altered mod pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption, catalysts, multiple marks, desecration or recombination. Tier estimates cannot predict values within the range or guarantee a sale. No action spends currency or interacts with the game.
+The model uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens and one blocked-start recovery. It allows one Perfect essence as a finish. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Avoid using it for legacy or altered mod pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption, catalysts, multiple marks or recombination. Tier estimates cannot predict values within the range or guarantee a sale. No action spends currency or interacts with the game.
+
+### Desecrated targets and the Well of Souls
+
+A copied **+44 to Spirit** with the name **Marchioness’** falls in the +43–46 range. This prefix requires item level 46 and ranks [T5 on body armour](https://poe2db.tw/us/Body_Armours_int) and [T2 on amulets](https://poe2db.tw/us/Amulets). It can roll naturally. If you need at least 44 Spirit, check the value within the tier or target a higher tier.
+
+The default route matches the stats. To reproduce the desecration, choose the stat under **Well of Souls finish**. For an exclusive Abyss modifier, choose **Well of Souls only** in the modifier picker. These targets automatically reserve one open prefix or suffix on a Rare item.
+
+1. Follow the plan until **Ready**. An item with a full set of modifiers risks losing one. A desecrated modifier cannot be fractured and must be removed before another desecration.
+2. Check the [bone and omen rules](https://poe2db.tw/us/Desecrated_Modifiers). For Spirit on body armour use a Rib. If suffixes are full and a prefix is open, the bone already has to add a prefix. If both sides are open, use Omen of Sinistral Necromancy to force a prefix. Dextral forces a suffix.
+3. For one extra set of choices, activate Omen of Abyssal Echoes before revealing at the Well. Record a hit at its actual tier. On a miss, compare selling against the cost of removing the chosen desecrated affix with **Omen of Light + Orb of Annulment**. Record a reset only after removing it.
+
+**Reach the Well** measures the chance of preparing that base. The reveal distribution is unknown. [Observed reveal data](https://craftgaz.com/guides/desecration/) is specific to the tested equipment and patch. The planner displays attempt and reset costs separately. Enter the prepared base’s sale value and finished value to see the break-even hit chance for repeated attempts. The model excludes full-item desecration, special boss omens, Putrefaction and multi-desecration tricks.
 
 ## Game shortcuts
 

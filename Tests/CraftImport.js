@@ -17,7 +17,7 @@ const advanced=read(('\uFEFF'+sword.replace('Item Level','Physical Damage: 80-16
   '--------\nFractured Item\n--------\nNote: ~b/o 2 divine').replace(/\n/g,'\r\n'));
 assert.deepEqual(advanced,{
   base:'Shortsword',pool:'One Hand Swords',level:82,rarity:'Rare',mods:['617','625','943'],
-  augments:[],fractures:['617'],crafted:[],lines:[],warnings:[]
+  augments:[],fractures:['617'],crafted:[],desecrated:[],lines:[],warnings:[]
 });
 
 const plain=read('Item Class: One-Handed Swords\nRarity: Magic\nMerciless Charred Shortsword of the Titan\n'+
@@ -41,10 +41,86 @@ assert.deepEqual(read('Item Class: Body Armours\nRarity: Rare\nAmber Shell\nChai
   'Item Level: 83\n--------\n{ Prefix Modifier "Centurion\'s" (Tier: 1) }\n'+
   '+43 to Evasion Rating\n+50 to Armour\n41% increased Armour and Evasion').mods,['408']);
 
+// The same Spirit modifier prints as T5 on a body armour and T2 on an
+// amulet. A name and exact range are stronger evidence than a copied rank.
+const spirit='{ Desecrated Prefix Modifier "Marchioness" (Tier: 5) }\n+44(43-46) to Spirit';
+const amulet='Item Class: Amulets\nRarity: Rare\nDoom Bond\nStellar Amulet\n--------\nItem Level: 82\n--------\n';
+const armour='Item Class: Body Armours\nRarity: Rare\nAmber Shell\nChain Mail\n--------\nItem Level: 83\n--------\n';
+for (const item of [amulet,armour]) {
+  const goal=target(item+spirit);
+  assert.deepEqual(goal.mods,['1210']);
+  assert.deepEqual(goal.desecrated,['1210']);
+  assert.deepEqual(goal.crafted,[]);
+  assert.deepEqual(goal.lines,[]);
+  assert.equal(goal.issues,undefined);
+  assert.equal(goal.warnings.some(s=>/T5.*T2/.test(s)),item===amulet);
+  assert.ok(goal.warnings.some(s=>s.includes('desecrated')));
+  assert.deepEqual(target(item+'+44 to Spirit').desecrated,[]);
+  assert.deepEqual(target(item+'+44 to Spirit (desecrated)').desecrated,['1210']);
+  assert.deepEqual(target(item+spirit.replace('44(43-46)','44(42-45)')).mods,[]);
+}
+for (const variant of [
+  '{ Desecrated Prefix Modifier “Marchioness’” (Tier: 2) — Resource }\n+44 (+43 – +46) to Spirit',
+  '{ Prefix Modifier "Marchioness\'" (Tier 2, Lvl: 46) }\n+44 to Spirit (desecrated) — Unscalable Value',
+  '{ Desecrated Modifier "Marchioness" (T2) }\n+44 to Spirit',
+  '{ Prefix Modifier "Marchioness" (desecrated) }\n+44 to Spirit (augmented)',
+  '{ Desecrated Prefix "Marchioness" (Tier: 2) }\n+44(43-46) to Spirit',
+  '+44 to Spirit — Desecrated'
+]) {
+  const item=target(amulet+variant);
+  assert.deepEqual(item.mods,['1210'],variant);
+  assert.deepEqual(item.desecrated,['1210']);
+  assert.deepEqual(item.crafted,[]);
+  assert.deepEqual(item.lines,[]);
+}
+const multi=target(sword+'{ Desecrated Prefix Modifier "Dictator’s" (Tier: 1) }\n'+
+  '+180(175-200) to Accuracy Rating\n77(75-79)% increased Physical Damage (desecrated)\n'+
+  '{ Fractured Suffix Modifier "of the Titan" (Tier: 1) }\n+32 to Strength (fractured)\n'+
+  '{ Crafted Suffix Modifier "of War" (Tier: 1) }\n+4 to Level of all Melee Skills (unscalable value)');
+assert.deepEqual(multi.mods,['625','7','943']);
+assert.deepEqual(multi.desecrated,['625']);
+assert.deepEqual(multi.fractures,['7']);
+assert.deepEqual(multi.crafted,['943']);
+assert.deepEqual(multi.lines,[]);
+assert.ok(multi.warnings.some(t=>t.includes('of War')));
+assert.deepEqual(read(sword+'{ Desecrated Prefix Modifier "Merciless" (Tier: 1) }\n179% increased Physical Damage').desecrated,['617']);
+assert.deepEqual(read(sword+'179% increased Physical Damage (desecrated)').desecrated,['617']);
+assert.deepEqual(read(sword+'179% increased Physical Damage\n--------\nDesecrated Item').desecrated,[]);
+
+// Named Abyss outcomes are never a Perfect Essence craft. A plain line
+// shared with a natural tier needs more evidence before choosing either.
+const named=target(amulet+'{ Desecrated Suffix Modifier "of Ulaman" }\n+16(13-17)% to Lightning and Chaos Resistances');
+assert.deepEqual(named.mods,['15538']);
+assert.deepEqual(named.desecrated,['15538']);
+assert.deepEqual(named.crafted,[]);
+assert.deepEqual(named.lines,[]);
+assert.deepEqual(target(amulet+'+16% to Lightning and Chaos Resistances').desecrated,['15538']);
+assert.match(target(amulet.replace('82','64')+'+16% to Lightning and Chaos Resistances').issues[0],/item level 65/);
+const rare=(base,stats)=>target('Rarity: Rare\nDoom Bond\n'+base+'\n--------\nItem Level: 82\n--------\n'+stats);
+const shade='+1 to Shade Limit';
+assert.deepEqual(rare('Spectral Kris',shade).lines,[shade]);
+assert.deepEqual(rare('Spectral Kris','{ Desecrated Suffix Modifier "of Kurgal" }\n'+shade).desecrated,['15754']);
+const natural=rare('Spectral Kris','{ Suffix Modifier "of Nightfall" }\n'+shade);
+assert.deepEqual(natural.mods,['1553']);
+assert.deepEqual(natural.desecrated,[]);
+assert.deepEqual(rare('Acrid Wand','{ Desecrated Prefix Modifier "Amanamu’s" }\n'+
+  '35(33-37)% more Spell Damage\nMinions deal 59(55-64)% increased Damage').desecrated,['15677']);
+assert.deepEqual(rare('Antler Focus','{ Desecrated Suffix Modifier "of Kurgal" }\n'+
+  '20% chance when collecting an Elemental Infusion to gain an\nadditional Elemental Infusion of the same type').desecrated,['15616']);
+assert.deepEqual(rare('Alpha Talisman','{ Desecrated Prefix Modifier "Kurgal’s" }\n'+
+  'Warcries Empower an additional Attack').desecrated,['15741']);
+assert.deepEqual(rare('Trarthan Cannon','{ Desecrated Prefix Modifier "Amanamu’s" }\n'+
+  'Grenade Skills have +1 Cooldown Uses').desecrated,['15721']);
+assert.deepEqual(rare('Trarthan Cannon','Attacks Chain 1 additional times').desecrated,['15719']);
+
 // The exact same printed values fit two flat damage tiers. Rarity can
 // also roll on either side. A hybrid and a pair of singles can overlap.
 const overlap='Adds 30 to 49 Physical Damage';
 assert.deepEqual(read(sword+overlap).lines,[overlap]);
+assert.match(read(sword+overlap).issues[0],/T1.*T2/);
+assert.deepEqual(read('Rarity: Magic\nTempered Shortsword\n--------\nItem Level: 82\n--------\n'+overlap).mods,['501']);
+assert.deepEqual(read('Rarity: Magic\nGold Ring of Archaeology\n--------\nItem Level: 82\n--------\n'+
+  '17% increased Rarity of Items found').mods,['1183']);
 assert.deepEqual(read(sword+'Adds 30(26-39) to 49(44-66) Physical Damage').mods,['502']);
 assert.deepEqual(read(sword+'{ Prefix Modifier "Tempered" (Tier: 2) }\n'+overlap).mods,['501']);
 assert.deepEqual(read(ring+'17% increased Rarity of Items found').mods,[]);
@@ -52,7 +128,7 @@ assert.deepEqual(read(ring+'{ Suffix Modifier "of Archaeology" (Tier: 1) }\n17% 
 const ambiguous=read(sword+'77% increased Physical Damage\n+180 to Accuracy Rating\n+33 to Strength');
 assert.deepEqual(ambiguous.lines,['77% increased Physical Damage','+180 to Accuracy Rating']);
 assert.deepEqual(ambiguous.mods,['7']);
-assert.ok(ambiguous.warnings.length);
+assert.ok(ambiguous.issues.length);
 
 for (const bad of [
   '{ Prefix Modifier "Dictator\'s" (Tier: 1) }\n+180 to Accuracy Rating',
@@ -60,19 +136,20 @@ for (const bad of [
   '{ Prefix Modifier "Merciless" (Tier: ?) }\n178% increased Physical Damage',
   '{ Suffix Modifier "Merciless" (Tier: 1) }\n178% increased Physical Damage',
   '{ Prefix Modifier "Merciless" (Tier: 1) }\n100% increased Physical Damage',
-  '{ Desecrated Prefix Modifier "Merciless" (Tier: 1) }\n179% increased Physical Damage',
   '{ Suffix Modifier "" (Tier: 1) }\nUpgrading Forgemark — Unscalable Value',
   '{ Fractured Suffix Modifier "of Blood" (Tier: 1) }\nGrants Skill: Unleash — Unscalable Value',
-  '179% increased Physical Damage (desecrated)',
   '179(160-180)% increased Physical Damage',
   'Unknown stat (crafted)'
 ]) {
   const draft=read(sword+bad);
   assert.deepEqual(draft.mods,[]);
-  assert.ok(draft.lines.length && draft.warnings.length);
+  assert.ok(draft.lines.length && draft.issues.length);
 }
 assert.ok(read(sword+'Fractured Item').warnings.some(w=>w.includes('locked')));
 assert.deepEqual(read(sword.replace('Level: 82','Level: 78')+'178% increased Physical Damage').mods,[]);
+assert.match(read(amulet.replace('Level: 82','Level: 45')+spirit).issues[0],/item level 46/);
+assert.match(read(sword+'{ Prefix Modifier "Dictator\'s" (Tier: 1) }\n+180 to Accuracy Rating').issues[0],/stat lines/);
+assert.match(read(sword+'179(160-180)% increased Physical Damage').issues[0],/range/);
 for (const bad of ['', 'nonsense', sword+sword, sword.replace('Rare','Unique'),sword.replace('82','0'),
   sword.replace('82','101'), sword.replace('Item Level: 82','Level: 82'),
   sword.replace('One Hand Swords','Daggers'), sword.replace('Shortsword','Not A Shortsword'),

@@ -10,7 +10,38 @@ const Crafter = (() => {
   // Some spell-level prefixes change later spawn eligibility only in one direction.
   const prevents = (held,roll) => sameGroup(held,roll) || !!held.blocks?.includes(roll.family);
   const meets = (a,b) => a.family === b.family && a.tier <= b.tier;
-  const allMods = pool => [...new Map([...pool.mods, ...(pool.replacements || []).map(r => r.mod)].map(m => [m.id,m])).values()];
+  const allMods = pool => [...new Map([...pool.mods, ...(pool.replacements || []).map(r => r.mod),
+    ...(pool.desecrated || [])].map(m => [m.id,m])).values()];
+  const essenceOnly = m => m?.weight===0 && !m.abyss;
+  const boneType = pool => /Amulet|Ring|Belt/.test(pool.name)?'Collarbone':
+    /Armour|Mail|Helmet|Glove|Boot|Shield|Buckler|Targe|Foci/.test(pool.name)?'Rib':'Jawbone';
+  // A copied desecrated roll may have a perfectly ordinary natural family.
+  // Reserve the Well for exclusive affixes or when the player asks for that source.
+  function wellTarget(spec,source) {
+    const target=spec.targets.map(id=>source.get(id)).find(m=>m?.abyss || m?.id===spec.well);
+    if (!target) return null;
+    const existing=spec.mods.find(id=>(spec.desecrated?.includes(id) || source.get(id)?.abyss) && meets(source.get(id),target));
+    return existing?null:target;
+  }
+  function wellOptions(pool,spec,target,held,prices) {
+    const type=boneType(pool), side=sides.indexOf(target.side), slots=caps(pool,spec.base,'Rare').slice();
+    for (const m of held) slots[sides.indexOf(m.side)]--;
+    if (slots[side]<=0 || held.some(x=>x.abyss || spec.desecrated?.includes(x.id) || prevents(x,target))) return null;
+    const force=slots[1-side]>0?omen(side,'Necromancy'):null;
+    function cost(items) {
+      return items.every(n=>Number.isFinite(prices[n]) && prices[n]>0)?items.reduce((v,n)=>v+prices[n],0):null;
+    }
+    const bones=['Preserved'];
+    if (spec.level<=64) bones.push('Gnawed');
+    if (spec.level>=40 && target.level>=40) bones.push('Ancient');
+    const options=bones.map(name=>{
+      const bone=name+' '+type, items=force?[force,bone]:[bone];
+      return {bone,items,fee:cost(items)};
+    });
+    const reset=['Omen of Light','Orb of Annulment'];
+    return {force,options,
+      echoes:cost(['Omen of Abyssal Echoes']),reset,resetFee:cost(reset)};
+  }
   // Always derive the active roll table from the base pool. Repeated selections
   // must not add weight, and disabling a rune must remove every tier it unlocked.
   function withAugments(pool, names=[]) {
@@ -34,7 +65,8 @@ const Crafter = (() => {
   function currencyNames(pool) {
     const names = orbNames.flatMap(n => grades.map(g => g+n));
     names.push('Orb of Annulment','Omen of Whittling','Omen of Homogenising Exaltation','Omen of Homogenising Coronation');
-    for (const type of ['Exaltation','Annulment','Erasure','Crystallisation'])
+    names.push('Omen of Light','Omen of Abyssal Echoes',...['Gnawed','Preserved','Ancient'].map(g=>g+' '+boneType(pool)));
+    for (const type of ['Exaltation','Annulment','Erasure','Crystallisation','Necromancy'])
       for (let i=0;i<2;i++) names.push(omen(i,type));
     return [...new Set([...names, ...marks(pool), ...(pool.essences || []).map(r => r.name),
       ...(pool.replacements || []).map(r => r.name)])];
@@ -51,13 +83,20 @@ const Crafter = (() => {
     if (pool.caps?.[spec.base] && spec.rarity!=='Rare')
       return 'Modified-slot jewellery is supported at Rare rarity only. Verify the actual affix limits first.';
     const source = new Map(allMods(pool).map(m => [m.id, m]));
-    if (spec.rarity!=='Rare' && spec.mods.some(id=>source.get(id)?.weight===0))
+    const desecrated=spec.mods.filter(id=>source.get(id)?.abyss || spec.desecrated?.includes(id));
+    if (desecrated.length>1 || spec.targets.filter(id=>source.get(id)?.abyss || id===spec.well).length>1)
+      return 'Choose one Well of Souls modifier. Only one desecration can remain on this item.';
+    if (desecrated.length && spec.rarity!=='Rare') return 'Desecration requires a Rare item.';
+    if (desecrated.some(id=>spec.fractures?.includes(id) || spec.crafted?.includes(id)))
+      return 'A desecrated modifier cannot be fractured or take a crafted slot.';
+    if (spec.well && essenceOnly(source.get(spec.well))) return 'A Perfect essence cannot be selected as a Well of Souls roll.';
+    if (spec.rarity!=='Rare' && spec.mods.some(id=>essenceOnly(source.get(id))))
       return 'Perfect essence affixes require a Rare item.';
-    if (spec.targets.filter(id=>source.get(id)?.weight===0).length>1)
+    if (spec.targets.filter(id=>essenceOnly(source.get(id))).length>1)
       return 'Select only one Perfect essence finish.';
     if ((spec.fractures || []).some(id => !spec.mods.includes(id))) return 'Check the fractured affixes.';
     if ((spec.crafted || []).some(id => !spec.mods.includes(id))) return 'Check the crafted affixes.';
-    if (spec.mods.filter(id => spec.crafted?.includes(id) || source.get(id)?.weight===0).length > (spec.astrid?2:1))
+    if (spec.mods.filter(id => spec.crafted?.includes(id) || essenceOnly(source.get(id))).length > (spec.astrid?2:1))
       return 'Too many crafted modifiers. Check for a socketed Astrid’s Creativity and confirm each crafted flag.';
     for (const [kind,ids,rarity] of [['Current',spec.mods,spec.rarity],['Target',spec.targets,'Rare']]) {
       const seen = [], room = caps(pool,spec.base,rarity);
@@ -72,6 +111,8 @@ const Crafter = (() => {
       }
     }
     if (!spec.targets.length) return 'Add at least one target tier to plan a route.';
+    if (desecrated.length && wellTarget(spec,source))
+      return 'The desecrated slot is occupied. To replace it, use Omen of Light with an Orb of Annulment first.';
     if (spec.limit != null && (!Number.isFinite(spec.limit) || spec.limit <= 0)) return 'The cost limit per step must be positive.';
     const amounts = [spec.now,spec.win,spec.miss];
     if (amounts.some(n => n != null && (!Number.isFinite(n) || n < 0))) return 'Values must be non-negative numbers.';
@@ -85,12 +126,15 @@ const Crafter = (() => {
     if (error) return {error};
     if (spec.augments) pool = withAugments(pool,spec.augments);
     const prices = {...spec.prices,'Exalted Orb':1};
-    const profit = [spec.now,spec.win,spec.miss].every(Number.isFinite);
+    const byId = new Map(allMods(pool).map(m => [m.id,m]));
+    const reveal=wellTarget(spec,byId);
+    // Reveal weights are not published. Never count a prepared base as a
+    // finished sale or rank it by the finished item's price.
+    const profit = !reveal && [spec.now,spec.win,spec.miss].every(Number.isFinite);
     const restricted = profit || spec.limit != null;
     const weighted = pool.weighted === true;
     const missing = new Set();
-    const byId = new Map(allMods(pool).map(m => [m.id,m]));
-    const goals = spec.targets.map(id => byId.get(id));
+    const goals = spec.targets.map(id => byId.get(id)).filter(m=>m!==reveal);
     const rareCap = caps(pool,spec.base,'Rare'), magicCap = caps(pool,spec.base,'Magic');
     const fractures = new Set(spec.fractures || []);
     const isGoal = m => goals.some(t => meets(m,t));
@@ -111,7 +155,7 @@ const Crafter = (() => {
     const reps = [...new Map([...byId.values()].map(m=>[m.code,m])).values()];
     const conflicts = reps.map(held=>reps.map(roll=>prevents(held,roll)));
     const current = spec.mods.map(id => ({...byId.get(id),fractured:fractures.has(id),
-      crafted:spec.crafted?.includes(id) || byId.get(id).weight===0}));
+      crafted:spec.crafted?.includes(id) || essenceOnly(byId.get(id))}));
     const highest = new Map();
     for (const m of natural) highest.set(m.family,Math.min(highest.get(m.family) ?? Infinity,m.tier));
     const tables = {};
@@ -128,7 +172,8 @@ const Crafter = (() => {
       tables[floor] = [...groups.values()];
     }
     const empty = {p:0,mean:0,max:0,name:'Stop',why:'No supported continuation.'};
-    const done = {p:1,mean:0,max:0,name:'Finish',why:'All requested tiers are present.'};
+    const done = {p:1,mean:0,max:0,name:reveal?'Well of Souls':'Finish',
+      why:reveal?'Rare base ready. Use the reserved '+reveal.side+' for desecration.':'All requested tiers are present.'};
     const states = new Map();
     let overLimit = false;
     function cost(items) {
@@ -165,6 +210,11 @@ const Crafter = (() => {
     }
     function blocked(mods,need) {
       const free = space(mods,rareCap);
+      if (reveal) {
+        const blocker=mods.find(m=>prevents(m,reveal));
+        if (blocker) return (blocker.fractured?'Fractured blocker. ':'')+blocker.text+' blocks the planned reveal of '+reveal.text+'.';
+        if (--free[sides.indexOf(reveal.side)]<0) return 'No open '+reveal.side+' for the planned desecration.';
+      }
       for (const t of need) {
         const block = mods.find(m => prevents(m,t));
         if (block) return (block.fractured ? 'Fractured blocker. ' : 'Blocked group. ')+block.groups.join(' / ')+' prevents '+t.text+'.';
@@ -179,8 +229,8 @@ const Crafter = (() => {
       const key = rarity + mods.map(m => m.code*4+(m.fractured?2:0)+(m.crafted && (rarity!=='Rare'||perfect.length)?1:0)).sort((a,b)=>a-b).join(',');
       if (!root && states.has(key)) return states.get(key);
       const need = goals.filter(t => !mods.some(m => meets(m,t)));
-      if (!need.length && (rarity === 'Rare' || !spec.rare)) return done;
       const obstacle = blocked(mods,need);
+      if (!obstacle && !need.length && (rarity === 'Rare' || (!spec.rare && !reveal))) return done;
       if (obstacle && !root) return {...empty,why:obstacle};
       if (states.size > 240000) throw new Error('This search is too large. Start from a partially rolled base or disable tag omens.');
       const offers = [];
@@ -203,7 +253,7 @@ const Crafter = (() => {
         // A Perfect essence replacement can bypass this rule. Keep full
         // explanations for the actual rolls displayed at the root.
         if (!root && !perfect.length && !m.good && !spare[m.s]) return empty;
-        if (!need.length || (m.good && need.length===1)) {
+        if (!reveal && (!need.length || (m.good && need.length===1))) {
           if (to==='Rare' || !spec.rare) return done;
         }
         return next[m.code]=visit(rest.concat(m),to);
@@ -242,7 +292,7 @@ const Crafter = (() => {
             const progress = !!draw.m?.good && !part.remove?.good;
             if (progress) hit += prob;
             if (!next.p) dead += prob;
-            const status = next === done ? 'Finish' : !next.p ? 'Stop' : progress ? 'Hit' : 'Continue';
+            const status = next === done ? (reveal?'Ready':'Finish') : !next.p ? 'Stop' : progress ? 'Hit' : 'Continue';
             for (const m of draw.tiers) rows.push({
               add:m?.id,remove:part.remove?.id,fracture,crafted,rarity:to,status,next:next.name,
               why:next.why,p:next.p,mean:next.mean,prob:(draw.fixed ? 1 : m.weight)/total/parts.length,
@@ -370,10 +420,11 @@ const Crafter = (() => {
       return solution;
     }
     const plan = visit(current,spec.rarity,true);
-    if (plan===done) return {complete:true,why:done.why};
+    if (plan===done) return reveal?{ready:true,reveal:reveal.id,why:done.why}:{complete:true,why:done.why};
+    if (reveal) plan.reveal=reveal.id;
     return plan;
   }
-  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames,withAugments};
+  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames,withAugments,essenceOnly,wellTarget,wellOptions};
 })();
 if (typeof module!=='undefined') module.exports = Crafter;
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {

@@ -70,7 +70,10 @@ function statText(stats) {
 function describe(id, tier, weight) {
     const m = mod(id), g = group(id);
     const side = db.enums.types[g.type].toLowerCase();
-    assert(['prefix', 'suffix'].includes(side) && g.families.length && m.maxlvl === 100);
+    assert(['prefix', 'suffix'].includes(side) && m.maxlvl === 100);
+    // The dagger Abyss suffix has no shared blocking group in either source.
+    // Its own family ID still prevents taking the same affix twice.
+    assert(g.families.length || m.key === 'AbyssModDaggerAmanamuSuffixMaximumImpales');
     assert(Number.isInteger(m.minlvl) && m.minlvl > 0 && labels[m.label]);
     return {
         id: String(id), family: String(g.id), groups: g.families.map(key(db.families)),
@@ -133,6 +136,42 @@ function augmentPools(pool) {
         augments.push({ name, kind, mods });
     }
     return augments;
+}
+
+// https://poe2db.tw/us/Desecrated_Modifiers lists the additional named
+// outcomes. Ordinary reveals keep their original tier and ID in pool.mods.
+// CoE's all-1 values are placeholders. Zero here means excluded from normal
+// currency rolls. Neither those values nor the normal weights give reveal odds.
+function abyssMods(pool) {
+    const byFamily = new Map();
+    for (const id of Object.keys(db.classmods[pool.id])) {
+        const g = group(id);
+        if (g.influence !== 1000) continue;
+        assert.equal(db.enums.domains[g.domain], 'ITEM');
+        assert.equal(g.adds.length, 0);
+        const row = describe(id, 1, 0);
+        // The Focus infusion suffix contains a literal escaped line wrap.
+        row.text = row.text.replaceAll('\\n', ' ');
+        // Several 1.0 weapons omit the old lord tags, so use the named
+        // affix and confirm it against the upstream modifier key.
+        const lord = row.name.match(/Amanamu|Ulaman|Kurgal/)?.[0];
+        assert(lord && mod(id).key.startsWith('AbyssMod') && mod(id).key.includes(lord));
+        assert.equal(row.level, 65);
+        if (mod(id).key === 'AbyssModTalismanKurgalPrefixWarcriesEmpowerXAdditionalAttacks') {
+            // The English file only gives the singular form for both rolls.
+            // https://poe2db.tw/us/Empower lists the full range.
+            assert.deepEqual(mod(id).stats[0].range, [1, 2]);
+            row.text = 'Warcries Empower (1-2) additional Attacks';
+        }
+        const entry = { ...row, abyss: true, lord };
+        const other = byFamily.get(row.family);
+        if (other) {
+            // Both maces list the generic and mace-specific IDs for the
+            // same Kurgal attack cost efficiency suffix. Keep one selection.
+            assert.deepEqual(entry, { ...other, id });
+        } else byFamily.set(row.family, entry);
+    }
+    return [...byFamily.values()];
 }
 
 // A neutral wand or staff can acquire an affinity when a mod adds a spawn
@@ -229,7 +268,7 @@ for (const pool of db.classes.entries) {
     assert(mods.length > 0);
     const weighted = new Set(mods.map(m => m.weight)).size > 1;
     pools.push({ name: labels[pool.label], bases, caps, weighted, mods, ...craftMethods(pool, mods),
-        augments: augmentPools(pool) });
+        augments: augmentPools(pool), desecrated: abyssMods(pool) });
 }
 const snapshot = {
     version, date, source: 'https://beta.craftofexile.com/?game=poe2',
@@ -267,4 +306,4 @@ if (values.check) {
 }
 console.log(pools.length + ' equipment pools, ' + names.length + ' bases, ' + total('mods') +
     ' natural tiers, ' + conditional + ' augment tiers, ' + total('essences') + ' essence upgrades, ' +
-    total('replacements') + ' perfect replacements.');
+    total('replacements') + ' perfect replacements, ' + total('desecrated') + ' named Abyss outcomes.');

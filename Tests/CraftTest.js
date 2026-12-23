@@ -261,4 +261,78 @@ assert(!event.prevented);
 event.target.tagName='BODY';
 ctx.document.paste(event);
 assert(event.prevented && request.targets.join(',')===targetIds);
+
+// The +44 Spirit copy is a T5 natural affix on armour that was obtained
+// through the Well. The source is optional when only the stat is needed.
+const robe='Item Class: Body Armours\nRarity: Rare\nAmber Shell\nAltar Robe\n--------\nItem Level: 82\n--------\n';
+const marchioness='{ Desecrated Prefix Modifier "Marchioness" (Tier: 5) }\n+44(43-46) to Spirit';
+const armour=robe+marchioness+'\n{ Fractured Suffix Modifier "of the Savant" (Tier: 2) }\n+29(28-30) to Intelligence\n'+
+  '{ Crafted Prefix Modifier "Essences" }\n9(8-10)% increased maximum Life\n'+
+  '{ Prefix Modifier "Resplendent" (Tier: 1) }\n+94(91-96) to maximum Energy Shield\n'+
+  '{ Suffix Modifier "of Haast" (Tier: 1) }\n+43(41-45)% to Cold Resistance\n'+
+  '{ Suffix Modifier "of Tzteosh" (Tier: 1) }\n+42(41-45)% to Fire Resistance';
+launch(armour);
+assert.doesNotMatch(el('review').html,/unmatched|Not included/);
+assert.match(el('targets').html,/data-tier="1210"/);
+assert.match(el('targets').html,/\+44 to Spirit/);
+assert.match(el('targets').html,/Perfect Essence of the Body/);
+assert.equal(request.targets.join(','),'1210,24,15042,204,51,43');
+assert(request.mods.length===0 && !last.reveal && last.actions[0].p>0);
+assert(action(last,'Orb of Transmutation').rows.some(r=>r.add==='1210'));
+change('well','1210');
+assert.equal(last.reveal,'1210');
+assert.match(el('result').html,/Reach the Well/);
+assert.match(el('reveal').html,/Preserved Rib/);
+assert.match(el('reveal').html,/opposite side is full/);
+assert(!last.profit && last.actions[0].p>0);
+assert.equal(action(last,'Orb of Transmutation').rows.find(r=>r.add==='1210').status,'Stop');
+let safety=10;
+while(!last.ready && --safety) {
+  const a=last.actions[0];
+  const roll=a.rows.findIndex(r=>r.add===a.path.add && r.remove===a.path.remove);
+  assert(roll>=0);
+  el('rolls').onclick({target:{dataset:{roll:String(roll)}}});
+}
+assert(last.ready && !last.complete && safety>0);
+assert.equal(request.mods.length,5);
+assert.match(el('reveal').html,/Record hit/);
+assert.match(el('reveal').html,/Omen of Light/);
+change('bone','Ancient Rib');
+change('echoes','yes');
+el('lostWell').onclick();
+assert(last.ready && request.mods.length===5);
+assert.match(el('history').html,/Miss removed/);
+el('wonTier').value='1211';
+el('wonWell').onclick();
+assert(last.complete && request.mods.includes('1211'));
+assert.equal(request.desecrated.join(','),'1211');
+assert.equal(request.crafted.join(','),'15042');
+el('undo').onclick();
+assert(last.ready && request.desecrated.length===0);
+
+const body=data.pools.find(p=>p.name==='Body Armours (INT)');
+const spirit=body.mods.find(m=>m.id==='1210');
+const sample={base:'Altar Robe',level:82,mods:[],targets:['1210'],rarity:'Rare',well:'1210'};
+const prices={'Preserved Rib':2,'Omen of Sinistral Necromancy':3,'Omen of Light':4,'Orb of Annulment':6};
+const opts=C.wellOptions(body,sample,spirit,[],prices);
+assert.equal(opts.force,'Omen of Sinistral Necromancy');
+assert.equal(opts.options[0].fee,5);
+assert.equal(opts.resetFee,10);
+assert(!opts.options.some(x=>x.bone==='Gnawed Rib'));
+assert.equal(C.wellOptions(body,sample,spirit,[spirit],prices),null);
+assert(C.solve(body,{...sample,mods:['1210'],fractures:['1210']}).stop);
+assert(C.solve(body,{...sample,mods:['1210'],desecrated:['1210']}).complete);
+assert(C.solve(body,{...sample,mods:['1210'],desecrated:['1210'],fractures:['1210']}).error);
+assert(C.solve(body,{...sample,targets:['15538','15539'],well:null}).error);
+const exclusive=robe+'{ Desecrated Suffix Modifier "of Ulaman" }\n+15(13-17)% to Lightning and Chaos Resistances';
+launch(exclusive);
+assert.equal(last.reveal,'15538');
+assert.match(el('targets').html,/Well of Souls only/);
+assert.match(el('reveal').html,/Omen of Dextral Necromancy/);
+assert(last.actions.every(a=>a.rows.every(r=>r.add!=='15538')));
+assert(!last.profit);
+el('clear').onclick();
+assert.doesNotMatch(find('Lightning and Chaos Resistances'),/of Ulaman/);
+change('modSource','abyss');
+assert.match(el('choices').html,/of Ulaman/);
 console.log('Craft state, route and dashboard handler tests passed.');

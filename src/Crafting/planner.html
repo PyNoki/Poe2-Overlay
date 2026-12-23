@@ -53,6 +53,7 @@
         <p>Choose the lowest tier you’ll accept. T1 is best.</p>
         <div id="targets"></div>
         <button class="add" id="addTarget">+ Add target modifier</button>
+        <div id="sourceChoice"></div>
         <div id="review"></div>
         <details><summary>Routing options</summary>
           <label><input type="checkbox" id="rare"> Require Rare before finishing</label>
@@ -68,6 +69,7 @@
     <article>
       <div id="history"></div>
       <div id="result" aria-live="polite"></div>
+      <div id="reveal"></div>
       <section id="sale">
         <div class="line"><h2>Sale values</h2><div class="actions"><button class="text" id="comps">Price from listings</button><button class="text" id="trade">Check trade ↗</button></div></div>
         <div class="line">
@@ -92,7 +94,7 @@
         <div id="outcomes">
           <div class="line filters">
             <input type="search" id="filter" placeholder="Find a roll, tag or affix…" aria-label="Find a roll">
-            <select id="status" aria-label="Outcome type"><option value="">All outcomes</option><option>Finish</option><option>Hit</option><option>Continue</option><option>Stop</option></select>
+            <select id="status" aria-label="Outcome type"><option value="">All outcomes</option><option>Finish</option><option>Ready</option><option>Hit</option><option>Continue</option><option>Stop</option></select>
           </div>
           <div id="rolls"></div>
         </div>
@@ -105,7 +107,8 @@
           <p>Follow one step at a time. Click your actual outcome to advance and recalculate. A stop ends the priced route. You can evaluate a blocked item again as a new rescue attempt. This tool never sends input to the game.</p>
           <p>Natural roll odds use the combined eligible weight of both open sides. Matching modifier groups exclude one another. Tags only affect the optional Homogenising model, which assumes any shared explicit tag qualifies. Greater and Perfect floors keep the best available tier of otherwise excluded families.</p>
           <p>Each route considers Transmutation, Augmentation, Regal and Exalted variants, directional omens, compatible Magic essences and a single Perfect essence finish. On blocked starts it considers one Annulment, Chaos or single Forgemark rescue. Stop if a finish removes a target. Recheck after every roll.</p>
-          <p>There is one crafted slot unless you confirm an already socketed Astrid’s Creativity. Its price belongs in the current item value. Omen stacking, nonstandard affix limits outside the base data, catalysts, desecration, recombination, special influences, value rolls within tiers and multi-mark outcomes are outside the model. Leave these items out.</p>
+          <p>Use the Well of Souls for a desecration-only target or to match a copied desecrated source. The plan reserves one open affix on a Rare item. Ready means you can apply the bone. Reveal weights are unknown, so the chance and spend to prepare the base exclude the reveal. See <a href="https://poe2db.tw/us/Desecrated_Modifiers" target="_blank" rel="noopener">desecration rules</a>.</p>
+          <p>There is one crafted slot unless you confirm an already socketed Astrid’s Creativity. Its price belongs in the current item value. Omen stacking, nonstandard affix limits outside the base data, catalysts, recombination, special influences, value rolls within tiers and multi-mark outcomes are outside the model. Leave these items out.</p>
           <p>Profit compares net proceeds to selling now. Every unsuccessful or abandoned branch uses the failed exit value. This is a constant fallback, so reprice valuable partial results. Spend includes priced actions and omens on every branch until finish or stop. Unknown costs stay unknown and are excluded in profit mode. An asking price may never sell.</p>
           <p>See <a href="https://beta.craftofexile.com/?game=poe2" target="_blank" rel="noopener">Craft of Exile</a>, <a href="https://poe2db.tw/us/Modifiers" target="_blank" rel="noopener">PoE2DB modifiers</a>, <a href="https://poe2db.tw/us/weightings" target="_blank" rel="noopener">community weights</a> and <a href="https://poe2db.tw/us/Omen" target="_blank" rel="noopener">omens</a>.</p>
         </details>

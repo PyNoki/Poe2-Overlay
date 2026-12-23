@@ -56,6 +56,14 @@ button.tiny{padding:4px 8px;font-size:12px}
 .copyNote{font-size:12px;color:var(--muted);line-height:1.45;margin-top:12px}
 .copyNote strong{color:var(--gold);font-weight:500}
 .copyNote div{margin-top:3px}
+.tier.abyss{color:#ebd0f9;background:#42334b;border-color:#675272}
+.abyssText,.Ready{color:#d6b5ed}
+#sourceChoice>.field{margin-top:14px}
+#reveal section{border-color:#645076;background:linear-gradient(115deg,#282331,#182326)}
+#reveal li{padding-left:4px;margin:8px 0}
+#reveal ol{padding-left:19px}
+#reveal .actions{flex-wrap:wrap;margin-top:12px}
+.raw{font:12px/1.55 Consolas,monospace}
 .ruled,details{border-top:1px solid var(--line);margin-top:18px;padding-top:15px}
 details label{display:block;margin-top:10px}
 summary{font-weight:600}

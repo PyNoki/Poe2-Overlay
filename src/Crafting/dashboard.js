@@ -8,7 +8,7 @@
   const data = JSON.parse($('catalog').textContent), market = JSON.parse($('snapshot').textContent);
   const poolOf = name => data.pools.find(p=>p.name===name);
   const table = (headers,rows) => `<div class="scroll"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  const htmlMod = m => `<span class="tier ${m.side}">${m.weight?'T'+m.tier:'Ess.'}</span> ${esc(m.text).replace('\n',' · ')}`;
+  const htmlMod = m => `<span class="tier ${m.side}">${m.abyss?'Abyss':m.weight?'T'+m.tier:'Ess.'}</span> ${esc(m.text).replace('\n',' · ')}`;
   const positive=x=>Number.isFinite(x) && x>0;
   const freshQuote=q=>positive(q?.price) && Date.parse(q.until)>Date.now() && Date.parse(q.at)<Date.now()+60000;
   const divineRate=()=>{
@@ -105,6 +105,7 @@
   function load(item,example='',review=null) {
     spec=structuredClone(item);
     spec.augments??=[];
+    spec.desecrated??=[];
     setPool();
     draft=review;
     $('pool').value=spec.pool;
@@ -157,11 +158,11 @@
   $('rarity').onchange=()=>{
     // Starting over must never put a finished target's affixes on a blank base.
     const blue=$('rarity').value==='Magic';
-    const seed=blue && spec.copied && spec.targets.map(id=>index.get(id)).filter(m=>m.weight && m.level<=spec.level)
+    const seed=blue && spec.copied && spec.targets.map(id=>index.get(id)).filter(m=>m.weight && m.id!==spec.well && m.level<=spec.level)
       .sort((a,b)=>a.weight-b.weight || b.level-a.level)[0];
     spec.mods=seed?[seed.id]:[];
     spec.suggested=!!seed;
-    spec.crafted=[];spec.fractures=[];
+    spec.crafted=[];spec.fractures=[];spec.desecrated=[];
     if (draft?.starter) draft=null;
     resetValue();edited();
   };
@@ -178,7 +179,8 @@
       <button class="text" id="median">Use ${amount(b.Exalted)} listing median</button>`:'';
     if ($('median')) $('median').onclick=()=>setValue('now',b.Exalted);
     const matched=fields.slice(0,3).filter(k=>spec[k]!=null).length;
-    $('valuation').textContent = matched===3?'Comparing net profit with selling now. Only priced routes qualify.':
+    $('valuation').textContent = Crafter.wellTarget(spec,index)?'Only the preparation can be ranked. Enter sale values on the ready base to see the break-even reveal chance.':
+      matched===3?'Comparing net profit with selling now. Only priced routes qualify.':
       matched ? `Enter ${3-matched} more value${matched===2?'':'s'} for a profit estimate.` :
       'Use a conservative exit price for every failed branch. Check comparable rare listings yourself.';
   }
@@ -217,6 +219,7 @@
       (x.weight || x.id===m.id) && x.level<=spec.level).sort((a,b)=>a.tier-b.tier);
   }
   function tierMenu(m,kind,pick=null) {
+    if (m.abyss) return `<span class="tier abyss" title="Well of Souls">Abyss</span>`;
     if (!m.weight) return `<span class="tier ${m.side}" title="Perfect essence">Ess.</span>`;
     const label=kind==='mods'?'Current':'Target';
     const action=pick==null?'data-tier="'+m.id+'"':'data-pick-tier="'+pick+'"';
@@ -226,7 +229,54 @@
       ${tierChoices(m).map(x=>`<option value="${x.id}" ${x.id===m.id?'selected':''}>T${x.tier} · ${esc(x.text.replace('\n',' · '))} · iLvl ${x.level}</option>`).join('')}
       </select></span>`;
   }
+  function sourceNote(m,current) {
+    if (m.abyss) return `<small class="abyssText">Well of Souls only · ${esc(m.lord)}</small>`;
+    if (current) return spec.desecrated.includes(m.id)?'<small class="abyssText">Desecrated</small>':'';
+    const notes=[];
+    const source=spec.origin;
+    if (source?.desecrated?.includes(m.id)) {
+      const roll=source.rolls?.[m.id];
+      notes.push('Desecrated on copy'+(roll==null?'':' · '+m.text.replace(/\([\d.]+-[\d.]+\)/,String(roll))));
+      const low=Number(m.text.match(/\(([\d.]+)-/)?.[1]);
+      if (roll>low) notes.push('This tier starts at '+low+'. Check the value before accepting a reveal.');
+    }
+    if (source?.fractures?.includes(m.id)) notes.push('Fractured on copy');
+    if (Crafter.essenceOnly(m) || source?.crafted?.includes(m.id)) {
+      const methods=[...pool.essences.filter(x=>x.id===m.id),...pool.replacements.filter(x=>x.mod.id===m.id)];
+      notes.push(methods.length?methods.map(x=>x.name).join(' / '):'Crafted on the copy · natural tier available');
+    }
+    return notes.map(n=>`<small class="abyssText">${esc(n)}</small>`).join('');
+  }
+  function renderSource(goals) {
+    const exclusive=goals.find(m=>m.abyss);
+    const copied=goals.find(m=>spec.origin?.desecrated?.some(id=>index.get(id)?.family===m.family));
+    const candidates=goals.filter(m=>m.weight && (pool.nativeMods||pool.mods).some(n=>n.id===m.id));
+    const area=$('sourceChoice');
+    if (exclusive) {
+      area.innerHTML=`<div class="copyNote"><strong>Well of Souls required</strong>
+        <div>Reserve a ${exclusive.side} for ${esc(exclusive.name)}. Ordinary currency cannot add this modifier.</div></div>`;
+      return;
+    }
+    if (!candidates.length) {area.innerHTML='';return;}
+    const list=`<label class="field">Well of Souls finish<select id="well">
+      <option value="">No reserved slot · match the stats</option>
+      ${candidates.map(m=>`<option value="${m.id}">T${m.tier} · ${esc(m.text.replace('\n',' · '))}</option>`).join('')}
+      </select></label>`;
+    const note=spec.well?`Reserve one ${index.get(spec.well).side} and reveal this modifier last.`:
+      copied?`Use the regular crafting route for the stat, or select ${esc(copied.name)} here to reproduce the desecration.`:
+        'Choose a natural modifier to seek at the Well instead of rolling it with orbs.';
+    area.innerHTML=copied || spec.well?list+`<p>${note}</p>`:`<details><summary>Optional desecration</summary>${list}<p>${note}</p></details>`;
+    $('well').value=spec.well||'';
+    $('well').onchange=()=>{
+      spec.well=$('well').value||null;
+      if (spec.suggested && spec.mods.includes(spec.well)) {
+        spec.mods=[];spec.suggested=false;
+      }
+      edited();
+    };
+  }
   function renderItem() {
+    if (!spec.targets.includes(spec.well)) spec.well=null;
     const occupied=spec.mods.map(k=>index.get(k)), goals=spec.targets.map(k=>index.get(k));
     const slots=Crafter.caps(pool,spec.base,spec.rarity), max=Crafter.caps(pool,spec.base,'Rare');
     const blue=spec.rarity==='Magic', white=spec.rarity==='Normal';
@@ -251,15 +301,17 @@
     for (const kind of ['mods','targets']) {
       const current=kind==='mods';
       $(kind).innerHTML=spec[kind].map(id=>{
-        const m=index.get(id), met=!current&&occupied.some(x=>Crafter.meets(x,m));
+        const m=index.get(id), isWell=m.abyss || (current?spec.desecrated.includes(id):id===spec.well);
+        const met=!current&&occupied.some(x=>Crafter.meets(x,m)&&(!isWell||x.abyss||spec.desecrated.includes(x.id)));
         const required=spec.targets.includes(id);
         const covered=spec.targets.some(t=>Crafter.sameGroup(m,index.get(t)));
-        const toggles=['fractures','crafted'].map(k=>
+        const toggles=isWell?'':['fractures','crafted'].map(k=>
           `<label><input type="checkbox" data-flag="${k}" data-id="${id}" ${spec[k].includes(id)||(!m.weight&&k==='crafted')?'checked':''} ${!m.weight&&k==='crafted'?'disabled':''}> ${k==='fractures'?'Fractured':'Crafted'}</label>`).join('');
         return `<div class="mod">
           ${tierMenu(m,kind)}
           <div><button class="text" data-edit="${id}">${esc(m.text).replace('\n',' · ')}</button>
             <small>${met?'<span class="mint">✓ Met · </span>':''}${m.side} · ${esc(m.name)} · <span class="${m.level>spec.level?'red':''}">lvl ${m.level}</span></small>
+            ${sourceNote(m,current)}
             ${current?`<div class="flags">${toggles}
               <label title="Include this tier as a target"><input type="checkbox" data-keep="${id}" ${required?'checked':''} ${covered&&!required?'disabled':''}> Keep tier</label></div>`:''}</div>
           <button class="delete" aria-label="Remove ${esc(m.name)}" data-delete="${id}">×</button>
@@ -269,9 +321,10 @@
         const old=e.target.dataset.tier, next=e.target.value;
         if (!old || !tierChoices(index.get(old)).some(m=>m.id===next)) return;
         spec[kind][spec[kind].indexOf(old)]=next;
+        if (!current && spec.well===old) spec.well=next;
         if (current) {
           spec.suggested=false;
-          for (const key of ['fractures','crafted']) spec[key]=spec[key].map(id=>id===old?next:id);
+          for (const key of ['fractures','crafted','desecrated']) spec[key]=spec[key].map(id=>id===old?next:id);
           resetValue();
         } else $('win').value='';
         edited();
@@ -296,10 +349,15 @@
         }
       };
     }
-    $('review').innerHTML=draft?`<div class="${draft.lines.length?'notice':'copyNote'}"><strong>${draft.starter?'Check blue starter':draft.lines.length?'Check unmatched lines':'Check copied tiers'}</strong>
-      ${[...draft.warnings,...draft.lines].map(t=>`<div>${esc(t)}</div>`).join('')}
-      ${draft.lines.length?'<button id="accept" class="full">I’ve reviewed the unmatched lines</button>':''}</div>`:'';
-    if (draft?.lines.length) $('accept').onclick=()=>{draft=null;edited();};
+    renderSource(goals);
+    $('review').innerHTML=draft?`<div class="${draft.lines.length?'notice':'copyNote'}"><strong>${draft.lines.length?'Not included in your target':draft.starter?'About this starter':'About your copy'}</strong>
+      ${[...draft.warnings,...(draft.issues||[])].map(t=>`<div>${esc(t)}</div>`).join('')}
+      ${draft.lines.map(t=>`<div class="raw">${esc(t)}</div>`).join('')}
+      ${draft.lines.length?'<button id="correct" class="text">Paste corrected target</button><button id="accept" class="full">Plan only the listed targets</button>':''}</div>`:'';
+    if (draft?.lines.length) {
+      $('correct').onclick=()=>pasteDialog();
+      $('accept').onclick=()=>{draft=null;edited();};
+    }
     showBand();
     $('history').innerHTML=log.length?`<div class="line"><details><summary>${log.length} recorded steps · ${log.some(x=>x.fee==null)?'cost incomplete':amount(log.reduce((n,l)=>n+l.fee,0))} spent</summary>
       ${log.map((l,i)=>`<p>${i+1}. ${esc(l.name)} · ${amount(l.fee)} → ${esc(l.text)}</p>`).join('')}</details>
@@ -307,14 +365,17 @@
     if ($('undo')) $('undo').onclick=()=>load(log.pop().before);
   }
   function clearFlags(id) {
-    for (const key of ['fractures','crafted']) spec[key]=spec[key].filter(x=>x!==id);
+    for (const key of ['fractures','crafted','desecrated']) spec[key]=spec[key].filter(x=>x!==id);
   }
   function choose(kind,old) {
     const current=kind==='mods', held=spec[kind].filter(k=>k!==old).map(k=>index.get(k));
     const room=Crafter.caps(pool,spec.base,current?spec.rarity:'Rare');
+    const method=m=>m.abyss?'abyss':m.weight?'roll':'ess';
     const groups=new Map();
     for (const m of index.values()) {
-      if (m.level>spec.level || (!m.weight && (current && spec.rarity!=='Rare' || !current && held.some(x=>!x.weight)))) continue;
+      if (m.level>spec.level || (!m.weight && current && spec.rarity!=='Rare')) continue;
+      if (m.abyss && held.some(x=>x.abyss || (current?spec.desecrated.includes(x.id):x.id===spec.well))) continue;
+      if (!current && Crafter.essenceOnly(m) && held.some(Crafter.essenceOnly)) continue;
       if (held.filter(x=>x.side===m.side).length>=room[+(m.side==='suffix')]) continue;
       if (held.some(x=>Crafter.prevents(x,m)&&Crafter.prevents(m,x))) continue;
       const key=m.weight?m.family:'ess'+m.id;
@@ -323,20 +384,22 @@
     }
     const families=[...groups.values()].map(tiers=>tiers.sort((a,b)=>a.tier-b.tier));
     const special=families.some(tiers=>!tiers[0].weight);
+    const kinds=[['roll','Natural rolls'],['ess','Perfect essence only'],['abyss','Well of Souls only']]
+      .filter(([k])=>families.some(tiers=>method(tiers[0])===k));
     modal(current?'Starter modifier':'Target modifier',`<p>${esc(spec.base)} · iLvl ${spec.level} · ${esc(spec.augments.join(' + ')||'Base pool only')}. Select a tier or choose the best available.</p>
       <div class="line filters"><input id="find" type="search" placeholder="Search stats, names or tags…" aria-label="Modifier search"><select id="side"><option value="">Both sides</option><option>prefix</option><option>suffix</option></select></div>
-      ${special?`<label class="field">Modifier source<select id="modSource"><option value="roll">Natural rolls</option><option value="ess">Perfect essence only</option></select></label>`:''}
+      ${special?`<label class="field">Modifier source<select id="modSource">${kinds.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>`:''}
       <div id="choices" class="choices"></div>`);
-    if (special) $('modSource').value=old && !index.get(old).weight?'ess':'roll';
+    if (special) $('modSource').value=old && kinds.some(([k])=>k===method(index.get(old)))?method(index.get(old)):kinds[0][0];
     const picks=new Map();
     function list() {
       picks.clear();
       const words=$('find').value.trim().toLowerCase().split(/\s+/);
       $('choices').innerHTML=families.map((tiers,i)=>{
         const first=tiers[0], essence=pool.replacements.find(e=>e.mod.id===first.id);
-        if (special && ($('modSource').value==='ess')!==!first.weight) return '';
+        if (special && $('modSource').value!==method(first)) return '';
         if ($('side').value && $('side').value!==first.side) return '';
-        const source=pool.augments?.find(a=>a.mods.some(x=>x.id===first.id))?.kind;
+        const source=first.lord || pool.augments?.find(a=>a.mods.some(x=>x.id===first.id))?.kind;
         const match=tiers.find(m=>{
           const search=[m.text,m.name,...m.tags,...m.groups,'T'+m.tier,m.side,source,essence?.name].join(' ').toLowerCase();
           return words.every(w=>search.includes(w));
@@ -347,7 +410,7 @@
         return `<div class="pickRow">
           ${tierMenu(m,kind,i)}
           <button class="pick" data-choice="${i}">${esc(m.text).replace('\n',' · ')}
-            <small>${m.side} · ${esc(m.weight?m.name:essence?.name)} · lvl ${m.level}${source?' · '+esc(source):''}</small>
+            <small>${m.side} · ${esc(Crafter.essenceOnly(m)?essence?.name:m.name)} · lvl ${m.level}${source?' · '+esc(source):''}</small>
             <small>${esc(m.tags.join(', '))}</small></button></div>`;
       }).join('')||'<p>No eligible modifiers match this search.</p>';
     }
@@ -360,7 +423,10 @@
         spec[kind][spec[kind].indexOf(old)]=id;
         if (current) clearFlags(old);
       } else spec[kind].push(id);
-      if (current) {spec.suggested=false;resetValue();}
+      if (current) {
+        if (index.get(id).abyss) spec.desecrated.push(id);
+        spec.suggested=false;resetValue();
+      }
       else $('win').value='';
       close();edited();
     }
@@ -378,6 +444,7 @@
     if (worker) { worker.terminate(); worker=null; }
     quoteStatus();
     plan=null; view=0;
+    $('reveal').innerHTML='';
     $('branches').hidden=true;
     if (!spec.base || !spec.targets.length && !draft?.lines.length) {
       $('result').innerHTML=`<section class="hero"><div class="eyebrow">Plan a craft</div>
@@ -388,7 +455,7 @@
       $('startPaste').onclick=()=>pasteDialog();
       return;
     }
-    const invalid=draft?.lines.length?'Review unmatched lines and add any missing modifiers before planning.':
+    const invalid=draft?.lines.length?(draft.issues?.[0]||'Add the missing modifiers or choose which targets to keep.'):
       spec.rarity==='Magic' && !spec.mods.length && !log.length?'Add or paste the modifiers already on your blue starter.':Crafter.check(pool,spec);
     if (invalid) {
       $('result').innerHTML=`<section><h2>Check the item</h2><p>${esc(invalid)}</p></section>`;
@@ -437,7 +504,92 @@
     return n>1?'<details open><summary>Step-by-step example · '+n+' steps · '+amount(total)+'</summary><p>One successful sequence. Each chance applies to that specific roll. Record your actual roll in Outcomes to update the plan.</p>'+
       table(['Step','Use','Example result','Odds'],steps)+'</details>':'';
   }
+  function renderWell(path) {
+    const target=index.get(plan.reveal);
+    let held=spec.mods.map(id=>index.get(id));
+    for (let x=path;x;x=x.then) {
+      if (x.remove) held=held.filter(m=>m.id!==x.remove);
+      if (x.add) held.push(index.get(x.add));
+    }
+    const ready=plan.ready, area=$('reveal');
+    const guide=Crafter.wellOptions(pool,spec,target,held,{...quoteMap(),...overrides});
+    if (!guide) {area.innerHTML=warning('The required slot or modifier group is blocked. Do not apply a bone.');return;}
+    const eligible=target.abyss?[target]:tierChoices(target).filter(m=>Crafter.meets(m,target));
+    const selected=guide.options.find(o=>o.bone===spec.bone)||guide.options[0];
+    const costs=[selected.fee,...(spec.echoes?[guide.echoes]:[])];
+    const price=costs.some(x=>x==null)?null:costs.reduce((s,n)=>s+n,0);
+    const retry=price==null || guide.resetFee==null?null:price+guide.resetFee;
+    const limit=spec.limit!=null && (price==null || price>spec.limit);
+    const roll=target.abyss?target.text:`${target.name} (T${target.tier})${target.tier>1?' or better':''}`;
+    const action=guide.force?'Activate '+guide.force+' first. Both sides have space.':
+      'The opposite side is full, so no directional omen is needed.';
+    let economics='';
+    if (ready && price!=null && Number.isFinite(spec.win) && Number.isFinite(spec.now)) {
+      const margin=spec.win-spec.now;
+      if (margin<=price) economics=warning('Stop. Even a hit pays no more than selling the prepared base after costs.');
+      else {
+        if (Number.isFinite(spec.miss) && spec.win>spec.miss) {
+          const threshold=(spec.now+price-spec.miss)/(spec.win-spec.miss);
+          economics+=`<p>Selling a miss at ${amount(spec.miss)} requires a hit chance above <b>${pct(threshold)}</b> to beat selling now.</p>`;
+        }
+        if (retry!=null) economics+=`<p>If every miss is removed and you repeat on the same base, each attempt needs a hit chance above <b>${pct(retry/(margin+guide.resetFee))}</b> to break even.</p>`;
+      }
+    }
+    const controls=ready?`<div class="fields">
+      <label class="field">Chosen reveal<select id="wonTier">
+        ${eligible.map(m=>`<option value="${m.id}">${m.abyss?'Abyss':'T'+m.tier} · ${esc(m.text)}</option>`).join('')}
+      </select></label></div>
+      <div class="actions"><button id="wonWell" class="primary">Record hit</button>
+      <button id="lostWell">Record miss after Light + Annul</button></div>`:'';
+    area.innerHTML=`<section><div class="eyebrow">${ready?'Base ready':'After the example steps'} · Well of Souls</div>
+      <h2 class="decision">${esc(selected.bone)} · ${target.side}</h2>
+      <p>${htmlMod(target)} · ${esc(target.name)}</p>
+      <div class="fields">
+        <label class="field">Bone and side control<select id="bone">
+        ${guide.options.map(o=>`<option value="${esc(o.bone)}">${esc(o.bone)} · ${amount(o.fee)}</option>`).join('')}</select></label>
+        <label class="field">Before revealing<select id="echoes"><option value="">One reveal</option><option value="yes">Abyssal Echoes · ${amount(guide.echoes)}</option></select></label>
+      </div>
+      <ol>
+        <li>Start with ${esc(spec.base)} at Rare rarity, with an open ${target.side} and no desecrated modifier. A full item risks losing a modifier.</li>
+        <li>${esc(action)} Apply the ${esc(selected.bone)}.${selected.bone.startsWith('Ancient')?' Its minimum modifier level is 40.':''}</li>
+        <li>${spec.echoes?'Activate Omen of Abyssal Echoes before revealing. If the first set misses, reroll the choices once. ':''}At the Well of Souls, choose ${esc(roll)}. Keep the best matching option.</li>
+        <li>If none match, stop and compare the item’s value. To retry, select a result, then use <b>Omen of Light + Orb of Annulment</b> to remove only that desecrated modifier. Do not annul without Light.</li>
+      </ol>
+      <div class="summary"><span>Attempt <b>${amount(price)}</b></span><span>Remove miss <b>${amount(guide.resetFee)}</b></span><span>Miss and reset <b>${amount(retry)}</b></span></div>
+      ${limit?warning('Pause. This reveal is unpriced or above your step limit.'):''}
+      ${spec.limit!=null && (guide.resetFee==null || guide.resetFee>spec.limit)?warning('Do not budget a retry. The reset is unpriced or above your step limit.'):''}
+      ${economics}
+      <p>The reveal weights are unpublished. Prices cover the selected steps. <a href="https://poe2db.tw/us/Desecrated_Modifiers" target="_blank" rel="noopener">Check the bone and omen rules</a>.</p>
+      ${controls}</section>`;
+    $('bone').value=selected.bone;
+    $('echoes').value=spec.echoes?'yes':'';
+    $('bone').onchange=()=>{spec.bone=$('bone').value;renderWell(path);};
+    $('echoes').onchange=()=>{spec.echoes=$('echoes').value==='yes';renderWell(path);};
+    if (!ready) return;
+    $('wonTier').value=target.id;
+    function record(success) {
+      const chosen=eligible.find(m=>m.id===$('wonTier').value);
+      if (success && !chosen) return;
+      const items=selected.items.concat(spec.echoes?['Omen of Abyssal Echoes']:[],success?[]:guide.reset);
+      log.push({before:structuredClone(spec),name:items.join(' + '),fee:success?price:retry,
+        text:success?chosen.text:'Miss removed · same open slot'});
+      if (success) {
+        spec.mods.push(chosen.id);spec.desecrated=[chosen.id];
+      }
+      load(spec);
+      $('history').scrollIntoView({block:'start'});
+    }
+    $('wonWell').onclick=()=>record(true);
+    $('lostWell').onclick=()=>record(false);
+  }
   function renderPlan() {
+    $('reveal').innerHTML='';
+    if (plan.ready) {
+      $('branches').hidden=true;
+      $('result').innerHTML='<section class="hero"><h2>Ready for desecration</h2><p>'+esc(plan.why)+'</p></section>';
+      renderWell(null);
+      return;
+    }
     if (plan.error || plan.complete) {
       $('result').innerHTML=`<section class="hero"><div class="eyebrow">${plan.error?'Check assumptions':'Finished'}</div>
         <h2 class="decision">${esc(plan.error||'Target met · stop crafting')}</h2><p>${esc(plan.why||'')}</p></section>`;
@@ -446,29 +598,33 @@
     const a=plan.actions[view], no=a==null, stop=plan.stop && view===0;
     const unpriced=plan.missing.length && (plan.profit||spec.limit!=null);
     const label=view?'Alternative action':stop?'Stop here':plan.obstacle?'Rescue attempt':'Next step';
-    const nav=`<div class="line"><span class="eyebrow ${stop?'red':''}">${label} · ${plan.profit?'Expected profit':'Finish chance'}</span>
+    const nav=`<div class="line"><span class="eyebrow ${stop?'red':''}">${label} · ${plan.reveal?'Prepare for the Well':plan.profit?'Expected profit':'Finish chance'}</span>
       ${view?'<button id="back" class="text">Back to best route</button>':'<button class="text" id="pin">Save craft ＋</button>'}</div>`;
     const headline=stop ? plan.profit && a?.p ? 'Sell now' : 'Pause this route' : a.name;
     const from=spec.rarity==='Normal'?'blank white base':spec.rarity==='Magic'?'blue starter':'rare item';
     let detail=stop?`<p>${esc(plan.why)}</p>`:`<p>Start with ${esc(spec.base)} at item level ${spec.level} (${from}).${spec.mods.length?' Use the modifiers shown in the workbench.':''}</p>`;
     if (spec.augments.length) detail+=warning('Requires '+spec.augments.join(' and ')+' socketed before rolling. Include the sockets and bound runes in the starting base value. Step costs exclude them.');
     if (a) {
-      const hit = a.rows.filter(r=>r.status==='Finish'||r.status==='Hit').reduce((n,r)=>n+r.prob,0);
+      const hit = a.rows.filter(r=>['Finish','Hit','Ready'].includes(r.status)).reduce((n,r)=>n+r.prob,0);
       const pass=Math.max(0,1-a.dead-hit);
-      const hitText=a.rows.some(r=>r.remove)?'Favourable roll':'Target hit now';
+      const hitText=plan.reveal?'Hit or ready':a.rows.some(r=>r.remove)?'Favourable roll':'Target hit now';
       detail+=`<p>${stop?`Best attempt reviewed · ${esc(a.name)}. `:''}${esc(a.note)}</p>
         <div class="metrics">
-          ${metric('Finish all targets',pct(a.p),'mint')}
+          ${metric(plan.reveal?'Reach the Well':'Finish all targets',pct(a.p),'mint')}
           ${metric('This step',amount(a.fee))}
-          ${metric('Mean per attempt',amount(a.mean))}
-          ${plan.profit?metric('Net vs selling',gain(a.edge),a.edge>0?'mint':'red'):metric('Max route cost',amount(a.max))}
+          ${metric(plan.reveal?'Mean preparation':'Mean per attempt',amount(a.mean))}
+          ${plan.profit?metric('Net vs selling',gain(a.edge),a.edge>0?'mint':'red'):metric(plan.reveal?'Max preparation':'Max route cost',amount(a.max))}
         </div>
         ${plan.profit?`<div class="summary"><span>Break-even sale <b>${a.even==null?'Unreachable':amount(a.even)}</b></span><span>Max spend <b>${amount(a.max)}</b></span><span>Chance to beat selling <b>${pct(a.outperform)}</b></span></div>`:''}
         <div class="track" aria-hidden="true"><span style="width:${100*hit}%"></span><span style="width:${100*pass}%"></span><span style="width:${100*a.dead}%"></span></div>
         <div class="summary"><span class="mint">${hitText} ${pct(hit)}</span><span class="gold">Other playable ${pct(pass)}</span><span class="red">Stop on roll ${pct(a.dead)}</span></div>`;
-      if (a.p>0 && a.mean!=null && !stop && a.p<1-1e-12)
+      if (plan.reveal) {
+        detail+='<p>Keep one '+index.get(plan.reveal).side+' open for the Well of Souls. These odds and costs cover preparation only. The final reveal is priced separately below.</p>';
+        if (a.p && a.path) renderWell(a.path);
+      }
+      if (!plan.reveal && a.p>0 && a.mean!=null && !stop && a.p<1-1e-12)
         detail+=`<p><b>${amount(a.mean/a.p)}</b> average currency per finish if you repeat this plan from identical bases. Excludes base costs and resale.</p>`;
-      if (!plan.profit) detail+=`<p class="dim">Mean spend includes attempts that stop early. Enter sale values to compare crafting with selling now.</p>`;
+      if (!plan.reveal && !plan.profit) detail+=`<p class="dim">Mean spend includes attempts that stop early. Enter sale values to compare crafting with selling now.</p>`;
       if (a.mean==null) detail+=warning('At least one currency price is missing. Open Currency prices to enter costs.');
       detail+=routePreview(a);
     }
@@ -490,7 +646,7 @@
     if (no) return;
     renderRolls();
     $('alternatives').innerHTML=`<p>Compare the whole route after each possible first action. Select a row to inspect its rolls. Each later step adapts to the result.</p>`+
-      table(['First action','Cost','Finish','Mean cost','Net gain',''],plan.actions.map((x,i)=>`
+      table(['First action','Cost',plan.reveal?'Reach Well':'Finish','Mean cost','Net gain',''],plan.actions.map((x,i)=>`
         <tr class="${i===view?'selected':''}"><td>${esc(x.name)}<small>${esc(x.note)}</small></td>
         <td class="num">${amount(x.fee)}</td><td class="num">${pct(x.p)}</td><td class="num">${amount(x.mean)}</td>
         <td class="${x.edge==null?'':x.edge>0?'mint':'red'} num">${gain(x.edge)}</td>
@@ -514,7 +670,7 @@
     const a=plan?.actions?.[view];
     if (!a) return;
     const term=$('filter').value.trim().toLowerCase(), status=$('status').value;
-    const priority=['Finish','Hit','Continue','Stop'];
+    const priority=['Finish','Ready','Hit','Continue','Stop'];
     const rows=a.rows.map((r,i)=>({...r,i})).filter(r=>{
       if (status && status!==r.status) return false;
       const words=[r.add,r.remove].filter(Boolean).map(id=>{
@@ -529,7 +685,7 @@
           ${m?`${htmlMod(m)}<small>${esc(m.name)} · ${m.side} · lvl ${m.level}${r.fracture?' · fractured':''}${r.crafted?' · crafted':''}</small>`:'Remove only'}</td>
           <td class="num">${pct(r.prob)}<small>${r.weight?`${r.weight} / ${r.total}`:'Fixed'}${r.removals>1?` × 1/${r.removals}`:''}</small></td>
           <td class="next"><b class="${r.status}">${r.status}</b> ${r.p && r.status!=='Finish'?`· ${esc(r.next)}`:''}
-          <small>${esc(r.why||`${pct(r.p)} to finish · ${amount(r.mean)} expected`)}</small></td>
+          <small>${esc(r.why||`${pct(r.p)} to ${plan.reveal?'reach the Well':'finish'} · ${amount(r.mean)} expected`)}</small></td>
           <td><button class="tiny" data-roll="${r.i}">Record</button></td></tr>`;
       }).join(''));
   }
@@ -563,7 +719,7 @@
     }
     spec.rarity=r.rarity;spec.suggested=false;
     // At a new decision point, never assume a salvage price is the sale value.
-    if (plan.profit) spec.now=null;
+    if (plan.profit || plan.reveal) spec.now=null;
     if (r.status==='Stop' || r.remove) spec.repair=false;
     load(spec);
     $('history').scrollIntoView({block:'start'});
@@ -573,14 +729,15 @@
   function reviewCopy(item,starter=false) {
     log=[];
     const {pool:name,base,level,rarity,mods,augments,fractures,crafted,warnings,lines}=item;
-    const review=warnings.length || lines.length?{warnings,lines,starter}:null;
+    const review=warnings.length || lines.length?{warnings,lines,starter,issues:item.issues}:null;
     if (starter) {
       // A starter changes only the starting state. Preserve the target and
       // require the new base to have all socket-bound modifiers it needs.
       const sockets=augments.length>spec.augments.length?augments:spec.augments;
-      load({...spec,base,level,rarity,mods,augments:sockets,fractures,crafted,suggested:false,now:null,miss:null},'',draft?.lines.length?draft:review);
+      load({...spec,base,level,rarity,mods,augments:sockets,fractures,crafted,desecrated:item.desecrated||[],suggested:false,now:null,miss:null},'',draft?.lines.length?draft:review);
     } else {
-      load({...blank(name),base,level,augments,targets:mods,copied:rarity!=='Normal',rare:rarity!=='Magic'},'',review);
+      const origin={fractures,crafted,desecrated:item.desecrated||[],rolls:item.rolls};
+      load({...blank(name),base,level,augments,targets:mods,origin,copied:rarity!=='Normal',rare:rarity!=='Magic'},'',review);
     }
     $(lines.length?'review':'source').scrollIntoView({block:lines.length?'center':'start'});
   }
@@ -724,7 +881,7 @@
       <button class="primary full" id="save">Save comparison</button>`);
     $('save').onclick=()=>{
       saved.push({title:$('label').value||label,spec:structuredClone(spec),p:a?.p??0,edge:a?.edge??null,mean:a?.mean??null,
-        name:plan.stop?'Stop':a.name,date:new Date().toLocaleString()});
+        well:!!plan.reveal,name:plan.stop?'Stop':a.name,date:new Date().toLocaleString()});
       saveBook();book();
     };
   }
@@ -734,7 +891,7 @@
       ${!storageOK?warning('Browser storage unavailable. Saved crafts last only until this tab closes.'):''}
       ${saved.length?table(['Craft','Finish','Mean cost','Net gain',''],entries.map(s=>`
       <tr><td><button class="text" data-load="${s.i}">${esc(s.title)}</button><small>${esc(s.date)} · ${esc(s.name)}</small></td>
-        <td>${pct(s.p)}</td><td>${amount(s.mean)}</td><td class="${s.edge>0?'mint':''}">${gain(s.edge)}</td>
+        <td>${s.well?'Reach Well · ':''}${pct(s.p)}</td><td>${amount(s.mean)}</td><td class="${s.edge>0?'mint':''}">${gain(s.edge)}</td>
         <td><button class="tiny" data-drop="${s.i}">Remove</button></td></tr>`).join('')):'<p>Use Save craft at the top of a plan to compare it here.</p>'}`,book);
   }
   $('compare').onclick=book;

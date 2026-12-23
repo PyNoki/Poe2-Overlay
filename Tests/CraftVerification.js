@@ -194,6 +194,48 @@ near(protectedRoll.p, 1);
 assert(protectedRoll.rows.every(r => r.remove !== id(sword, 'of Celebration')));
 assert(plan(sword, [], [battle.id, id(sword, 'of War')]).error);
 
+// Named Abyss outcomes are a separate catalogue. The all-1 source column
+// is a placeholder and must never enter Exalted Orb or reveal odds.
+{
+    const rows = pools.flatMap(p => p.desecrated);
+    assert.equal(rows.length, 958);
+    assert.equal(new Set(rows.map(m => m.id)).size, 240);
+    for (const p of pools) {
+        const ordinary = new Set([...p.mods, ...p.augments.flatMap(a => a.mods), ...p.replacements.map(r => r.mod)]
+            .map(m => m.id));
+        const seen = new Set();
+        for (const m of p.desecrated) {
+            assert(!ordinary.has(m.id) && !seen.has(m.family), p.name + ' duplicate ' + m.id);
+            seen.add(m.family);
+            assert(m.abyss && m.weight === 0 && m.level === 65 && m.tier === 1);
+            assert(['Amanamu', 'Ulaman', 'Kurgal'].includes(m.lord) && m.name.includes(m.lord));
+            assert(!m.text.includes('\\n') && !m.text.includes('#'));
+            assert(Array.isArray(m.tags) && Array.isArray(m.groups));
+            if (/^(Boots|Gloves|Helmets|Body Armours)/.test(p.name)) assert.equal(m.side, 'suffix');
+        }
+    }
+    // A revealed ordinary Spirit prefix retains its native tier on that base.
+    for (const [name, tier] of [['Body Armours (DEX)', 5], ['Amulets', 2]]) {
+        const p = pool(name), spirit = p.mods.find(m => m.name === "Marchioness'");
+        assert.equal(spirit.text, '+(43-46) to Spirit');
+        assert.equal(spirit.tier, tier);
+        assert(!spirit.abyss && !p.desecrated.some(m => m.id === spirit.id));
+    }
+    assert.deepEqual(pool('Sceptres').desecrated, []);
+    assert.equal(gloves.desecrated.length, 8);
+    assert.equal(pool('Gloves (DEX/INT)').desecrated.length, 13);
+    assert.deepEqual(gloves.desecrated.find(m => m.id === '15541').groups, ['Strength', 'Intelligence']);
+    assert(pool('Grasping Mail').desecrated.some(m => m.side === 'prefix' && m.id === '15624'));
+    assert.equal(pool('Foci').desecrated.find(m => m.text === '+1 to Level of all Minion Skills').side, 'prefix');
+    assert.equal(pool('Talismans').desecrated.find(m => m.id === '15741').text,
+        'Warcries Empower (1-2) additional Attacks');
+    for (const name of ['One Hand Swords', 'Two Hand Swords', 'Daggers', 'Traps']) {
+        for (const lord of ['Amanamu', 'Ulaman', 'Kurgal']) {
+            assert.equal(pool(name).desecrated.filter(m => m.lord === lord).length, 6, name + ' ' + lord);
+        }
+    }
+}
+
 // Smoke-check one legal last-suffix roll on every weighted equipment pool.
 for (const p of pools.filter(p => p.weighted)) {
     const selected = [];
