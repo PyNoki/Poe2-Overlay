@@ -6,7 +6,8 @@ param(
     [switch]$RitualTest,
     [switch]$FilterTest,
     [switch]$ReleaseCheckerTest,
-    [switch]$SettingsTest
+    [switch]$SettingsTest,
+    [switch]$CraftTest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +34,7 @@ try {
         if (!$SellerKeyboardTest) { $target = 'exe' }
         $options += "/main:$test"
         $sources += "Tests\$test.cs"
+        if ($CraftTest) { $sources += 'Tests\CraftMarketCases.cs' }
         if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs', 'Tests\RuneshapeMarketTest.cs' }
         if ($RitualTest) { $sources += 'Tests\RitualGroupingTest.cs', 'Tests\RitualVisibilityTest.cs', 'Tests\RitualCopyTest.cs' }
         if ($SettingsTest) { $sources += 'Tests\DebugLogTest.cs', 'Tests\ScanShortcutTest.cs', 'Tests\SlotCopyTest.cs' }
@@ -51,8 +53,11 @@ try {
         & .\Tools\NewOverlayIcon.ps1 -OutputPath $icon
         $options += "/win32icon:$icon"
     }
-    foreach ($resource in @('Ritual.idx', 'FilterBases.tsv', 'GroundItems.tsv')) {
+    foreach ($resource in @('Ritual.idx', 'FilterBases.tsv', 'GroundItems.tsv', 'CraftData.json')) {
         $options += "/resource:src\Resources\$resource,$resource"
+    }
+    foreach ($resource in @('planner.html', 'style.css', 'engine.js', 'import.js', 'dashboard.js')) {
+        $options += "/resource:src\Crafting\$resource,$resource"
     }
     & (Join-Path $framework 'csc.exe') /nologo "/target:$target" /platform:x64 /optimize+ /warnaserror+ /codepage:65001 "/out:$Output" @referenceArgs @options @sources
     if ($LASTEXITCODE -ne 0) { throw "Poe2 Overlay build failed with exit code $LASTEXITCODE" }

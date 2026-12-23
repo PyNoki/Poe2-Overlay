@@ -1,0 +1,182 @@
+'use strict';
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const data = require('../src/Resources/CraftData.json');
+const C = require('../src/Crafting/engine');
+const imp = require('../src/Crafting/import');
+const sword = data.pools.find(p=>p.name==='One Hand Swords');
+const wand = data.pools.find(p=>p.name==='Wands');
+const make = (mods,targets,ext={})=>({mods,targets,rarity:'Rare',level:82,...ext});
+const action=(plan,name)=>plan.actions.find(a=>a.name===name);
+const any = (plan,name,id)=>action(plan,name).rows.some(x=>x.add===id);
+
+assert.equal(new Set(data.pools.flatMap(p=>p.bases)).size,994);
+for (const p of data.pools) {
+  assert(p.weighted);
+  assert.equal(new Set(p.mods.map(m=>m.id)).size,p.mods.length);
+  assert(p.mods.every(m=>m.weight>0 && m.level>0 && m.tier>0 && m.groups.length && m.text));
+  assert(p.essences.every(e=>p.mods.some(m=>m.id===e.id)));
+}
+assert(C.solve(sword,make([],['502'],{locked:true})).error);
+assert(C.solve(sword,make(['502'],['617'],{rarity:'Normal'})).error);
+assert(C.solve(sword,make(['15057'],['15057'],{rarity:'Magic'})).error);
+assert(C.solve(sword,make([],['15045','15057'])).error);
+const mana=C.solve(wand,make(['873'],['1486','1565']));
+assert.equal(action(mana,'Exalted Orb').rows[0].total,84150);
+for (const id of ['1394','1561']) assert(!any(mana,'Exalted Orb',id));
+for (const id of ['1486','1565']) assert(any(mana,'Exalted Orb',id));
+const lookup = id => C.allMods(wand).find(m=>m.id===id);
+assert(!C.prevents(lookup('1561'),lookup('873')));
+assert(C.prevents(lookup('873'),lookup('1561')));
+const sorcery=lookup('15061');
+assert.equal(sorcery.tier,2);
+assert(!C.meets(sorcery,wand.mods.find(m=>m.family===sorcery.family && m.tier===1)));
+const names=['617','502','943','7','16'];
+const target=['624'];
+const rescue=C.solve(sword,make([...names,'618'],target));
+assert(!rescue.actions.some(x=>x.name==='Crimson Iron'));
+assert(action(rescue,'Sovereign Iron'));
+for (const a of rescue.actions) {
+  assert(Math.abs(a.rows.reduce((n,r)=>n+r.prob,0)-1)<1e-9);
+  assert(Math.abs(a.rows.reduce((n,r)=>n+r.p*r.prob,0)-a.p)<1e-9);
+}
+assert(C.solve(sword,make(names,target,{limit:0.99})).stop);
+const normal=C.solve(sword,make([],['617','500','1050'],{rarity:'Normal',rare:true}));
+assert(!normal.stop && normal.actions.every(a=>a.name.includes('Transmutation')));
+assert(normal.actions[0].path.then.then);
+assert(normal.actions.every(a=>a.mean===null));
+const magic=C.solve(sword,make(['617','943'],['1050'],{rarity:'Magic'}));
+assert(!magic.actions.some(a=>a.name.includes('Coronation')||a.name.includes('Augmentation')));
+assert.equal(action(magic,'Greater Essence of Haste').p,1);
+const made=make(['617','502','1051','7','16'],['617','502','1051','15057'],
+  {crafted:['502'],repair:false,prices:{'Perfect Essence of Battle':15},now:100,win:250,miss:20});
+assert(C.solve(sword,made).stop);
+const socketed=action(C.solve(sword,{...made,astrid:true}),'Perfect Essence of Battle');
+assert.equal(socketed.p,2/3);
+assert.equal(socketed.outperform,2/3);
+assert.equal(action(C.solve(sword,{...made,astrid:true,win:115}),'Perfect Essence of Battle').outperform,0);
+
+// Execute dashboard handlers as plain functions with in-memory controls. No external
+// browser, filesystem origin, network or actual clipboard needed for these tests.
+const read = name => fs.readFileSync('src/Crafting/'+name,'utf8');
+let controls;
+const register = markup => {
+  for (const [,id] of markup.matchAll(/\bid="([a-zA-Z0-9]+)"/g)) {
+    controls[id]={value:'',checked:false,hidden:false,open:false,focus(){},select(){},
+      scrollIntoView(){},addEventListener(name,fn){this[name]=fn;},
+      showModal(){this.open=true;},close(){this.open=false;},
+      set innerHTML(s){this.html=s;register(s);},get innerHTML(){return this.html;}
+    };
+  }
+};
+const el=id=>controls[id];
+let last;
+const ctx={
+  Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
+  document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},
+  localStorage:{getItem(){return null;},setItem(){}},
+  setInterval(){},setTimeout(cb){cb();},clearTimeout(){},
+  Worker:class {
+    terminate(){}
+    postMessage({pool,spec}) {
+      last=C.solve(pool,spec);
+      this.onmessage({data:last});
+    }
+  }
+};
+function launch(item) {
+  last=undefined;
+  controls={};
+  register(read('planner.html'));
+  el('catalog').textContent=JSON.stringify(data);
+  el('snapshot').textContent=JSON.stringify({league:'Test',item,quotes:{
+    'Greater Exalted Orb':{price:50,source:'test',at:'2024-01-01T00:00:00Z',until:'2024-01-01T00:01:00Z'},
+    'Perfect Exalted Orb':{price:12,source:'test',at:new Date().toISOString(),until:'2099-01-01T00:00:00Z'}
+  }});
+  el('engine').textContent=read('engine.js');
+  vm.runInNewContext(read('dashboard.js'),ctx);
+}
+launch(null);
+assert.match(el('result').html,/2\.99%/);
+assert.match(el('result').html,/12 ex/);
+assert.equal(action(last,'Greater Exalted Orb').fee,null);
+assert.match(el('blocks').html,/LocalPhysicalDamagePercent/);
+el('now').value='100';el('miss').value='10';el('win').value='150';el('win').oninput();
+assert(last.profit && last.stop);
+assert.match(el('result').html,/Sell now/);
+el('win').value='10000';el('win').oninput();
+assert(!last.stop && last.actions[0].edge>0);
+el('pin').onclick();el('save').onclick();
+assert.equal(el('count').textContent,1);
+el('modal').close();
+const hit=last.actions[0].rows.findIndex(r=>r.status==='Finish');
+el('rolls').onclick({target:{dataset:{roll:String(hit)}}});
+assert(last.complete && el('history').html.includes('recorded'));
+el('undo').onclick();
+assert(last.profit && !last.complete);
+el('marketButton').onclick();
+assert.match(el('body').html,/Expired/);
+el('modal').close();
+el('comps').onclick();
+el('discount').valueAsNumber=10;
+el('listings').value='100 ex, 200 ex, 300 ex, 400 ex, 500 ex';
+el('listings').oninput();
+assert.match(el('stats').html,/180 ex/);
+assert.match(el('stats').html,/270 ex/);
+el('listings').value='1 div, 200 ex, 300 ex';
+el('listings').oninput();
+assert(!el('stats').html.includes('Use median'));
+el('modal').close();
+const count=(el('examples').html.match(/<option/g)||[]).length-1;
+for (let i=1;i<=count;i++) {
+  el('examples').value='example';
+  el('examples').selectedIndex=i;
+  el('examples').onchange();
+  assert(!el('branches').hidden && last.actions[0].p>0,'Invalid worked example '+i);
+}
+el('paste').onclick();
+el('copied').value='Item Class: One Hand Swords\nRarity: Rare\nShortsword\n--------\nItem Level: 82\n--------\n175% increased Physical Damage\n<unknown>';
+el('read').onclick();
+assert(el('branches').hidden && el('review').html.includes('&lt;unknown&gt;'));
+assert.match(el('mods').html,/Merciless/);
+el('accept').onclick();
+assert.equal(el('review').html,'');
+
+// A native copy goes directly to review without ever solving the demo.
+const native='Item Class: One Hand Swords\nRarity: Rare\nShortsword\n--------\nItem Level: 83\n--------\n'+
+  '{ Fractured Prefix Modifier "Merciless" (Tier: 1) }\n175(170-179)% increased Physical Damage';
+launch(native);
+assert.equal(last,undefined);
+assert.equal(el('examples').value,'');
+assert.equal(el('base').value,'Shortsword');
+assert.equal(el('level').value,83);
+assert.match(el('mods').html,/data-flag="fractures" data-id="617" checked/);
+assert.match(el('review').html,/Confirm copied affixes/);
+assert.match(el('targets').html,/Select the tiers/);
+assert(el('branches').hidden && !el('modal').open);
+el('accept').onclick();
+assert.equal(last,undefined);
+assert.equal(el('review').html,'');
+
+// A rejected native copy stays editable. Tags in the text must never
+// create controls, including when an unmatched line appears in review.
+const tagged=native+'\n--------\n</textarea><div id="injected">bad</div>';
+const mismatch=tagged.replace('One Hand Swords','Rings');
+launch(mismatch);
+assert.equal(last,undefined);
+assert.equal(el('examples').value,'');
+assert.equal(el('base').value,'');
+assert(el('branches').hidden && el('modal').open);
+assert.equal(el('copied').value,mismatch);
+assert.match(el('issue').html,/class and base do not match/);
+assert.equal(el('injected'),undefined);
+el('copied').value=tagged;
+el('read').onclick();
+assert(!el('modal').open && el('branches').hidden);
+assert.match(el('review').html,/&lt;\/textarea&gt;/);
+assert.equal(el('injected'),undefined);
+assert.equal(el('base').value,'Shortsword');
+assert.match(el('targets').html,/Select the tiers/);
+assert.equal(last,undefined);
+console.log('Craft state, route and dashboard handler tests passed.');

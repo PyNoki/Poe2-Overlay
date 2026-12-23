@@ -1,0 +1,525 @@
+(() => {
+
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const options = (values,first) => (first?`<option value="">${esc(first)}</option>`:'') +
+    values.map(x=>`<option>${esc(x)}</option>`).join('');
+  const data = JSON.parse($('catalog').textContent), market = JSON.parse($('snapshot').textContent);
+  const poolOf = name => data.pools.find(p=>p.name===name);
+  const table = (headers,rows) => `<div class="scroll"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const htmlMod = m => `<span class="tier ${m.side}">${m.weight?'T'+m.tier:'Ess.'}</span> ${esc(m.text).replace('\n',' · ')}`;
+  const amount = x => x==null?'Unpriced':x.toLocaleString('en-US',{maximumFractionDigits:Math.abs(x)<1?4:2})+' ex';
+  const pct = x => x>0 && x<0.000001?'<0.0001%':(x>0.99995 && x<1-1e-12?'>99.99%':(100*x).toFixed(x>0 && x<0.001?4:2)+'%');
+  const currencyKey = 'poe2.crafting.'+data.version+'.'+market.league;
+  const usefulQuotes = () => Object.entries(market.quotes||{}).filter(([n,q]) =>
+    n!=='Exalted Orb' && Date.parse(q.until)>Date.now() && Date.parse(q.at)<Date.now()+60000);
+  const quoteMap = () => Object.fromEntries(usefulQuotes().map(([n,q])=>[n,q.price]));
+  let overrides = {}, saved = [], log = [], pool, index, plan, view=0, spec, draft, worker, debounce;
+  let storageOK = true;
+  try { saved = JSON.parse(localStorage.getItem(currencyKey)||'[]'); } catch { storageOK=false; }
+  function saveBook() {
+    try { localStorage.setItem(currencyKey,JSON.stringify(saved)); } catch { storageOK=false; }
+    $('count').textContent=saved.length;
+  }
+  function modal(title,markup) {
+    $('title').textContent=title;
+    $('body').innerHTML=markup;
+    if (!$('modal').open) $('modal').showModal();
+    $('modal').scrollTop=0;
+  }
+  function close() { $('modal').close(); }
+  $('close').onclick=close;
+  const examples = [
+    ['Sword · last physical prefix','One Hand Swords','Imperial Sword','Rare',['617','502','1051','943','7'],['617','502','624','1051','943']],
+    ['Sword · rescue a low hybrid','One Hand Swords','Imperial Sword','Rare',['617','502','1051','943','7','618'],['617','502','624','1051','943']],
+    ['Sword · Perfect Essence of Battle','One Hand Swords','Imperial Sword','Rare',['617','502','1051','7','16'],['617','502','1051','15057']],
+    ['Bow · physical damage & speed','Bows','Warmonger Bow','Magic',['617'],['617','500','1047']],
+    ['Dagger · keep fire & shade','Daggers','Spectral Kris','Magic',['520','1553'],['520','1553','1050']],
+    ['Boots · block life & mana','Boots (INT)','Sekhema Sandals','Rare',['86','98','43','51','59'],['449','43','51','59']],
+    ['Gloves · melee skill levels','Gloves (STR)','Titan Mitts','Magic',['466'],['466','937','1043']]
+  ];
+  const fields=['now','win','miss','limit'];
+  const controls=['rare','homogeneous','repair','astrid'];
+  const blank = name => ({pool:name,base:'',level:82,rarity:'Normal',mods:[],targets:[],fractures:[],crafted:[],repair:true,rare:true});
+  $('examples').innerHTML=options(examples.map(e=>e[0]),'Custom item');
+  $('pool').innerHTML=options(data.pools.map(p=>p.name).sort());
+  $('version').textContent=`${data.pools.length} pools · ${data.pools.reduce((sum,p)=>sum+p.bases.length,0)} bases · CoE ${data.version} · ${data.date}`;
+  let activeCount=0;
+  function quoteStatus() {
+    const fresh=usefulQuotes(), divine=quoteMap()['Divine Orb'];
+    activeCount=fresh.length;
+    $('market').textContent = [market.league || 'Offline',
+      fresh.length ? `${fresh.length} fresh quotes` : 'Manual prices · reopen from overlay to refresh',
+      divine ? '1 div ≈ '+amount(divine) : '',Object.keys(overrides).length ? 'Manual overrides active':''].filter(Boolean).join('   ·   ');
+  }
+  function load(item,example='',review=null) {
+    spec=structuredClone(item);
+    pool=poolOf(spec.pool);
+    index=new Map(Crafter.allMods(pool).map(m=>[m.id,m]));
+    draft=review;
+    $('pool').value=spec.pool;
+    $('base').innerHTML=options(pool.bases,'Generic base');
+    for (const id of ['base','level','rarity',...fields]) $(id).value=spec[id]??'';
+    for (const id of controls) $(id).checked=!!spec[id];
+    $('examples').value=example;
+    $('filter').value=''; $('status').value='';
+    tab('outcomes');
+    renderItem();
+    calculate();
+  }
+  function example(e) {
+    const [title,name,base,rarity,mods,targets]=e;
+    log=[];
+    load({...blank(name),base,rarity,mods,targets},title);
+  }
+  function edited() {
+    $('examples').value='';
+    for (const id of ['base','rarity']) spec[id]=$(id).value;
+    for (const id of ['level',...fields]) spec[id]=$(id).value===''?null:Number($(id).value);
+    for (const id of controls) spec[id]=$(id).checked;
+    renderItem();
+    calculate(180);
+  }
+  function resetValue() {
+    fields.slice(0,3).forEach(id=>{$(id).value='';});
+    log=[];
+  }
+  $('examples').onchange=()=>{if ($('examples').value) example(examples[$('examples').selectedIndex-1]);};
+  $('clear').onclick=()=>{log=[];load(blank(pool.name));};
+  $('pool').onchange=()=>{log=[]; load(blank($('pool').value));};
+  for (const id of ['base','rarity','level']) $(id).onchange=()=>{resetValue();edited();};
+  for (const id of fields) $(id).oninput=edited;
+  for (const id of controls) $(id).onchange=edited;
+  $('refresh').onclick=edited;
+  $('addMod').onclick=()=>choose('mods');
+  $('addTarget').onclick=()=>choose('targets');
+  function showBand() {
+    const band=spec.level<75?'<75':spec.level<80?'75-79':spec.level>=83?'83+':String(spec.level);
+    const b = market.bases?.[spec.base]?.[band];
+    $('band').innerHTML = b && spec.rarity==='Normal' && Date.now() - Date.parse(b.Day) < 3*86400000 ?
+      `<p>POE2WAY · Normal iLvl ${esc(band)} · ${b.Listings} listings, ${esc(b.From)} to ${esc(b.Day)}.</p>
+      <button class="text" id="median">Use ${amount(b.Exalted)} listing median</button>`:'';
+    if ($('median')) $('median').onclick=()=>{$('now').value=b.Exalted;edited();};
+    const matched=fields.slice(0,3).filter(k=>spec[k]!=null).length;
+    $('valuation').textContent = matched===3?'Comparing net profit with selling now. Only priced routes qualify.':
+      matched ? `Enter ${3-matched} more value${matched===2?'':'s'} for a profit estimate.` :
+      'Use a conservative exit price for every failed branch. Check comparable rare listings yourself.';
+  }
+  function renderItem() {
+    const occupied=spec.mods.map(k=>index.get(k));
+    const slots=Crafter.caps(pool,spec.base,spec.rarity);
+    $('slots').textContent=['prefix','suffix'].map((s,i)=>`${occupied.filter(m=>m.side===s).length}/${slots[i]} ${i?'S':'P'}`).join('   ·   ');
+    for (const kind of ['mods','targets']) {
+      const current=kind==='mods';
+      $(kind).innerHTML=spec[kind].map(id=>{
+        const m=index.get(id), met=!current&&occupied.some(x=>Crafter.meets(x,m));
+        const required=spec.targets.includes(id);
+        const covered=spec.targets.some(t=>Crafter.sameGroup(m,index.get(t)));
+        const toggles=['fractures','crafted'].map(k=>
+          `<label><input type="checkbox" data-flag="${k}" data-id="${id}" ${spec[k].includes(id)||(!m.weight&&k==='crafted')?'checked':''} ${!m.weight&&k==='crafted'?'disabled':''}> ${k==='fractures'?'Fractured':'Crafted'}</label>`).join('');
+        return `<div class="mod">
+          <span class="tier ${m.side}">${m.weight?'T'+m.tier:'Ess.'}</span>
+          <div><button class="text" data-edit="${id}">${esc(m.text).replace('\n',' · ')}</button>
+            <small>${met?'<span class="mint">✓ Met · </span>':''}${m.side} · ${esc(m.name)} · lvl ${m.level}</small>
+            ${current?`<div class="flags">${toggles}
+              <label title="Include this tier as a target"><input type="checkbox" data-keep="${id}" ${required?'checked':''} ${covered&&!required?'disabled':''}> Keep tier</label></div>`:''}</div>
+          <button class="delete" aria-label="Remove ${esc(m.name)}" data-delete="${id}">×</button>
+        </div>`;
+      }).join('') || `<p>${current?'No explicit modifiers entered.':'Select the tiers you need to keep or roll.'}</p>`;
+      $(kind).onclick=e=>{
+        const {edit,flag,id,keep,delete:del}=e.target.dataset;
+        if (keep) {
+          spec.targets=e.target.checked?[...spec.targets,keep]:spec.targets.filter(x=>x!==keep);
+          $('win').value='';
+          edited();
+        }
+        if (edit) choose(kind,edit);
+        if (del) {
+          spec[kind]=spec[kind].filter(x=>x!==del);
+          if (current) clearFlags(del);
+          resetValue();edited();
+        }
+        if (flag) {
+          spec[flag]=e.target.checked?[...spec[flag],id]:spec[flag].filter(x=>x!==id);
+          edited();
+        }
+      };
+    }
+    $('review').innerHTML=draft?`<div class="notice"><strong>Confirm copied affixes</strong>
+      <p>Check every explicit line, tier, fracture and crafted flag. Resolve the lines below manually. Leave unsupported items out.</p>
+      ${[...draft.warnings,...draft.lines].map(t=>`<div>${esc(t)}</div>`).join('')}
+      <button id="accept" class="full">All affixes verified</button></div>`:'';
+    if (draft) $('accept').onclick=()=>{draft=null;edited();};
+    showBand();
+    $('history').innerHTML=log.length?`<div class="line"><details><summary>${log.length} recorded steps · ${log.some(x=>x.fee==null)?'cost incomplete':amount(log.reduce((n,l)=>n+l.fee,0))} spent</summary>
+      ${log.map((l,i)=>`<p>${i+1}. ${esc(l.name)} · ${amount(l.fee)} → ${esc(l.text)}</p>`).join('')}</details>
+      <button class="tiny" id="undo">Undo last roll</button></div>`:'';
+    if ($('undo')) $('undo').onclick=()=>load(log.pop().before);
+  }
+  function clearFlags(id) {
+    for (const key of ['fractures','crafted']) spec[key]=spec[key].filter(x=>x!==id);
+  }
+  function choose(kind,old) {
+    modal(kind==='mods'?'Current modifier':'Target tier',`<p>${esc(pool.name)} · T1 is best. Choose the exact current tier or the lowest target you will accept.</p>
+      <div class="line filters"><input id="find" type="search" placeholder="Stat, name, tag, group or T1…" aria-label="Modifier search"><select id="side"><option value="">Both sides</option><option>prefix</option><option>suffix</option></select></div>
+      <div id="choices" class="choices"></div>`);
+    const mods=[...index.values()];
+    if (old) $('find').value=index.get(old).groups[0];
+    function list() {
+      const words=$('find').value.trim().toLowerCase().split(/\s+/);
+      $('choices').innerHTML=mods.filter(m=>{
+        const search=[m.text,m.name,...m.tags,...m.groups,'T'+m.tier,m.side].join(' ').toLowerCase();
+        return (!$('side').value || $('side').value===m.side) && words.every(w=>search.includes(w));
+      }).map(m=>{
+        const conflict=spec[kind].some(k=>k!==old && Crafter.prevents(index.get(k),m)&&Crafter.prevents(m,index.get(k)));
+        const essence=pool.replacements.find(e=>e.mod.id===m.id);
+        const reason = m.level>spec.level?' · Above item level':conflict?' · Group already selected':'';
+        return `<button class="pick" data-choice="${m.id}" ${reason?'disabled':''}>${htmlMod(m)}
+          <small>${m.side} · ${esc(essence?.name||m.name)} · lvl ${m.level} ${m.weight?'· weight '+m.weight:''}${reason}</small>
+          <small>${esc(m.groups.join(' / '))} · ${esc(m.tags.join(', '))}</small></button>`;
+      }).join('')||'<p>No matching modifiers in this pool.</p>';
+    }
+    $('find').oninput=list; $('side').onchange=list; list(); $('find').focus();$('find').select();
+    $('choices').onclick=e=>{
+      const id=e.target.closest('[data-choice]')?.dataset.choice;
+      if (!id) return;
+      if (old) {
+        spec[kind][spec[kind].indexOf(old)]=id;
+        if (kind==='mods') clearFlags(old);
+      } else spec[kind].push(id);
+      if (kind==='mods' && $('rarity').value==='Normal') $('rarity').value='Magic';
+      close();resetValue();edited();
+    };
+  }
+
+
+  const workerUrl=typeof Worker==='function' && URL.createObjectURL ?
+      URL.createObjectURL(new Blob([$('engine').textContent],{type:'text/javascript'})) : null;
+  const warning = t => `<div class="notice">${esc(t)}</div>`;
+  function calculate(delay=0) {
+    clearTimeout(debounce);
+    if (worker) { worker.terminate(); worker=null; }
+    quoteStatus();
+    plan=null; view=0;
+    $('branches').hidden=true;
+    const invalid=draft?'Review the imported item before planning.':Crafter.check(pool,spec);
+    if (invalid) {
+      $('result').innerHTML=`<section><h2>Check the item</h2><p>${esc(invalid)}</p></section>`;
+      return;
+    }
+    if (/^(Claws|Flails|One Hand Axes|Two Hand Axes)$/.test(pool.name)) {
+      $('result').innerHTML='<section><h2>Reference only</h2><p>Current league availability is unverified for this class. Use the picker to inspect the data.</p></section>';
+      return;
+    }
+    $('result').innerHTML='<section><h2>Calculating branches…</h2><p>Checking blockers, available tiers and follow-up costs.</p></section>';
+    debounce=setTimeout(()=>{
+      const request={pool,spec:{...spec,prices:{...quoteMap(),...overrides}}};
+      const local=()=>{
+        try { plan=Crafter.solve(request.pool,request.spec); }
+        catch (error) { plan={error:error.message}; }
+        renderPlan();
+      };
+      if (!workerUrl) return local();
+      try { worker=new Worker(workerUrl); }
+      catch { return local(); }
+      const running=worker;
+      worker.onerror=()=>{
+        if (worker!==running) return;
+        running.terminate();worker=null;
+        local();
+      };
+      worker.onmessage=({data})=>{
+        if (worker!==running) return;
+        running.terminate();worker=null;
+        plan=data; renderPlan();
+      };
+      running.postMessage(request);
+    },delay);
+  }
+  const metric=(title,number,color='')=>`<div><small>${title}</small><b class="${color}">${number}</b></div>`;
+  const gain=x=>x==null?'—':(x>0?'+':'')+amount(x);
+  function routePreview(a) {
+    let steps='', n=0;
+    for (let x=a.path;x;x=x.then) {
+      const m=index.get(x.add), removed=index.get(x.remove);
+      steps+='<tr><td>'+ ++n +'</td><td>'+esc(x.name)+'<small>'+amount(x.fee)+'</small></td><td>'+
+        (removed?'<small>Lose '+esc(removed.groups.join(' / '))+'</small>':'')+
+        (m?htmlMod(m):'Removal only')+'</td><td class="num">'+pct(x.odds)+'</td></tr>';
+    }
+    return n>1?'<details><summary>One successful path · '+n+' steps</summary><p>Each percentage applies to the example roll at that step. The overall finish chance includes all successful paths. Record your actual results below.</p>'+
+      table(['Step','Use','Example result','Odds'],steps)+'</details>':'';
+  }
+  function renderPlan() {
+    if (plan.error || plan.complete) {
+      $('result').innerHTML=`<section class="hero"><div class="eyebrow">${plan.error?'Check assumptions':'Finished'}</div>
+        <h2 class="decision">${esc(plan.error||'Target met · stop crafting')}</h2><p>${esc(plan.why||'')}</p></section>`;
+      return;
+    }
+    const a=plan.actions[view], no=a==null, stop=plan.stop && view===0;
+    const unpriced=plan.missing.length && (plan.profit||spec.limit!=null);
+    const label=view?'Alternative action':stop?'Stop here':plan.obstacle?'Rescue attempt':'Next step';
+    const nav=`<div class="line"><span class="eyebrow ${stop?'red':''}">${label} · ${plan.profit?'Expected profit':'Finish chance'}</span>
+      ${view?'<button id="back" class="text">Back to best route</button>':'<button class="text" id="pin">Save craft ＋</button>'}</div>`;
+    const headline=stop ? plan.profit && a?.p ? 'Sell now' : 'Pause this route' : a.name;
+    let detail=stop?`<p>${esc(plan.why)}</p>`:'';
+    if (a) {
+      const hit = a.rows.filter(r=>r.status==='Finish'||r.status==='Hit').reduce((n,r)=>n+r.prob,0);
+      const pass=Math.max(0,1-a.dead-hit);
+      const hitText=a.rows.some(r=>r.remove)?'Favourable roll':'Target hit now';
+      detail+=`<p>${stop?`Best attempt reviewed · ${esc(a.name)}. `:''}${esc(a.note)}</p>
+        <div class="metrics">
+          ${metric('Finish all targets',pct(a.p),'mint')}
+          ${metric('This step',amount(a.fee))}
+          ${metric('Expected spend',amount(a.mean))}
+          ${plan.profit?metric('Net vs selling',gain(a.edge),a.edge>0?'mint':'red'):metric('Max route cost',amount(a.max))}
+        </div>
+        ${plan.profit?`<div class="summary"><span>Break-even sale <b>${a.even==null?'Unreachable':amount(a.even)}</b></span><span>Max spend <b>${amount(a.max)}</b></span><span>Chance to beat selling <b>${pct(a.outperform)}</b></span></div>`:''}
+        <div class="track" aria-hidden="true"><span style="width:${100*hit}%"></span><span style="width:${100*pass}%"></span><span style="width:${100*a.dead}%"></span></div>
+        <div class="summary"><span class="mint">${hitText} ${pct(hit)}</span><span class="gold">Other playable ${pct(pass)}</span><span class="red">Stop on roll ${pct(a.dead)}</span></div>`;
+      if (!plan.profit) detail+=`<p class="dim">Odds only. Enter sale values to check whether the extra chance is worth buying.</p>`;
+      if (a.mean==null) detail+=warning('At least one currency price is missing. Open Currency prices to enter costs.');
+      detail+=routePreview(a);
+    }
+    if (spec.astrid) detail+=warning('Two crafted slots assumed. Include the permanently socketed Astrid’s Creativity in your item values.');
+    if (log.length && spec.now==null && spec.win!=null) detail+=warning('Recheck the sell-now value of this roll before spending more. Until then this comparison uses odds only.');
+    if (a?.rows.some(r=>r.remove)) detail+=warning('This step can remove a modifier. Mark every tier you need to keep as a target. Check the loss branches before using it.');
+    if (plan.obstacle && plan.obstacle!==plan.why) detail+=warning(plan.obstacle+' Only one rescue is included.');
+    if (plan.obstacle && !spec.repair) detail+='<button class="full" id="rescue">Compare one rescue attempt</button>';
+    if (unpriced) detail+=warning(`${plan.missing.length} missing currency price(s) excluded from the comparison. Check Currency prices.`);
+    if (plan.overLimit) detail+=warning('Some actions exceed your per-step cap.');
+    if (log.length && log.at(-1).stop && !plan.complete)
+      detail=warning('The prior route stopped on this result. Any new attempt is a separate decision. Recheck what this item can sell for.')+detail;
+    $('result').innerHTML=`<section class="hero ${stop?'stop':''}">${nav}<h2 class="decision">${esc(headline)}</h2>${detail}
+      <small>Estimated from community weights · ${plan.states.toLocaleString()} follow-up states · ${esc(spec.base||spec.pool)} · iLvl ${spec.level}</small></section>`;
+    if ($('pin')) $('pin').onclick=pin;
+    if ($('rescue')) $('rescue').onclick=()=>{$('repair').checked=true;edited();};
+    if ($('back')) $('back').onclick=()=>selectAction(0);
+    $('branches').hidden=no;
+    if (no) return;
+    renderRolls();
+    $('alternatives').innerHTML=`<p>Compare the whole route after each possible first action. Select a row to inspect its rolls. Each later step adapts to the result.</p>`+
+      table(['First action','Cost','Finish','Mean cost','Net gain',''],plan.actions.map((x,i)=>`
+        <tr class="${i===view?'selected':''}"><td>${esc(x.name)}<small>${esc(x.note)}</small></td>
+        <td class="num">${amount(x.fee)}</td><td class="num">${pct(x.p)}</td><td class="num">${amount(x.mean)}</td>
+        <td class="${x.edge==null?'':x.edge>0?'mint':'red'} num">${gain(x.edge)}</td>
+        <td><button class="tiny" data-action="${i}">View</button></td></tr>`).join(''));
+    $('blocks').innerHTML=`<p>Each explicit modifier blocks every overlapping group. Tags describe the modifier and can overlap freely. Full sides and level filters remove additional tiers.</p>`+
+      table(['Current affix','Blocks these groups','Tags','Tiers blocked'],spec.mods.map(id=>{
+        const m=index.get(id);
+        const count=pool.mods.filter(x=>x.level<=spec.level&&Crafter.prevents(m,x)).length;
+        const extra=m.blocks?'<small>Also prevents later rolls of '+esc([...new Set(pool.mods.filter(x=>m.blocks.includes(x.family)).flatMap(x=>x.groups))].join(', '))+'</small>':'';
+        return `<tr><td>${htmlMod(m)}</td><td>${esc(m.groups.join(', '))}${extra}</td><td>${esc(m.tags.join(', ')||'—')}</td><td>${count}</td></tr>`;
+      }).join(''))+
+      `<p>Eligible natural tier weights at this item level, before side caps and currency floors</p>`+
+      table(['Side','Initial weight','After existing groups','Removed'],['prefix','suffix'].map(side=>{
+        const natural=pool.mods.filter(m=>m.side===side&&m.level<=spec.level);
+        const sum=rows=>rows.reduce((n,r)=>n+r.weight,0);
+        const start=sum(natural), after=sum(natural.filter(m=>!spec.mods.some(id=>Crafter.prevents(index.get(id),m))));
+        return `<tr><td>${side}</td><td>${start}</td><td>${after}</td><td>${start-after}</td></tr>`;
+      }).join(''));
+  }
+  function renderRolls() {
+    const a=plan?.actions?.[view];
+    if (!a) return;
+    const term=$('filter').value.trim().toLowerCase(), status=$('status').value;
+    const priority=['Finish','Hit','Continue','Stop'];
+    const rows=a.rows.map((r,i)=>({...r,i})).filter(r=>{
+      if (status && status!==r.status) return false;
+      const words=[r.add,r.remove].filter(Boolean).map(id=>{
+        const m=index.get(id);return [m.name,m.text,m.side,'T'+m.tier,...m.tags,...m.groups].join(' ');
+      }).join(' ').toLowerCase();
+      return term.split(/\s+/).every(w=>words.includes(w));
+    }).sort((a,b)=>priority.indexOf(a.status)-priority.indexOf(b.status)||b.prob-a.prob);
+    $('rolls').innerHTML=`<p>${rows.length} of ${a.rows.length} rolls · ${pct(rows.reduce((s,r)=>s+r.prob,0))} combined. Record the actual outcome to replan.</p>`+
+      table(['Roll','Odds','What to do next',''],rows.map(r=>{
+        const m=index.get(r.add), gone=index.get(r.remove);
+        return `<tr><td class="outcome">${gone?`<small class="red">Lose ${esc(gone.name)} · ${esc(gone.text)}</small>`:''}
+          ${m?`${htmlMod(m)}<small>${esc(m.name)} · ${m.side} · lvl ${m.level}${r.fracture?' · fractured':''}${r.crafted?' · crafted':''}</small>`:'Remove only'}</td>
+          <td class="num">${pct(r.prob)}<small>${r.weight?`${r.weight} / ${r.total}`:'Fixed'}${r.removals>1?` × 1/${r.removals}`:''}</small></td>
+          <td class="next"><b class="${r.status}">${r.status}</b> ${r.p && r.status!=='Finish'?`· ${esc(r.next)}`:''}
+          <small>${esc(r.why||`${pct(r.p)} to finish · ${amount(r.mean)} expected`)}</small></td>
+          <td><button class="tiny" data-roll="${r.i}">Record</button></td></tr>`;
+      }).join(''));
+  }
+  function selectAction(i) {
+    view=i;$('filter').value='';$('status').value='';tab('outcomes');renderPlan();
+    $('result').scrollIntoView({block:'start'});
+  }
+  function tab(id) {
+    for (const b of document.querySelectorAll('[data-tab]')) {
+      $(b.dataset.tab).hidden=b.dataset.tab!==id;
+      b.classList.toggle('active',b.dataset.tab===id);
+    }
+  }
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+  $('status').onchange=renderRolls;
+  $('filter').oninput=renderRolls;
+  $('alternatives').onclick=e=>{if (e.target.dataset.action!=null) selectAction(+e.target.dataset.action);};
+  $('rolls').onclick=e=>{
+    if (e.target.dataset.roll==null || !plan) return;
+    const a=plan.actions[view], r=a.rows[+e.target.dataset.roll];
+    const text=[r.remove?'Lost '+index.get(r.remove).text:'',r.add?index.get(r.add).text:''].filter(Boolean).join(' · ');
+    log.push({before:structuredClone(spec),name:a.name,fee:a.fee,text,stop:r.status==='Stop'});
+    if (r.remove) {
+      spec.mods=spec.mods.filter(id=>id!==r.remove);
+      clearFlags(r.remove);
+    }
+    if (r.add) {
+      spec.mods.push(r.add);
+      if (r.crafted) spec.crafted.push(r.add);
+      if (r.fracture) spec.fractures.push(r.add);
+    }
+    spec.rarity=r.rarity;
+    // At a new decision point, never assume a salvage price is the sale value.
+    if (plan.profit) spec.now=null;
+    if (r.status==='Stop' || r.remove) spec.repair=false;
+    load(spec);
+    $('history').scrollIntoView({block:'start'});
+  };
+
+
+  function reviewCopy({warnings,lines,...item},targets=[]) {
+    log=[];
+    load({...blank(item.pool),...item,targets},'',{warnings,lines});
+    $('review').scrollIntoView({block:'center'});
+  }
+  function pasteDialog(text='',error='') {
+    modal('Import copied item',`<p>Hover an identified item in PoE2, copy it, then paste the English text here. Advanced text helps separate hybrid modifiers. The item text is parsed locally.</p>
+      <textarea id="copied" placeholder="Item Class: One Hand Swords&#10;Rarity: Rare&#10;…" maxlength="65536" aria-label="Copied item text"></textarea>
+      <div id="issue"></div><button class="primary full" id="read">Review affixes</button>`);
+    $('copied').value=text;
+    if (error) $('issue').innerHTML=warning(error);
+    $('copied').focus();
+    $('read').onclick=()=>{
+      const item=CraftImport.parse($('copied').value,data);
+      if (item.error) { $('issue').innerHTML=warning(item.error); return; }
+      close();
+      reviewCopy(item,!$('examples').value && item.pool===spec.pool ? spec.targets : []);
+    };
+  }
+  $('paste').onclick=()=>pasteDialog();
+  $('marketButton').onclick=()=>{
+    const names=Crafter.currencyNames(pool).filter(n=>!n.includes('Homogenising')||spec.homogeneous);
+    const fresh=quoteMap();
+    modal('Currency prices',`<p>Prices for ${esc(market.league||'manual planning')} in Exalted Orbs. Open Master Crafter from the overlay again for a new snapshot. Blank overrides use fresh quotes only. Overrides last until you close or reload this page.</p>
+      <input id="currencySearch" type="search" placeholder="Filter currencies…" aria-label="Currency search">
+      <div class="choices">${names.map((name,i)=>{
+        const q=market.quotes?.[name];
+        const source=q?`${q.source} · ${new Date(q.at).toLocaleString()}`:'No quote';
+        const info=name==='Exalted Orb'?'Unit of account':fresh[name]?source:q?'Expired · '+source:'No current quote';
+        return `<label class="priceLine"><span>${esc(name)}<small>${esc(info)}</small></span>
+          <input type="number" min="0" step="any" data-price="${i}" placeholder="${name==='Exalted Orb'?'1':fresh[name]?+fresh[name].toPrecision(5):'—'}" ${name==='Exalted Orb'?'disabled':''} value="${overrides[name]??''}"></label>`;
+      }).join('')}</div><div id="issue"></div>
+      <div class="line"><button id="restore" class="text">Clear all overrides</button><button class="primary" id="apply">Apply prices</button></div>`);
+    $('currencySearch').oninput=()=>{
+      const term=$('currencySearch').value.trim().toLowerCase();
+      document.querySelectorAll('[data-price]').forEach(el=>{
+        el.parentElement.style.display=names[el.dataset.price].toLowerCase().includes(term)?'grid':'none';
+      });
+    };
+    $('restore').onclick=()=>{overrides={};close();calculate();};
+    $('apply').onclick=()=>{
+      const inputs=[...document.querySelectorAll('[data-price]')];
+      if (inputs.some(el=>el.validity.badInput || (el.value && !(el.valueAsNumber>0)))) {
+        $('issue').innerHTML=warning('Enter a positive cost or leave the override blank.');return;
+      }
+      for (const el of inputs) {
+        const key=names[el.dataset.price];
+        if (el.value) overrides[key]=el.valueAsNumber;
+        else delete overrides[key];
+      }
+      close();calculate();
+    };
+  };
+  $('comps').onclick=()=>{
+    modal('Price from comparable listings',`<p>Use three or more plausible listings for one outcome, separated by commas or lines. Add ex or div to each number. Exclude duplicates and outliers. Asking prices can overstate actual sales.</p>
+      <div class="fields"><label class="field">Apply to<select id="destination"><option value="win">Finished</option><option value="now">Sell now</option><option value="miss">Failed exit</option></select></label>
+      <label class="field">Discount for resale (%)<input id="discount" type="number" min="0" max="100" step="any" value="0"></label></div>
+      <p id="divInfo"></p><textarea id="listings" placeholder="3 div, 990 ex, 3.5 div" aria-label="Listing prices"></textarea>
+      <div id="stats"></div>`);
+    function summarize() {
+      const div=quoteMap()['Divine Orb'];
+      $('divInfo').textContent=div?'1 div ≈ '+amount(div):'No fresh Divine Orb quote. Enter amounts in ex.';
+      const raw=$('listings').value.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean);
+      const discounts=$('discount').valueAsNumber;
+      const prices=raw.map(s=>{
+        const m=s.match(/^(\d+(?:\.\d+)?)\s*(ex|div)$/i);
+        return m ? Number(m[1])*(m[2].toLowerCase()==='div'?div:1) : NaN;
+      }).sort((a,b)=>a-b);
+      if (prices.length<3 || prices.some(x=>!Number.isFinite(x)||x<=0) || !(discounts>=0&&discounts<=100)) {
+        $('stats').innerHTML='<p>Enter at least three positive prices with units and a discount from 0 to 100.</p>';return;
+      }
+      function quantile(q) {
+        const pos=q*(prices.length-1), i=Math.floor(pos);
+        return (prices[i]+(pos-i)*(prices[i+1]-prices[i]))*(1-discounts/100);
+      }
+      const low=quantile(.25), mid=quantile(.5);
+      $('stats').innerHTML=`<p>${prices.length} listing prices after discount</p><div class="line">
+        <button id="low">Use 25th percentile · ${amount(low)}</button><button id="mid">Use median · ${amount(mid)}</button></div>`;
+      const use=value=>{
+        if (div!==quoteMap()['Divine Orb']) {summarize();return;}
+        $($('destination').value).value=Number(value.toFixed(4));close();edited();
+      };
+      $('low').onclick=()=>use(low);
+      $('mid').onclick=()=>use(mid);
+    }
+    $('listings').oninput=summarize;$('discount').oninput=summarize;summarize();
+  };
+  $('trade').onclick=async()=>{
+    let url='https://www.pathofexile.com/trade2';
+    if (market.league&&spec.base&&typeof CompressionStream!=='undefined') {
+      const query={status:{option:'securable'},type:spec.base,stats:[{type:'and',filters:[]}]};
+      const zipped=new Blob([JSON.stringify(query)]).stream().pipeThrough(new CompressionStream('gzip'));
+      const bytes=new Uint8Array(await new Response(zipped).arrayBuffer());
+      const token=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+      url+='/search/poe2/'+encodeURIComponent(market.league)+'/'+token;
+    }
+    modal('Check comparable listings',`<p>Check the same base, item level, sockets, fractures and other valuable modifiers. Apply these tier thresholds on the trade site.</p>
+      ${spec.targets.map(id=>`<p>${htmlMod(index.get(id))}</p>`).join('')}
+      <p>Use realistic net resale estimates for the current item, a finished item and a failed outcome. Exclude outliers and check listing age.</p>
+      <a href="${esc(url)}" target="_blank" rel="noopener">Open official trade for ${esc(spec.base||'this league')} ↗</a>`);
+  };
+  function pin() {
+    const a=plan.actions[0];
+    const label=[spec.base||spec.pool,...spec.targets.map(k=>index.get(k).name)].join(' · ');
+    modal('Save this craft',`<p>Save a comparison snapshot locally in this browser. Only selections and values are stored. Reload the craft to reprice it.</p>
+      <label class="field">Name<input id="label" maxlength="100" value="${esc(label.slice(0,100))}"></label>
+      <button class="primary full" id="save">Save comparison</button>`);
+    $('save').onclick=()=>{
+      saved.push({title:$('label').value||label,spec:structuredClone(spec),p:a?.p??0,edge:a?.edge??null,mean:a?.mean??null,
+        name:plan.stop?'Stop':a.name,date:new Date().toLocaleString()});
+      saveBook();book();
+    };
+  }
+  function book() {
+    const entries=saved.map((s,i)=>({...s,i})).sort((a,b)=>(b.edge??-Infinity)-(a.edge??-Infinity)||b.p-a.p);
+    modal('Saved crafts',`<p>${esc(market.league||'Offline')} · Historical estimates ranked by gain over selling now. Load a craft to recalculate with the current prices. Check the three sale values again.</p>
+      ${!storageOK?warning('Browser storage unavailable. Saved crafts last only until this tab closes.'):''}
+      ${saved.length?table(['Craft','Finish','Mean cost','Net gain',''],entries.map(s=>`
+      <tr><td><button class="text" data-load="${s.i}">${esc(s.title)}</button><small>${esc(s.date)} · ${esc(s.name)}</small></td>
+        <td>${pct(s.p)}</td><td>${amount(s.mean)}</td><td class="${s.edge>0?'mint':''}">${gain(s.edge)}</td>
+        <td><button class="tiny" data-drop="${s.i}">Remove</button></td></tr>`).join('')):'<p>Use Save craft at the top of a plan to compare it here.</p>'}`);
+  }
+  $('compare').onclick=book;
+  $('body').addEventListener('click',e=>{
+    const {load:pick,drop}=e.target.dataset;
+    if (pick!=null) {log=[];close();load(saved[pick].spec);}
+    if (drop!=null) {saved.splice(+drop,1);saveBook();book();}
+  });
+  $('count').textContent=saved.length;
+  if (typeof market.item==='string') {
+    const item=CraftImport.parse(market.item,data);
+    if (item.error) {
+      load(blank(data.pools[0].name));
+      pasteDialog(market.item,item.error);
+    } else reviewCopy(item);
+  } else example(examples[0]);
+  // An open offline file must not keep showing an expired profit recommendation.
+  function updateAge() {
+    if (activeCount!==usefulQuotes().length) {showBand();calculate();}
+  }
+  setInterval(updateAge,15000);
+  document.addEventListener('visibilitychange',updateAge);
+
+})();

@@ -12,6 +12,8 @@ Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, s
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
 
+Open the **[Master Crafter](docs/Guide.md#master-crafter)** tab or tray menu entry. Copy gear in game with **Ctrl+C**, press **Ctrl+V** in the overlay, then choose **Plan this item**. The local dashboard works offline with manual prices. Set your league in **Price check** before opening it for current exchange quotes. See the [sword walkthrough and ten crafting cases](docs/CraftingFieldNotes.md).
+
 The installer is unsigned, so Windows may show an unknown publisher warning. Each [release](https://github.com/PyNoki/Poe2-Overlay/releases) includes a SHA-256 checksum for its installer.
 
 | Shortcut | Action |
@@ -21,6 +23,7 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | **F5** | Find the vendor search box and open [saved filters](docs/Guide.md#vendor-filters) |
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
+| **Ctrl+V** in the overlay | Paste into **Master Crafter** or the active **Price check** tab. Editable fields retain ordinary paste. |
 
 These are the default shortcuts. Open **Settings → Game shortcuts** to change the scan key or choose a separate key for verifying a hovered slot. To troubleshoot, repeat the issue with PoE2 focused, then open **[Debug Log](docs/Guide.md#debug-log) → Copy log** before exiting.
 
@@ -49,6 +52,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 - While PoE2 has focus, the plain scan shortcut has a backup that uses Windows keyboard events and key state. It checks the selected function key, modifiers and, during Ritual verification, Ctrl+C. It never records typed text. Turn off **Use F6 without Ctrl+Alt** under **Settings → Game shortcuts** to use the combination alone.
 - Item checks use copied item text. If Windows reports neither a shortcut nor a clipboard owner, the overlay can check a fresh change while PoE2 has focus and the pointer stays over a known uncertain stash stack or a highlighted, uncertain Ritual reward. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
+- Master Crafter writes its self-contained dashboard and price snapshot to `%LOCALAPPDATA%\Poe2Overlay\MasterCrafter.html`. **Plan this item** includes the item text up to any trade note in that local file. Reopening the planner with an empty preview replaces the file without an item. Craft planning does not send pasted text to pricing services. Saved comparisons use browser storage. Choosing the official trade link opens a base search for the selected league. Modifier odds use [Craft of Exile](https://beta.craftofexile.com/?game=poe2) data and [community weight estimates](https://poe2db.tw/us/weightings).
 - **Debug Log** keeps the latest 400 events in memory. You choose whether to copy or save the text. It excludes screenshots, clipboard contents, chat messages, file paths and account names.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
 - The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials. When you choose to update, it checks the selected version, installer size and SHA-256 digest against GitHub's release data. The installer is unsigned.
@@ -57,7 +61,7 @@ This is an unofficial community project. Review [Grinding Gear Games’ develope
 
 ## Build and release
 
-On Windows x64, run these commands from the repository root in PowerShell. The build uses the .NET Framework compiler and Windows metadata. Only the packaging step requires [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads).
+On Windows x64, run these commands from the repository root in PowerShell. The build uses the .NET Framework compiler and Windows metadata. The offline tests and crafting data generator use Node.js 18 or newer. Only the packaging step requires [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads).
 
 ```powershell
 .\Build.ps1

@@ -1,5 +1,5 @@
 # This working directory can also hold private settings, captures, and other projects.
-# Only publish source, build scripts, docs and the three embedded data files.
+# Only publish source, build scripts, docs and embedded data files.
 /*
 !/.gitignore
 !/.gitattributes
@@ -17,14 +17,24 @@
 !/src/Resources/FilterBases.tsv
 !/src/Resources/GroundItems.tsv
 !/src/Resources/Ritual.idx
+!/src/Resources/CraftData.json
+!/src/Crafting/
+/src/Crafting/*
+!/src/Crafting/*.js
+!/src/Crafting/*.html
+!/src/Crafting/*.css
 !/Tests/
 /Tests/*
 !/Tests/*.cs
 !/Tests/RunTests.ps1
+!/Tests/CraftTest.js
+!/Tests/CraftVerification.js
+!/Tests/CraftImport.js
 !/Tools/
 /Tools/*
 !/Tools/BuildRitualIndex.cs
 !/Tools/NewOverlayIcon.ps1
+!/Tools/BuildCraftData.mjs
 !/Installer/
 /Installer/*
 !/Installer/*.iss

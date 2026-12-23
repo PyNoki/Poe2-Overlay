@@ -176,6 +176,8 @@ internal sealed class PriceCheckPanel : UserControl
     private readonly ComboBox leaguePicker;
     private readonly Button openTrade;
     private readonly Button copyTerm;
+    private readonly Button craft;
+    internal event Action<Poe2ClipboardItem> CraftRequested;
     private readonly Label heading;
     private readonly Label summary;
     private readonly Label price;
@@ -299,6 +301,10 @@ internal sealed class PriceCheckPanel : UserControl
         copyTerm.Enabled = false;
         copyTerm.Click += delegate { CopySearchTerm(); };
         tradeActions.Controls.Add(copyTerm);
+        craft = MakeButton("Master Crafter");
+        craft.Enabled = false;
+        craft.Click += delegate { if (item != null && CraftRequested != null) CraftRequested(item); };
+        tradeActions.Controls.Add(craft);
         footer.Controls.Add(tradeActions, 0, 0);
         status = MakeLabel("For rare gear, compare matching modifiers in PoE2's Market.", Muted);
         footer.Controls.Add(status, 0, 1);
@@ -325,7 +331,13 @@ internal sealed class PriceCheckPanel : UserControl
             ClearItem("The clipboard is busy. Try Read copied item again.");
             return;
         }
+        ShowItem(parsed);
+    }
+
+    internal void ShowItem(Poe2ClipboardItem parsed)
+    {
         item = parsed;
+        craft.Enabled = true;
         DebugLog.Write("Price check", item.HasMarketEstimate
             ? "Copied item recognized. Checking league and price."
             : "Copied item recognized. This item requires manual trade comparison.");
@@ -411,6 +423,7 @@ internal sealed class PriceCheckPanel : UserControl
         details.Clear();
         openTrade.Enabled = false;
         copyTerm.Enabled = false;
+        craft.Enabled = false;
         status.Text = message;
     }
 

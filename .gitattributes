@@ -6,3 +6,7 @@
 *.yml text eol=lf
 *.tsv text eol=lf
 *.idx binary
+/src/Resources/CraftData.json text eol=lf
+/src/Crafting/* text eol=lf
+/Tools/BuildCraftData.mjs text eol=lf
+/Tests/Craft*.js text eol=lf

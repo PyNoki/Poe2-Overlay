@@ -1,0 +1,348 @@
+// Pure, deterministic finite-horizon planner. Also runs in a browser worker and in Node tests.
+const Crafter = (() => {
+  'use strict';
+  const sides = ['prefix','suffix'];
+  const direction = ['Sinistral','Dextral'];
+  const orbNames = ['Orb of Transmutation','Orb of Augmentation','Regal Orb','Exalted Orb','Chaos Orb'];
+  const grades = ['', 'Greater ', 'Perfect '];
+  const omen = (side, type) => 'Omen of ' + direction[side] + ' ' + type;
+  const sameGroup = (a,b) => a.family === b.family || a.groups.some(g => b.groups.includes(g));
+  // Some spell-level prefixes change later spawn eligibility only in one direction.
+  const prevents = (held,roll) => sameGroup(held,roll) || !!held.blocks?.includes(roll.family);
+  const meets = (a,b) => a.family === b.family && a.tier <= b.tier;
+  const allMods = pool => [...new Map([...pool.mods, ...(pool.replacements || []).map(r => r.mod)].map(m => [m.id,m])).values()];
+  function caps(pool, base, rarity) {
+    if (rarity === 'Normal') return [0,0];
+    const rare = pool.caps?.[base] || (/^(Ruby|Emerald|Sapphire|Diamond|.*Jewel)s?$/i.test(pool.name) ? [2,2] : [3,3]);
+    return rarity === 'Magic' ? (pool.caps?.[base] ? rare.map(n => Math.max(0,n-2)) : [1,1]) : rare;
+  }
+  function marks(pool) {
+    if (/Jewel|^(Ruby|Emerald|Sapphire|Diamond)s?$/i.test(pool.name)) return ['Raw Bloodstone'];
+    if (/Amulet|Ring/i.test(pool.name)) return ['Vermilion Gold','Auric Gold','Eternal Gold'];
+    if (/Armour|Mail|Helmet|Glove|Boot|Shield|Buckler|Targe|Focus|Foci|Belt/i.test(pool.name))
+      return ['Scarlet Hide','Incurable Hide','Undying Hide'];
+    return ['Crimson Iron','Sanguine Iron','Sovereign Iron'];
+  }
+  function currencyNames(pool) {
+    const names = orbNames.flatMap(n => grades.map(g => g+n));
+    names.push('Orb of Annulment','Omen of Whittling','Omen of Homogenising Exaltation','Omen of Homogenising Coronation');
+    for (const type of ['Exaltation','Annulment','Erasure','Crystallisation'])
+      for (let i=0;i<2;i++) names.push(omen(i,type));
+    return [...new Set([...names, ...marks(pool), ...(pool.essences || []).map(r => r.name),
+      ...(pool.replacements || []).map(r => r.name)])];
+  }
+  function check(pool, spec) {
+    if (!pool || /Flask|Charm|Tablet|Waystone/i.test(pool.name)) return 'Choose supported equipment.';
+    if (spec.base && !pool.bases.includes(spec.base)) return 'Choose a base that belongs to this modifier pool.';
+    if (!Number.isInteger(spec.level) || spec.level < 1 || spec.level > 100) return 'Enter an item level from 1 to 100.';
+    if (!['Normal','Magic','Rare'].includes(spec.rarity)) return 'Only identified, modifiable Normal, Magic or Rare gear is supported.';
+    if (spec.locked) return 'This item cannot be modified. Start with an eligible base.';
+    if (pool.caps?.[spec.base] && spec.rarity!=='Rare')
+      return 'Modified-slot jewellery is supported at Rare rarity only. Verify the actual affix limits first.';
+    const source = new Map(allMods(pool).map(m => [m.id, m]));
+    if (spec.rarity!=='Rare' && spec.mods.some(id=>source.get(id)?.weight===0))
+      return 'Perfect essence affixes require a Rare item.';
+    if (spec.targets.filter(id=>source.get(id)?.weight===0).length>1)
+      return 'Select only one Perfect essence finish.';
+    if ((spec.fractures || []).some(id => !spec.mods.includes(id))) return 'Check the fractured affixes.';
+    if ((spec.crafted || []).some(id => !spec.mods.includes(id))) return 'Check the crafted affixes.';
+    if (spec.mods.filter(id => spec.crafted?.includes(id) || source.get(id)?.weight===0).length > (spec.astrid?2:1))
+      return 'Too many crafted modifiers. Check for a socketed Astrid’s Creativity and confirm each crafted flag.';
+    for (const [kind,ids,rarity] of [['Current',spec.mods,spec.rarity],['Target',spec.targets,'Rare']]) {
+      const seen = [], room = caps(pool,spec.base,rarity);
+      for (const id of ids) {
+        const m = source.get(id);
+        if (!m) return kind+' modifier is missing from this pool. Select it again.';
+        if (m.level > spec.level) return kind+' '+m.text+' needs item level '+m.level+' or higher.';
+        if (--room[sides.indexOf(m.side)] < 0) return kind+' '+m.side+' limit exceeded for this base and rarity.';
+        const other = seen.find(x => prevents(m,x) && prevents(x,m));
+        if (other) return kind+' conflict. '+m.text+' and '+other.text+' share a modifier group.';
+        seen.push(m);
+      }
+    }
+    if (!spec.targets.length) return 'Add at least one target tier to plan a route.';
+    if (spec.limit != null && (!Number.isFinite(spec.limit) || spec.limit <= 0)) return 'The cost limit per step must be positive.';
+    const amounts = [spec.now,spec.win,spec.miss];
+    if (amounts.some(n => n != null && (!Number.isFinite(n) || n < 0))) return 'Values must be non-negative numbers.';
+    if (amounts.every(Number.isFinite) && (spec.miss > spec.now || spec.miss >= spec.win))
+      return 'Use a conservative exit value no higher than selling now and below the finished value.';
+    return null;
+  }
+
+  function solve(pool, spec) {
+    const error = check(pool,spec);
+    if (error) return {error};
+    const prices = {...spec.prices,'Exalted Orb':1};
+    const profit = [spec.now,spec.win,spec.miss].every(Number.isFinite);
+    const restricted = profit || spec.limit != null;
+    const weighted = pool.weighted === true;
+    const missing = new Set();
+    const byId = new Map(allMods(pool).map(m => [m.id,m]));
+    const goals = spec.targets.map(id => byId.get(id));
+    const rareCap = caps(pool,spec.base,'Rare'), magicCap = caps(pool,spec.base,'Magic');
+    const fractures = new Set(spec.fractures || []);
+    const isGoal = m => goals.some(t => meets(m,t));
+    const natural = pool.mods.filter(m => m.level <= spec.level && m.weight > 0);
+    const perfect = (pool.replacements || []).filter(r => r.mod.level <= spec.level && isGoal(r.mod));
+    const exclusive = goals.filter(t => !natural.some(m => meets(m,t)));
+    const craftedFull = mods => mods.filter(m=>m.crafted).length >= (spec.astrid?2:1);
+
+    // Two tiers can share a subtree iff their blockers, side, tags and target results agree.
+    // Keep the exact ids at the root so the player can record any actual roll.
+    const types = new Map();
+    for (const m of byId.values()) {
+      const signature = JSON.stringify([m.side,m.family,m.groups,m.blocks,spec.homogeneous ? m.tags : null,isGoal(m)]);
+      if (!types.has(signature)) types.set(signature,types.size);
+      byId.set(m.id, {...m,code:types.get(signature),s:sides.indexOf(m.side),good:isGoal(m)});
+    }
+    const current = spec.mods.map(id => ({...byId.get(id),fractured:fractures.has(id),
+      crafted:spec.crafted?.includes(id) || byId.get(id).weight===0}));
+    const highest = new Map();
+    for (const m of natural) highest.set(m.family,Math.min(highest.get(m.family) ?? Infinity,m.tier));
+    const tables = {};
+    for (const floor of [0,35,44,50,70]) {
+      const groups = new Map();
+      for (const mod of natural) {
+        if (mod.level < floor && mod.tier !== highest.get(mod.family)) continue;
+        const m = byId.get(mod.id);
+        if (!groups.has(m.code)) groups.set(m.code,{m,w:0,tiers:[]});
+        const group = groups.get(m.code);
+        group.w += m.weight;
+        group.tiers.push(m);
+      }
+      tables[floor] = [...groups.values()];
+    }
+    const empty = {p:0,mean:0,max:0,name:'Stop',why:'No supported continuation.'};
+    const done = {p:1,mean:0,max:0,name:'Finish',why:'All requested tiers are present.'};
+    const states = new Map();
+    let overLimit = false;
+    function cost(items) {
+      let total = 0;
+      for (const item of items) {
+        if (!(prices[item] > 0 && Number.isFinite(prices[item]))) {
+          missing.add(item);
+          total = null;
+        } else if (total != null) total += prices[item];
+      }
+      if (spec.limit != null && total > spec.limit) overLimit = true;
+      return total;
+    }
+    function score(a) { return profit ? a.p * (spec.win-spec.miss) - a.mean : a.p; }
+    // Compute the chance of beating sell-now using actual path costs. Failed exits
+    // cannot win (miss <= now). Skip whole subtrees if even their cost cap fits.
+    function beats(node, margin) {
+      if (!node.p || margin<=0) return 0;
+      if (node.max<margin) return node.p;
+      if (node.fee>=margin) return 0;
+      return node.wins.reduce((n,b)=>n+b.prob*beats(b.next,margin-node.fee),0);
+    }
+    function order(a,b) {
+      if (!!a.p !== !!b.p) return a.p ? -1 : 1;
+      const diff = score(b)-score(a);
+      if (Math.abs(diff)>1e-13) return diff;
+      if (Math.abs(b.p-a.p)>1e-13) return b.p-a.p;
+      return (a.mean ?? Infinity)-(b.mean ?? Infinity) || a.steps-b.steps || a.items.length-b.items.length;
+    }
+    function space(mods,cap) {
+      const slots = cap.slice();
+      for (const m of mods) slots[m.s]--;
+      return slots;
+    }
+    function blocked(mods,need) {
+      const free = space(mods,rareCap);
+      for (const t of need) {
+        const block = mods.find(m => prevents(m,t));
+        if (block) return (block.fractured ? 'Fractured blocker. ' : 'Blocked group. ')+block.groups.join(' / ')+' prevents '+t.text+'.';
+        if (exclusive.includes(t) && craftedFull(mods)) return 'The crafted slot is occupied. This target needs a Perfect essence.';
+        const canReplace = perfect.some(r=>meets(r.mod,t)) && !craftedFull(mods);
+        if (!canReplace && --free[sides.indexOf(t.side)] < 0)
+          return 'Too few open '+t.side+' slots for the remaining targets.';
+      }
+      return '';
+    }
+    function visit(mods, rarity, root=false) {
+      const key = rarity + mods.map(m => m.code*4+(m.fractured?2:0)+(m.crafted && (rarity!=='Rare'||perfect.length)?1:0)).sort((a,b)=>a-b).join(',');
+      if (!root && states.has(key)) return states.get(key);
+      const need = goals.filter(t => !mods.some(m => meets(m,t)));
+      if (!need.length && (rarity === 'Rare' || !spec.rare)) return done;
+      const obstacle = blocked(mods,need);
+      if (obstacle && !root) return {...empty,why:obstacle};
+      if (states.size > 240000) throw new Error('This search is too large. Start from a partially rolled base or disable tag omens.');
+      const offers = [];
+      const hasRoom = space(mods,rareCap);
+
+      // A roll is a distribution of distributions for Chaos (remove first, THEN redraw).
+      function offer(items, parts, to, note, fracture=false) {
+        if (!parts.length || parts.some(part => !part.draws.length)) return;
+        const fee = cost(items);
+        if ((restricted && fee == null) || (spec.limit != null && fee > spec.limit)) return;
+        const name = items.join(' + ');
+        const crafted = items.some(item => item.includes('Essence of '));
+        let p=0, mean=fee, max=0, hit=0, dead=0, steps=1, path=null, branchMass=0;
+        const rows = [], wins = [];
+        for (const part of parts) {
+          const total = part.draws.reduce((n,x) => n+x.w,0);
+          const rest = part.remove ? mods.filter(m => m!==part.remove) : mods;
+          for (const draw of part.draws) {
+            const prob = draw.w / total / parts.length;
+            const after = draw.m ? rest.concat(fracture || crafted ? {...draw.m,fractured:fracture,crafted} : draw.m) : rest;
+            const lost = part.remove?.good && part.failOnLoss;
+            const next = lost ? {...empty,why:'The finish removed a requested modifier.'} : visit(after,to);
+            if (profit && next.p) wins.push({prob,next});
+            p += prob*next.p;
+            steps += prob*(next.steps || 0);
+            // One illustrative successful sequence, separate from the full distribution.
+            if (prob*next.p>branchMass) {
+              branchMass=prob*next.p;
+              const tier=draw.tiers[0];
+              path={name,fee,add:tier?.id,remove:part.remove?.id,
+                odds:(draw.fixed?1:tier.weight)/total/parts.length,then:next.path};
+            }
+            if (next.mean == null) mean=null;
+            else if (mean != null) mean += prob*next.mean;
+            if (next.max == null) max=null;
+            else if (max != null) max = Math.max(max,next.max);
+            if (!root) continue;
+            const progress = !!draw.m?.good && !part.remove?.good;
+            if (progress) hit += prob;
+            if (!next.p) dead += prob;
+            const status = next === done ? 'Finish' : !next.p ? 'Stop' : progress ? 'Hit' : 'Continue';
+            for (const m of draw.tiers) rows.push({
+              add:m?.id,remove:part.remove?.id,fracture,crafted,rarity:to,status,next:next.name,
+              why:next.why,p:next.p,mean:next.mean,prob:(draw.fixed ? 1 : m.weight)/total/parts.length,
+              weight:draw.fixed ? null : m.weight,total:draw.fixed ? null : total,removals:parts.length
+            });
+          }
+        }
+        const result = {name,items,p,mean,steps,path,fee,wins,max:max==null || fee==null ? null : max+fee};
+        if (root) {
+          result.outperform=profit ? beats(result,spec.win-spec.now) : null;
+          delete result.wins;
+        }
+        if (root) Object.assign(result,{rows,fee,note,hit,dead,
+          edge:profit ? score(result)+spec.miss-spec.now : null,
+          even:profit && p>0 ? spec.miss+(spec.now+mean-spec.miss)/p : null});
+        offers.push(result);
+      }
+      function fixed(m) { return [{m,w:1,tiers:[m],fixed:true}]; }
+      function available(rest,to,floor) {
+        const slots = space(rest,to==='Magic'?magicCap:rareCap);
+        return tables[floor].filter(g => slots[g.m.s]>0 && !rest.some(m => prevents(m,g.m)));
+      }
+      function addOrbs(index,to) {
+        if (!weighted) return;
+        const type = index === 2 ? 'Coronation' : 'Exaltation';
+        const tags = new Set(mods.flatMap(m => m.tags));
+        for (let i=0;i<3;i++) {
+          const floor = (to==='Magic'?[0,44,70]:[0,35,50])[i];
+          if (floor > spec.level) continue;
+          const currency = grades[i]+orbNames[index];
+          const draws = available(mods,to,floor);
+          if (!draws.length) continue;
+          const note = (floor ? 'Minimum mod level '+floor+' with a top-tier exception. ' : '')+'Result becomes '+to+'.';
+          offer([currency],[{draws}],to,note);
+          if (to==='Magic') continue;
+          // Directional Coronation omens were removed from drops in 0.3.
+          if (index===3) for (let s=0;s<2;s++) {
+            const subset = draws.filter(d => d.m.s===s);
+            if (subset.length && subset.length<draws.length)
+              offer([omen(s,type),currency],[{draws:subset}],to,'Activate the '+sides[s]+' omen first. '+note);
+          }
+          if (spec.homogeneous && tags.size) {
+            const subset = draws.filter(d => d.m.tags.some(t => tags.has(t)));
+            if (subset.length && subset.length < draws.length)
+              offer(['Omen of Homogenising '+type,currency],[{draws:subset}],to,'Assumes any shared explicit tag qualifies. '+note);
+          }
+        }
+      }
+      if (!obstacle) {
+        if (rarity==='Normal') addOrbs(0,'Magic');
+        if (rarity==='Magic') {
+          if (space(mods,magicCap).some(n=>n>0)) addOrbs(1,'Magic');
+          addOrbs(2,'Rare');
+          if (!craftedFull(mods)) for (const r of pool.essences || []) {
+            const m = byId.get(r.id);
+            if (m && m.level<=spec.level && hasRoom[m.s]>0 && !mods.some(x => prevents(x,m)))
+              offer([r.name],[{draws:fixed(m)}],'Rare','Upgrade Magic to Rare. The affix tier is fixed. Its numeric roll can vary.');
+          }
+        }
+        if (rarity==='Rare') {
+          if (hasRoom.some(n=>n>0)) addOrbs(3,'Rare');
+          // Finish only. Refuse group conflicts and ambiguous full-side removals.
+          if (need.length===1 && !craftedFull(mods)) for (const r of perfect) {
+            const m = byId.get(r.mod.id);
+            if (!meets(m,need[0]) || mods.some(x=>prevents(x,m))) continue;
+            const full = hasRoom[m.s]===0;
+            const loose = mods.filter(x=>!x.fractured && (!full || m.s===x.s));
+            for (const s of [-1,0,1]) {
+              const from = loose.filter(x=>s<0 || x.s===s);
+              if (!from.length || (s>=0 && from.length===loose.length)) continue;
+              offer(s<0?[r.name]:[omen(s,'Crystallisation'),r.name],
+                from.map(remove=>({remove,draws:fixed(m),failOnLoss:true})),'Rare',
+                'One random unfractured '+(full?m.side:s<0?'modifier':sides[s])+' is lost. '+
+                (full?'That side is full so no omen is needed. ':'')+'Stop this route if a target is removed.');
+            }
+          }
+        }
+      }
+      // A blocked start gets ONE recovery operation. Subsequent states never loop on removals.
+      if (root && obstacle && spec.repair!==false && rarity!=='Normal') {
+        const loose = mods.filter(x=>!fractures.has(x.id));
+        for (const s of [-1,0,1,2]) {
+          let from = loose.filter(x=>s<0 || s===2 || x.s===s);
+          if (!from.length || (s===2 && loose.length<2) || (s>=0 && s<2 && from.length===loose.length)) continue;
+          if (s===2) {
+            const lowest = Math.min(...loose.map(x=>x.level));
+            from = loose.filter(x=>x.level===lowest);
+            if (from.length!==1) continue; // no assumed tie-break
+          }
+          if (from.every(x => blocked(mods.filter(m=>m!==x),goals.filter(t=>!mods.some(m=>m!==x && meets(m,t)))))) continue;
+          const note = 'One rescue attempt. Remove '+(s===2?'the unique lowest-level modifier':s<0?'a random unfractured modifier':'a random unfractured '+sides[s])+'.';
+          if (s!==2) offer(s<0?['Orb of Annulment']:[omen(s,'Annulment'),'Orb of Annulment'],
+            from.map(remove=>({remove,draws:fixed(null)})),rarity,note);
+          if (rarity!=='Rare' || !weighted) continue;
+          for (let i=0;i<3;i++) {
+            const floor = [0,35,50][i];
+            if (floor>spec.level) continue;
+            const cur = grades[i]+orbNames[4];
+            offer(s<0?[cur]:[s===2?'Omen of Whittling':omen(s,'Erasure'),cur],
+              from.map(remove=>({remove,draws:available(mods.filter(x=>x!==remove),'Rare',floor)})),
+              'Rare',note+' Then draw from all open sides.');
+          }
+        }
+        if (weighted && !fractures.size && rarity==='Rare') for (const remove of loose) {
+          const rest = mods.filter(x=>x!==remove);
+          if (remove.good || blocked(rest,need)) continue;
+          marks(pool).forEach((name,i)=>{
+            const floor = [0,35,50][i];
+            if (floor>spec.level || (i===0 && spec.level>64)) return;
+            offer([name],[{remove,draws:available(rest,'Rare',floor).filter(d=>d.m.s===remove.s)}],'Rare',
+              'Mark '+remove.text+', then use the Reforging Bench. Assumes a same-side reroll. The result fractures.',true);
+          });
+        }
+      }
+      offers.sort(order);
+      const best = offers[0];
+      let solution = best;
+      if (!best || !best.p) solution = {...empty,why:obstacle || (!weighted?'Missing pool weights. Only deterministic routes can be priced.':
+        restricted?'No priced path within the current limits.':'No legal finish in the model.')};
+      else if (profit && score(best) <= (root ? spec.now-spec.miss : 0))
+        solution = {...empty,why:root?'Selling now is worth at least as much as the best priced route.':'The expected return does not cover further rolls.'};
+      if (root) return {actions:offers,stop:!solution.p,why:solution.why,obstacle,profit,states:states.size,
+        missing:[...missing],overLimit,weighted};
+      states.set(key,solution);
+      return solution;
+    }
+    const plan = visit(current,spec.rarity,true);
+    if (plan===done) return {complete:true,why:done.why};
+    return plan;
+  }
+  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames};
+})();
+if (typeof module!=='undefined') module.exports = Crafter;
+if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
+  self.onmessage = ({data}) => {
+    try { self.postMessage(Crafter.solve(data.pool,data.spec)); }
+    catch (e) { self.postMessage({error:e.message}); }
+  };
+}

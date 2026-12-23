@@ -1,5 +1,23 @@
 # Additional tests and reference data
 
+## Master Crafter
+
+Normal builds embed the pinned JSON, scripts and styles. Node.js 18+ is needed for development checks. The three Node test files exercise real table weights, asymmetric spell blocking, hit and follow-up probabilities, economic stopping, import ambiguity, and dashboard handlers with in-memory controls. The C# tests verify feed freshness, conversion, snapshot escaping and packaging.
+
+```powershell
+.\Build.ps1 -CraftTest
+.\Tests\CraftTest.exe --preview
+node Tests/CraftImport.js
+node Tests/CraftTest.js
+node Tests/CraftVerification.js
+```
+
+Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for an optional live preview in the same location. It queries the current trade league. Confirm the last-prefix example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and re-open with an offline connection. Paste a copied English sword in the Master Crafter tab and choose Plan this item. Confirm the review shows that base with no preselected targets. Try the Price check handoff, invalid clipboard text, and ordinary paste in a vendor editor.
+
+The [dataset generator](../Tools/BuildCraftData.mjs) reads versioned Craft of Exile data as JSON, validates pinned hashes, excludes non-natural influences and maps deterministic essence operations. `node Tools/BuildCraftData.mjs --check` fetches and verifies the snapshot. For offline builds pass `--cache <folder>` with the original data.json and english.json files. Review changed patch, labels, item rules, weight origins and hashes before changing pins. Regenerate without `--check`, recheck example IDs and independent reference sums, and run the full suite before distributing.
+
+## Overlay tests
+
 Run `.\Tests\RunTests.ps1` from the root directory for the automated suite. The screenshot examples below use your own local captures. These images are optional and are excluded from the repository.
 
 The settings tests cover shortcut conflicts, saved preferences, log retention, exception privacy and verification guards. The stash tests compare the original grid to the same grid with badges, a closed panel and a changed tab. The optional `--tabs` replay checks the same behavior on real panels.

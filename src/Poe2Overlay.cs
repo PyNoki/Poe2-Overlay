@@ -39,7 +39,7 @@ internal static class Program
 
 internal enum DeskTab
 {
-    Vendor, Price, Favorites, Seller, Infusions, Expedition, Settings, Diagnostics,
+    Vendor, Price, Craft, Favorites, Seller, Infusions, Expedition, Settings, Diagnostics,
 #if LOOT_FILTER
     LootFilter
 #endif
@@ -148,6 +148,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Vendor filters…", null, delegate { ShowDesk(DeskTab.Vendor); });
         trayMenu.Items.Add("Price check…", null, delegate { ShowDesk(DeskTab.Price); });
+        trayMenu.Items.Add("Master Crafter…", null, delegate { ShowDesk(DeskTab.Craft); });
         trayMenu.Items.Add("Price favorites…", null, delegate { ShowDesk(DeskTab.Favorites); });
         trayMenu.Items.Add("Chat Seller…", null, delegate { ShowDesk(DeskTab.Seller); });
         trayMenu.Items.Add("Infusions…", null, delegate { ShowDesk(DeskTab.Infusions); });
@@ -906,6 +907,7 @@ internal sealed class DeskWindow : Form
 
     public VendorPresetsPanel Presets { get; private set; }
     public PriceCheckPanel Price { get; private set; }
+    internal CraftPanel Craft { get; private set; }
     public PriceFavoritesPanel Favorites { get; private set; }
     public TradeChatPanel Seller { get; private set; }
     public ExpeditionPanel Expedition { get; private set; }
@@ -929,14 +931,19 @@ internal sealed class DeskWindow : Form
         ClientSize = new Size(790, 550);
         MinimumSize = new Size(680, 480);
 
-        var toolbar = new Panel { Height = 43, Dock = DockStyle.Top, BackColor = Color.FromArgb(35, 49, 65) };
+        var toolbar = new TableLayoutPanel { Height = 43, Dock = DockStyle.Top, BackColor = Color.FromArgb(35, 49, 65),
+            ColumnCount = 3, RowCount = 1, Padding = new Padding(10,0,10,0) };
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var show = new CheckBox
         {
-            Text = "Show the preset button while PoE2 is active",
+            Text = "Show presets in game",
             ForeColor = Color.White,
             Checked = settings.ShowGameButton,
-            AutoSize = true,
-            Location = new Point(14, 11)
+            AutoEllipsis = true,
+            Dock = DockStyle.Fill
         };
         show.CheckedChanged += delegate
         {
@@ -950,13 +957,13 @@ internal sealed class DeskWindow : Form
                 show.Checked = before;
             }
         };
-        toolbar.Controls.Add(show);
+        toolbar.Controls.Add(show, 0, 0);
         Settings = new SettingsPanel(settings, saveSettings, ReleaseChecker.CheckAsync,
             UpdateDownloader.DownloadAsync, package => package.Start());
         var versionLink = new LinkLabel
         {
             Text = AppInfo.Name + "  v" + ReleaseChecker.CurrentVersion,
-            Dock = DockStyle.Right, Width = 214, Padding = new Padding(0, 0, 15, 0),
+            Dock = DockStyle.Fill, AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleRight, LinkColor = Color.White,
             ActiveLinkColor = Color.LightCyan, LinkBehavior = LinkBehavior.HoverUnderline
         };
@@ -967,22 +974,37 @@ internal sealed class DeskWindow : Form
                 "Update available · v" + version;
             versionLink.LinkColor = version == null ? Color.White : Color.FromArgb(255, 213, 128);
         };
-        toolbar.Controls.Add(versionLink);
+        toolbar.Controls.Add(versionLink, 2, 0);
 
         Presets = new VendorPresetsPanel(settings, saveSettings);
         Price = new PriceCheckPanel(Scout) { Dock = DockStyle.Fill, League = settings.League ?? "" };
+        Craft = new CraftPanel(Price, Scout, Exchange);
+        Craft.PriceRequested += delegate(Poe2ClipboardItem item) {
+            SelectTab(DeskTab.Price);
+            Price.ShowItem(item);
+        };
+        Price.CraftRequested += delegate(Poe2ClipboardItem item) {
+            SelectTab(DeskTab.Craft);
+            Craft.ShowItem(item);
+        };
+        var paste = CraftPanel.MakeButton("Paste item   Ctrl+V", true);
+        paste.Anchor = AnchorStyles.None;
+        paste.Click += delegate { PasteItem(); };
+        toolbar.Controls.Add(paste, 1, 0);
         Favorites = new PriceFavoritesPanel(settings, saveSettings, Scout, Exchange);
         Seller = new TradeChatPanel(settings, saveSettings);
         Expedition = new ExpeditionPanel(settings, saveSettings);
         Expedition.ShortcutSettingsRequested += delegate { SelectTab(DeskTab.Settings); };
         var vendorTab = new TabPage("Vendor filters");
         var priceTab = new TabPage("Price check");
+        var craftTab = new TabPage("Master Crafter");
         var favoritesTab = new TabPage("Price favorites");
         var sellerTab = new TabPage("Chat Seller");
         var infusionsTab = new TabPage("Infusions");
         var expeditionTab = new TabPage("Rewards");
         vendorTab.Controls.Add(Presets);
         priceTab.Controls.Add(Price);
+        craftTab.Controls.Add(Craft);
         favoritesTab.Controls.Add(Favorites);
         sellerTab.Controls.Add(Seller);
         Infusions = new InfusionPanel(settings, saveSettings);
@@ -991,6 +1013,7 @@ internal sealed class DeskWindow : Form
         tabs.Dock = DockStyle.Fill;
         tabs.TabPages.Add(vendorTab);
         tabs.TabPages.Add(priceTab);
+        tabs.TabPages.Add(craftTab);
         tabs.TabPages.Add(favoritesTab);
         tabs.TabPages.Add(sellerTab);
         tabs.TabPages.Add(infusionsTab);
@@ -1037,6 +1060,31 @@ internal sealed class DeskWindow : Form
         tabs.SelectedIndex = (int)tab;
     }
 
+    private void PasteItem()
+    {
+        if (tabs.SelectedIndex == (int)DeskTab.Price)
+            Price.ReadClipboardItem();
+        else
+        {
+            SelectTab(DeskTab.Craft);
+            Craft.ReadClipboardItem();
+        }
+    }
+
+    // Preserve native paste in the seller, search and settings editors.
+    internal static bool ItemPasteAllowed(Control focused)
+    {
+        for (Control c = focused; c != null; c = c.Parent)
+        {
+            TextBoxBase text = c as TextBoxBase;
+            if (text != null && !text.ReadOnly) return false;
+            ComboBox combo = c as ComboBox;
+            if (combo != null && combo.DropDownStyle != ComboBoxStyle.DropDownList) return false;
+            if (c is UpDownBase || c is DataGridView) return false;
+        }
+        return true;
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (e.CloseReason == CloseReason.UserClosing && preferences.CloseToTray)
@@ -1050,6 +1098,11 @@ internal sealed class DeskWindow : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.V) && ItemPasteAllowed(Control.FromChildHandle(msg.HWnd)))
+        {
+            PasteItem();
+            return true;
+        }
         if (keyData == Keys.Escape)
         {
             TopMost = false;
