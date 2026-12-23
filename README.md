@@ -2,7 +2,7 @@
 
 [**Download the Windows installer**](https://github.com/PyNoki/Poe2-Overlay/releases/latest/download/Poe2Overlay-Setup.exe) · [Release notes](https://github.com/PyNoki/Poe2-Overlay/releases/latest) · [User guide](docs/Guide.md) · [Report an issue](https://github.com/PyNoki/Poe2-Overlay/issues)
 
-Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, stash stacks and rewards, check prices, save vendor searches and track infusion stacks while playing.
+Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, stash stacks and rewards, check prices, save vendor searches and track infusions and Frenzy Charges while playing.
 
 ## Get started
 
@@ -21,7 +21,9 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
 
-See the [full guide](docs/Guide.md) for price favorites, infusion rings, Chat Seller, fallback shortcuts and scan limitations. Check results before trading. Text recognition can miss items and market estimates can be stale.
+Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
+
+See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallback shortcuts. Check results before trading. Text recognition can miss items and market estimates can be stale.
 
 ## Settings and updates
 
@@ -38,7 +40,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 
 ## Data and controls
 
-- Screen captures are processed locally. Infusion tracking starts enabled and can be turned off under **Infusions**. Item checks use copied item text. Vendor presets and Chat Seller can replace clipboard contents.
+- Screen captures are processed locally. Top-row buff tracking starts enabled and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings. Item checks use copied item text. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
 - The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials.
@@ -57,6 +59,6 @@ On Windows x64, run these commands from the repository root in PowerShell. The b
 
 The outputs are `Poe2Overlay.exe` and `dist\Poe2Overlay-Setup.exe`. See [testing notes](docs/Testing.md) for optional screenshot and keyboard tests.
 
-To publish a release, update `AppInfo.Version` in [src/AppInfo.cs](src/AppInfo.cs), commit the change, push `main` and push the matching tag, for example `v1.0.1`. The [Windows workflow](.github/workflows/windows.yml) verifies the version, runs the tests, checks installation and removal, then publishes the tested installer and checksum. Regular commits do not trigger update notices.
+To publish a release, update `AppInfo.Version` in [src/AppInfo.cs](src/AppInfo.cs) and optionally add release notes in `docs/Release-vX.Y.Z.md`. Commit the changes, push `main` and push the matching tag, for example `v1.1.0`. The [Windows workflow](.github/workflows/windows.yml) verifies the version, runs the tests, checks installation and removal, then publishes the tested installer and checksum. Regular commits do not trigger update notices.
 
 Released under the [GNU General Public License v3](LICENSE).

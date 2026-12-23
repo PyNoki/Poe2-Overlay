@@ -10,7 +10,7 @@ For an offline Expedition check, run `.\Build.ps1 -ExpeditionTest` and then `.\T
 
 After building the Expedition tests, run `.\Tests\ExpeditionTest.exe --idle` to check idle market traffic and cancellation with intercepted requests. This runs in a separate process without contacting any market provider.
 
-For an offline infusion check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\InfusionTest.exe`. To test a game screenshot, use `.\Tests\InfusionTest.exe .\sample.png 2 1 --fire 3` for two Ice, one Lightning and three Fire. For a crop starting at the top of the client, add the original client height immediately before `--fire`.
+For an offline buff check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\InfusionTest.exe`. This tests ring layouts, saved settings, Frenzy counters, Rage bars and Glory icon matching with generated samples. To test a game screenshot, use `.\Tests\InfusionTest.exe .\sample.png 2 1 --fire 3 --frenzy 2` for two Ice, one Lightning, three Fire and two Frenzy Charges. Both flags are optional. For a crop starting at the top of the client, add the original client height after the Lightning count. The screenshot check reads the top row only.
 
 To check the Space shortcut locally, build the test with `.\Build.ps1 -SellerKeyboardTest`. Open `Tests\SellerKeyboardTest.exe` and click **Test Space in this window**. The test replaces the clipboard contents. Keep the window focused until it shows **PASS**. It checks the sequence from trade 2 to 3 and back to 2 in a local text box, with exactly one Ctrl+V per draft. No game is required.
 

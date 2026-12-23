@@ -12,7 +12,7 @@ internal sealed class InfusionOverlay : GameOverlay
     private InfusionStacks lastStacks;
     private InfusionSettings lastSettings;
 
-    public InfusionOverlay() : base("PoE2 infusion rings") { }
+    public InfusionOverlay() : base("PoE2 buff rings") { }
 
     public void ClearRings()
     {
@@ -50,8 +50,21 @@ internal sealed class InfusionOverlay : GameOverlay
                 Rectangle current;
                 if (GameWindows.Foreground != game || !GameWindows.TryGetClientBounds(game, out current) || current != client)
                     return InfusionStacks.Empty;
+                InfusionStacks buffs;
                 using (Bitmap image = VendorScreenCapture.Capture(strip))
-                    return InfusionReader.Read(image, client.Height);
+                    buffs = InfusionReader.Read(image, client.Height, settings.TrackFrenzy);
+                int rage = -1, glory = -1;
+                if (settings.TrackRage)
+                {
+                    using (var bar = CaptureRegion(game, client, screen, RageReader.Area(client.Size)))
+                        if (bar != null) rage = RageReader.Read(bar, client.Size, settings.RageMax);
+                }
+                if (settings.TrackGlory && !String.IsNullOrEmpty(settings.GloryReference))
+                {
+                    using (var icon = CaptureRegion(game, client, screen, GloryReader.Area(client.Size, settings.GlorySlot)))
+                        if (icon != null) glory = GloryReader.Read(icon, settings.GloryReference);
+                }
+                return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory);
             });
 
             if (IsDisposed || request != revision)
@@ -70,9 +83,17 @@ internal sealed class InfusionOverlay : GameOverlay
         finally { reading = false; }
     }
 
+    internal static Bitmap CaptureRegion(IntPtr game, Rectangle client, Rectangle screen, Rectangle area)
+    {
+        area.Offset(client.Location);
+        if (area.Width <= 0 || area.Height <= 0 || !client.Contains(area) || !screen.Contains(area) ||
+            GameWindows.Foreground != game) return null;
+        return VendorScreenCapture.Capture(area);
+    }
+
     internal void Present(Rectangle client, InfusionSettings settings, InfusionStacks stacks)
     {
-        if (settings.OpacityAlpha == 0 || (stacks.Ice <= 0 && stacks.Lightning <= 0 && stacks.Fire <= 0))
+        if (settings.OpacityAlpha == 0 || !stacks.HasActiveBuff(settings))
         {
             ClearRings();
             return;

@@ -80,13 +80,22 @@ Poe2 Overlay reads the game window locally and discards the captured image. Bulk
 
 Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Use **Windowed** or **Windowed Fullscreen** with the keyboard and mouse HUD and keep the top buff row visible.
 
-- The cyan arc shows Ice (Cold), violet shows Lightning and orange shows Fire. Each glowing segment is one stack. The number beside the snowflake, bolt or flame gives the exact count. A lit diamond marks a full ring.
-- The rings appear beside your character when you have an infusion. They let clicks through and hide when all stacks are gone, you switch away, or the vendor picker opens. **Hide individual empty rings** hides each element as soon as you spend its last stack.
-- **Cycle stacks** tries different counts in the preview. Set the limits to match your build. The starting limits are four Ice, three Lightning and three Fire. If you collect more than the selected limit, the ring expands to display the count.
-- Drag **Transparency** below the preview to fade all three rings, including their counts and glow. At 0% the rings retain their original brightness. At 100% they disappear and scanning pauses. The setting saves when you release the slider. **Reset layout** restores 0% transparency.
-- Adjust **Size**, **Horizontal offset** and **Vertical offset** to position the rings. Positive offsets move them outward and down. **Split rings across both sides** moves Ice to the left. Fire sits just inside Lightning on the right in either layout. **Reset layout** keeps your stack limits and tracking preference.
+- Cyan shows Ice (Cold), violet shows Lightning, orange shows Fire and green double chevrons show Frenzy Charges. Each lit segment represents one stack or charge. A lit diamond marks a full ring. Clear **Frenzy Charges** to keep only the three infusion rings.
+- The overlay appears beside your character when a tracked buff or resource is active. It lets clicks through and hides when everything is empty, you switch away or the vendor picker opens. **Hide individual empty rings** also hides empty badges.
+- Use **Cycle stacks** to preview different counts. The default limits are four Ice, three Lightning, three Fire and three Frenzy Charges. Set each limit from 1 to 9 to match your build. If the detected count exceeds the limit, the ring expands.
+- Drag **Transparency** to fade all rings and badges. At 0% they retain their original brightness. At 100% they disappear and scanning pauses. The setting saves when you release the slider.
+- Adjust **Size**, **Horizontal offset** and **Vertical offset** to position the rings. Positive offsets move them outward and down. **Split rings across both sides** puts Ice and Frenzy on the left and Lightning and Fire on the right. **Reset layout** restores 0% transparency and keeps your limits and tracking preferences.
 
-Poe2 Overlay checks the visible top strip of the focused game about six times a second. It matches the three buff icons wherever they move along the first row, reads the count above the timer, then discards the pixels. A buff without a count plate is one stack. Hidden or covered icons, a different HUD layout, and scaling or colour changes can affect detection. Turn off **Show infusion rings in PoE2** to stop scanning.
+Poe2 Overlay checks the top strip of the focused game about six times a second. It follows buff icons anywhere along the first row, reads the count above the timer and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection. Clear **Show buff rings in PoE2** to stop tracking.
+
+### Rage and Glory
+
+**Infusions → Resources** offers two optional indicators. Both start off. They need the default lower-right keyboard and mouse HUD visible.
+
+- Enable **Track Rage** and set **Maximum Rage** to match your character. The red badge estimates Rage from the filled portion of the bar above the skill buttons. Its accuracy depends on the cap and visibility of the bar.
+- For Glory, put your skill in a visible slot. Enable **Track Glory readiness** and select its position, counting from the left on the chosen row. When the skill is ready, click **Learn ready icon**. The window hides. Return to PoE2 within five seconds and keep the pointer off the fully lit icon until the capture finishes.
+
+The gold **GLORY** badge lights when that slot resembles the learned icon. It shows readiness only. A cooldown, animation, weapon swap or covered slot can affect the match. Learn the icon again if you change skills, move it or alter the HUD. The overlay saves 36 average colours locally and discards the image.
 
 ## Vendor filters
 

@@ -6,7 +6,7 @@ using System.Xml.Serialization;
 
 // Offline tests only. Optional arguments: screenshot path, Ice count, Lightning count,
 // and the original client height if the screenshot contains only the top strip.
-// Append --fire N to also check the Fire count.
+// Append --fire N and/or --frenzy N to also check the Fire and Frenzy counts.
 internal static class InfusionTest
 {
     private static void Check(bool ok, string message)
@@ -20,17 +20,29 @@ internal static class InfusionTest
     {
         try
         {
-            int? fire = null;
-            if (args.Length >= 5 && args[args.Length - 2] == "--fire")
+            int? fire = null, frenzy = null;
+            while (args.Length >= 5)
             {
-                fire = int.Parse(args[args.Length - 1]);
+                string option = args[args.Length - 2];
+                if (option == "--fire" && !fire.HasValue)
+                    fire = int.Parse(args[args.Length - 1]);
+                else if (option == "--frenzy" && !frenzy.HasValue)
+                    frenzy = int.Parse(args[args.Length - 1]);
+                else
+                    throw new ArgumentException("Unknown or duplicate option " + option);
                 Array.Resize(ref args, args.Length - 2);
             }
             if (args.Length != 0 && args.Length != 3 && args.Length != 4)
-                throw new ArgumentException("Expected screenshot path, Ice, Lightning, optional original height and optional --fire N.");
+                throw new ArgumentException("Expected screenshot path, Ice, Lightning, [original height] [--fire N] [--frenzy N].");
             TestSettings();
             TestTransparency();
             TestRings();
+            TestBuffVisibility();
+            TestFrenzyRings();
+            TestResourceBadges();
+            RageReaderTest.Run();
+            GloryReaderTest.Run();
+            FrenzyReaderTest.Run();
             using (var empty = new Bitmap(800, 94, PixelFormat.Format24bppRgb))
             {
                 using (var g = Graphics.FromImage(empty))
@@ -39,7 +51,7 @@ internal static class InfusionTest
                 Check(InfusionReader.Read(empty, 2160) == InfusionStacks.Empty, "Incomplete strip must be ignored.");
             }
             if (args.Length > 0)
-                TestCapture(args, fire);
+                TestCapture(args, fire, frenzy);
             Console.WriteLine("PASS");
             return 0;
         }
@@ -48,6 +60,14 @@ internal static class InfusionTest
             Console.Error.WriteLine(error.Message);
             return 1;
         }
+    }
+
+    private static void CheckNewDefaults(InfusionSettings settings)
+    {
+        Check(settings.TrackFrenzy && settings.FrenzyMax == 3, "Frenzy should start enabled with three charges.");
+        Check(!settings.TrackRage && settings.RageMax == 30, "Rage should start disabled with a limit of 30.");
+        Check(!settings.TrackGlory && settings.GlorySlot == 0 && settings.GloryReference == "",
+            "Glory should start disabled without a reference.");
     }
 
     private static void TestSettings()
@@ -59,11 +79,13 @@ internal static class InfusionTest
             Check(existing.Scale == 115 && existing.Transparency == 0 && existing.OpacityAlpha == 255,
                 "Existing ring settings should retain their scale and full opacity.");
             Check(existing.FireMax == 3, "Existing ring settings should default to three Fire stacks.");
+            CheckNewDefaults(existing);
         }
         using (var input = new StringReader("<ShopSettings><League>Example</League></ShopSettings>"))
         using (var stream = new MemoryStream())
         {
             var old = (ShopSettings)xml.Deserialize(input);
+            CheckNewDefaults(old.Infusions);
             Check(old.Infusions.Enabled && old.Infusions.IceMax == 4 && old.Infusions.LightningMax == 3 &&
                 old.Infusions.FireMax == 3,
                 "Missing defaults in legacy settings.");
@@ -74,6 +96,13 @@ internal static class InfusionTest
             old.Infusions.Scale = 125;
             old.Infusions.LightningMax = 5;
             old.Infusions.FireMax = 6;
+            old.Infusions.TrackFrenzy = false;
+            old.Infusions.FrenzyMax = 7;
+            old.Infusions.TrackRage = true;
+            old.Infusions.RageMax = 48;
+            old.Infusions.TrackGlory = true;
+            old.Infusions.GlorySlot = 5;
+            old.Infusions.GloryReference = "AAEC/w==";
             old.Infusions.Transparency = 37;
             xml.Serialize(stream, old);
             stream.Position = 0;
@@ -82,12 +111,25 @@ internal static class InfusionTest
                 saved.Infusions.Scale == 125 && saved.Infusions.LightningMax == 5, "Settings did not round trip.");
             Check(saved.Infusions.Transparency == 37, "Ring transparency did not round trip.");
             Check(saved.Infusions.FireMax == 6, "Fire stack limit did not round trip.");
+            Check(!saved.Infusions.TrackFrenzy && saved.Infusions.FrenzyMax == 7, "Frenzy settings did not round trip.");
+            Check(saved.Infusions.TrackRage && saved.Infusions.RageMax == 48, "Rage settings did not round trip.");
+            Check(saved.Infusions.TrackGlory && saved.Infusions.GlorySlot == 5 && saved.Infusions.GloryReference == "AAEC/w==",
+                "Glory slot or reference did not round trip.");
             saved.Infusions.FireMax = 0;
+            saved.Infusions.FrenzyMax = 0;
+            saved.Infusions.RageMax = -1;
+            saved.Infusions.GlorySlot = 8;
             saved.Infusions.Normalize();
             Check(saved.Infusions.FireMax == 1, "Fire stack limit must be at least one.");
+            Check(saved.Infusions.FrenzyMax == 1 && saved.Infusions.RageMax == 1, "Invalid minimum buff limits.");
+            Check(saved.Infusions.GlorySlot == 0 && saved.Infusions.GloryReference == "",
+                "An invalid Glory slot must discard its reference.");
             saved.Infusions.FireMax = 10;
+            saved.Infusions.FrenzyMax = 10;
+            saved.Infusions.RageMax = 201;
             saved.Infusions.Normalize();
             Check(saved.Infusions.FireMax == 9, "Fire stack limit must be at most nine.");
+            Check(saved.Infusions.FrenzyMax == 9 && saved.Infusions.RageMax == 200, "Invalid maximum buff limits.");
         }
     }
 
@@ -146,7 +188,87 @@ internal static class InfusionTest
         }
     }
 
-    private static void TestCapture(string[] args, int? fire)
+    private static void TestBuffVisibility()
+    {
+        var options = new InfusionSettings();
+        var frenzy = new InfusionStacks(0, 0, 0, 1);
+        var rage = new InfusionStacks(0, 0, 0, rage: 10);
+        var glory = new InfusionStacks(0, 0, 0, glory: 1);
+        Check(frenzy.HasActiveBuff(options) && frenzy != InfusionStacks.Empty &&
+            frenzy != new InfusionStacks(0, 0, 0, 2), "Frenzy alone must show and update the overlay.");
+        Check(!rage.HasActiveBuff(options) && !glory.HasActiveBuff(options), "Disabled resources kept rings visible.");
+        options.TrackFrenzy = false;
+        Check(!frenzy.HasActiveBuff(options) && new InfusionStacks(0, 1, 0, 1).HasActiveBuff(options),
+            "Disabling Frenzy should only suppress Frenzy.");
+        options.TrackFrenzy = options.TrackRage = options.TrackGlory = true;
+        Check(rage.HasActiveBuff(options) && glory.HasActiveBuff(options) &&
+            rage != InfusionStacks.Empty && glory != InfusionStacks.Empty, "Resource-only changes must update the overlay.");
+        Check(!InfusionStacks.Empty.HasActiveBuff(options) &&
+            !new InfusionStacks(0, 0, 0, -1, -1, -1).HasActiveBuff(options), "Empty or unreadable buffs appeared active.");
+    }
+
+    private static void TestFrenzyRings()
+    {
+        var client = new Size(3240, 1360);
+        var options = new InfusionSettings { HideEmpty = true };
+        foreach (bool split in new[] { false, true })
+        {
+            options.Split = split;
+            options.TrackFrenzy = true;
+            Rectangle rect = InfusionRings.Bounds(client, options);
+            int partial = 0;
+            foreach (int charges in new[] { 1, 5, 0, -1 })
+            using (var rings = InfusionRings.Render(client, options, new InfusionStacks(0, 0, 0, charges)))
+            {
+                int green = 0;
+                for (int y = 0; y < rings.Height; y += 2)
+                for (int x = 0; x < rings.Width; x += 2)
+                {
+                    Color c = rings.GetPixel(x, y);
+                    if (c.A == 0) continue;
+                    Check(charges > 0, "An empty or unreadable Frenzy ring should be hidden.");
+                    Check((x + rect.Left < 0) == split, "Frenzy ring is on the wrong side.");
+                    if (c.A > 160 && c.G > 150 && c.G > c.R + 40 && c.G > c.B + 40) green++;
+                }
+                if (charges == 1)
+                {
+                    Check(green > 30, "One Frenzy charge should light a green segment.");
+                    partial = green;
+                }
+                // The green symbol and rim stay lit at all positive counts.
+                if (charges == 5)
+                    Check(green > partial * 1.5, "A count above the configured limit should fill the Frenzy ring.");
+            }
+            options.TrackFrenzy = false;
+            using (var rings = InfusionRings.Render(client, options, new InfusionStacks(0, 0, 0, 3)))
+                for (int y = 0; y < rings.Height; y += 2)
+                for (int x = 0; x < rings.Width; x += 2)
+                    Check(rings.GetPixel(x, y).A == 0, "Disabled Frenzy must leave the overlay clear.");
+        }
+    }
+
+    private static void TestResourceBadges()
+    {
+        var client = new Size(3240, 1360);
+        var options = new InfusionSettings { HideEmpty = true, TrackRage = true, TrackGlory = true };
+        foreach (bool split in new[] { false, true })
+        {
+            options.Split = split;
+            foreach (var stacks in new[] { new InfusionStacks(0, 0, 0, rage: 12, glory: 1),
+                new InfusionStacks(0, 0, 0, rage: 0, glory: 1), new InfusionStacks(0, 0, 0, rage: 15, glory: -1),
+                InfusionStacks.Empty })
+            using (var image = InfusionRings.Render(client, options, stacks))
+            {
+                Rectangle rect = InfusionRings.Bounds(client, options);
+                Check((image.GetPixel(73 - rect.Left, -75 - rect.Top).A > 0) == (stacks.Rage > 0),
+                    "Rage badge visibility is incorrect.");
+                Check((image.GetPixel(73 - rect.Left, -112 - rect.Top).A > 0) == (stacks.Glory > 0),
+                    "Glory badge visibility is incorrect.");
+            }
+        }
+    }
+
+    private static void TestCapture(string[] args, int? fire, int? frenzy)
     {
         using (var picture = new Bitmap(args[0]))
         {
@@ -157,12 +279,14 @@ internal static class InfusionTest
             using (var strip = picture.Clone(new Rectangle(Point.Empty, size), PixelFormat.Format24bppRgb))
             {
                 var actual = InfusionReader.Read(strip, height);
-                Console.WriteLine("{0}   Ice {1}   Lightning {2}   Fire {3}",
-                    Path.GetFileName(args[0]), actual.Ice, actual.Lightning, actual.Fire);
+                Console.WriteLine("{0}   Ice {1}   Lightning {2}   Fire {3}   Frenzy {4}",
+                    Path.GetFileName(args[0]), actual.Ice, actual.Lightning, actual.Fire, actual.Frenzy);
                 Check(actual.Ice == ice && actual.Lightning == lightning,
                     "Unexpected stack counts. Expected Ice " + ice + " and Lightning " + lightning + ".");
                 if (fire.HasValue)
                     Check(actual.Fire == fire.Value, "Expected Fire " + fire.Value + ".");
+                if (frenzy.HasValue)
+                    Check(actual.Frenzy == frenzy.Value, "Expected Frenzy " + frenzy.Value + ".");
             }
         }
     }

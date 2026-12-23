@@ -44,17 +44,25 @@ jobs:
       - name: Test install, reinstall and uninstall
         shell: pwsh
         run: .\Installer\TestInstaller.ps1
-      - name: Compute installer checksum
+      - name: Compute installer checksum and prepare release notes
         shell: pwsh
         run: |
           $hash = (Get-FileHash .\dist\Poe2Overlay-Setup.exe).Hash.ToLowerInvariant()
           "$hash  Poe2Overlay-Setup.exe" | Set-Content .\dist\SHA256SUMS.txt -Encoding ascii
+          $version = [Reflection.AssemblyName]::GetAssemblyName("$PWD\Poe2Overlay.exe").Version.ToString(3)
+          $notes = ".\docs\Release-v$version.md"
+          'Download **Poe2Overlay-Setup.exe** below and run it on 64-bit Windows. If the overlay is open, right-click its tray icon and choose **Exit** first. Upgrades keep your settings.' | Set-Content .\dist\Notes.md
+          if (Test-Path -LiteralPath $notes) {
+            Add-Content .\dist\Notes.md ""
+            Get-Content -LiteralPath $notes | Add-Content .\dist\Notes.md
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-installer
           path: |
             dist/Poe2Overlay-Setup.exe
             dist/SHA256SUMS.txt
+            dist/Notes.md
           if-no-files-found: error
 
   publish:
@@ -75,5 +83,4 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" Poe2Overlay-Setup.exe SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Poe2 Overlay $GITHUB_REF_NAME" \
-            --notes "Download **Poe2Overlay-Setup.exe** below and run it on 64-bit Windows. If you already have the overlay open, right-click its tray icon and choose **Exit** first. Your settings are kept during upgrades." \
-            --generate-notes
+            --notes-file Notes.md --generate-notes

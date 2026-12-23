@@ -34,6 +34,7 @@ try {
         $options += "/main:$test"
         $sources += "Tests\$test.cs"
         if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs' }
+        if ($InfusionTest) { $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs' }
         # The dormant loot filter editor is compiled only in its test build.
         if ($FilterTest) {
             $options += '/define:LOOT_FILTER'

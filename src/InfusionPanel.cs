@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -10,12 +11,18 @@ internal sealed class InfusionPanel : UserControl
     private static readonly Color Muted = Color.FromArgb(166, 181, 199);
     private readonly ShopSettings shop;
     private readonly Func<bool> save;
-    private readonly CheckBox enabled = new CheckBox { Text = "Show infusion rings in PoE2" };
+    private readonly CheckBox enabled = new CheckBox { Text = "Show buff rings in PoE2" };
+    private readonly CheckBox trackFrenzy = new CheckBox
+    {
+        Text = "Frenzy Charges", AccessibleName = "Track Frenzy Charges", ForeColor = InfusionRings.Frenzy,
+        AutoSize = true, Anchor = AnchorStyles.Left
+    };
     private readonly CheckBox split = new CheckBox { Text = "Split rings across both sides" };
     private readonly CheckBox hideEmpty = new CheckBox { Text = "Hide individual empty rings" };
     private readonly NumericUpDown ice = Picker("Ice stack limit", 1, 9, 1);
     private readonly NumericUpDown lightning = Picker("Lightning stack limit", 1, 9, 1);
     private readonly NumericUpDown fire = Picker("Fire stack limit", 1, 9, 1);
+    private readonly NumericUpDown frenzy = Picker("Frenzy charge limit", 1, 9, 1);
     private readonly NumericUpDown size = Picker("Ring size in percent", 65, 150, 5);
     private readonly NumericUpDown across = Picker("Distance adjustment", -45, 240, 5);
     private readonly NumericUpDown down = Picker("Vertical adjustment", -240, 240, 10);
@@ -33,6 +40,8 @@ internal sealed class InfusionPanel : UserControl
     private readonly Preview preview = new Preview();
     private readonly Label footer = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
     private bool restoring;
+
+    public event Action LearnGloryRequested;
 
     public InfusionPanel(ShopSettings settings, Func<bool> saveSettings)
     {
@@ -65,7 +74,7 @@ internal sealed class InfusionPanel : UserControl
             var defaults = new InfusionSettings
             {
                 Enabled = enabled.Checked, IceMax = (int)ice.Value, LightningMax = (int)lightning.Value,
-                FireMax = (int)fire.Value
+                FireMax = (int)fire.Value, TrackFrenzy = trackFrenzy.Checked, FrenzyMax = (int)frenzy.Value
             };
             SetFields(defaults);
             Changed(this, EventArgs.Empty);
@@ -94,7 +103,7 @@ internal sealed class InfusionPanel : UserControl
 
         var fields = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, RowCount = 8, ColumnCount = 2, Padding = new Padding(14, 0, 0, 0)
+            Dock = DockStyle.Fill, RowCount = 9, ColumnCount = 2, Padding = new Padding(14, 0, 0, 0)
         };
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
@@ -103,22 +112,35 @@ internal sealed class InfusionPanel : UserControl
         Field(fields, 0, "Ice stack limit", ice, InfusionRings.Ice);
         Field(fields, 1, "Lightning stack limit", lightning, InfusionRings.Lightning);
         Field(fields, 2, "Fire stack limit", fire, InfusionRings.Fire);
-        Field(fields, 3, "Size (%)", size, ForeColor);
-        Field(fields, 4, "Horizontal offset", across, ForeColor);
-        Field(fields, 5, "Vertical offset", down, ForeColor);
+        fields.Controls.Add(trackFrenzy, 0, 3);
+        fields.Controls.Add(frenzy, 1, 3);
+        Field(fields, 4, "Size (%)", size, ForeColor);
+        Field(fields, 5, "Horizontal offset", across, ForeColor);
+        Field(fields, 6, "Vertical offset", down, ForeColor);
+        // Keep the full checkbox text readable even in the shortest layout.
+        trackFrenzy.Margin = split.Margin = hideEmpty.Margin = new Padding(3, 1, 3, 1);
         split.AutoSize = hideEmpty.AutoSize = true;
         split.Anchor = hideEmpty.Anchor = AnchorStyles.Left;
-        fields.Controls.Add(split, 0, 6);
+        fields.Controls.Add(split, 0, 7);
         fields.SetColumnSpan(split, 2);
-        fields.Controls.Add(hideEmpty, 0, 7);
+        fields.Controls.Add(hideEmpty, 0, 8);
         fields.SetColumnSpan(hideEmpty, 2);
         main.Controls.Add(fields, 1, 1);
-        main.Controls.Add(footer, 0, 2);
-        main.SetColumnSpan(footer, 2);
+        var resources = ActionButton("Resources…", EditResources);
+        resources.AccessibleDescription = "Configure Rage and Glory tracking";
+        resources.Anchor = AnchorStyles.Right;
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bottom.Controls.Add(footer, 0, 0);
+        bottom.Controls.Add(resources, 1, 0);
+        main.Controls.Add(bottom, 0, 2);
+        main.SetColumnSpan(bottom, 2);
         Controls.Add(main);
 
         SetFields(shop.Infusions);
         enabled.CheckedChanged += Changed;
+        trackFrenzy.CheckedChanged += Changed;
         split.CheckedChanged += Changed;
         hideEmpty.CheckedChanged += Changed;
         transparency.ValueChanged += Changed;
@@ -127,7 +149,7 @@ internal sealed class InfusionPanel : UserControl
             if (!transparency.Capture && transparency.Value != shop.Infusions.Transparency)
                 Changed(transparency, EventArgs.Empty);
         };
-        foreach (var field in new[] { ice, lightning, fire, size, across, down })
+        foreach (var field in new[] { ice, lightning, fire, frenzy, size, across, down })
             field.ValueChanged += Changed;
     }
 
@@ -136,6 +158,7 @@ internal sealed class InfusionPanel : UserControl
         return new NumericUpDown
         {
             AccessibleName = name, Minimum = minimum, Maximum = maximum, Increment = step,
+            Margin = new Padding(3, 1, 3, 1),
             Anchor = AnchorStyles.Left | AnchorStyles.Right, TextAlign = HorizontalAlignment.Center,
             BackColor = Color.FromArgb(12, 16, 24), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle
         };
@@ -175,6 +198,8 @@ internal sealed class InfusionPanel : UserControl
         ice.Value = value.IceMax;
         lightning.Value = value.LightningMax;
         fire.Value = value.FireMax;
+        trackFrenzy.Checked = value.TrackFrenzy;
+        frenzy.Value = value.FrenzyMax;
         restoring = false;
         ShowSample(value);
     }
@@ -183,47 +208,193 @@ internal sealed class InfusionPanel : UserControl
     {
         if (restoring)
             return;
-        InfusionSettings previous = shop.Infusions;
-        var value = new InfusionSettings
-        {
-            Enabled = enabled.Checked, Split = split.Checked, HideEmpty = hideEmpty.Checked,
-            IceMax = (int)ice.Value, LightningMax = (int)lightning.Value, FireMax = (int)fire.Value,
-            Scale = (int)size.Value,
-            Horizontal = (int)across.Value, Vertical = (int)down.Value, Transparency = transparency.Value
-        };
+        var value = shop.Infusions.Copy();
+        value.Enabled = enabled.Checked;
+        value.Split = split.Checked;
+        value.HideEmpty = hideEmpty.Checked;
+        value.IceMax = (int)ice.Value;
+        value.LightningMax = (int)lightning.Value;
+        value.FireMax = (int)fire.Value;
+        value.TrackFrenzy = trackFrenzy.Checked;
+        value.FrenzyMax = (int)frenzy.Value;
+        value.Scale = (int)size.Value;
+        value.Horizontal = (int)across.Value;
+        value.Vertical = (int)down.Value;
+        value.Transparency = transparency.Value;
         // Preview continuously while dragging, but write settings just once on release.
         if (sender == transparency && transparency.Capture)
         {
             ShowSample(value);
             return;
         }
+        SaveOptions(value);
+    }
+
+    private void EditResources()
+    {
+        bool learn;
+        using (var dialog = new ResourceOptionsDialog(shop.Infusions))
+        {
+            if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+                return;
+            var value = shop.Infusions.Copy();
+            dialog.Apply(value);
+            if (!SaveOptions(value))
+                return;
+            learn = dialog.LearnRequested;
+        }
+        if (learn && LearnGloryRequested != null)
+            LearnGloryRequested();
+    }
+
+    internal bool SetGloryReference(string reference)
+    {
+        var value = shop.Infusions.Copy();
+        value.GloryReference = reference;
+        return SaveOptions(value);
+    }
+
+    private bool SaveOptions(InfusionSettings value)
+    {
+        InfusionSettings previous = shop.Infusions;
         shop.Infusions = value;
-        if (save())
-            ShowSample(value);
-        else
+        if (!save())
         {
             shop.Infusions = previous;
             SetFields(previous);
             footer.Text = "Could not save your infusion settings. The previous values have been restored.";
+            return false;
         }
+        ShowSample(value);
+        return true;
     }
 
     private void ShowSample(InfusionSettings value)
     {
         percentage.Text = value.Transparency + "%";
-        preview.Options = value;
-        preview.Invalidate();
+        frenzy.Enabled = value.TrackFrenzy;
+        preview.SetOptions(value);
         footer.ForeColor = Muted;
-        footer.Text = value.Enabled
-            ? "Reads the top buff row while PoE2 is in front. All rings disappear when you run out of stacks."
-            : "In-game tracking is off. You can still try the rings in the preview.";
+        footer.Text = "Keep the buff row visible. Open Resources to track Rage or Glory.";
+        if (value.TrackGlory && String.IsNullOrWhiteSpace(value.GloryReference))
+            footer.Text = "Open Resources and learn the ready icon for your Glory skill.";
+        else if (value.TrackRage || value.TrackGlory)
+            footer.Text = "Keep the buff row and the lower HUD visible while playing.";
+        if (!value.Enabled)
+            footer.Text = "In-game tracking is off. You can still try the rings in the preview.";
         if (value.OpacityAlpha == 0)
             footer.Text = "Rings are hidden at 100% transparency. Lower the slider to see them again.";
     }
 
+    private sealed class ResourceOptionsDialog : Form
+    {
+        private readonly CheckBox rage = new CheckBox { AutoSize = true, Text = "Track Rage" };
+        private readonly NumericUpDown maximum = Picker("Maximum Rage", 1, 200, 1);
+        private readonly CheckBox glory = new CheckBox { AutoSize = true, Text = "Track Glory readiness" };
+        private readonly ComboBox slot = new ComboBox
+        {
+            AccessibleName = "Glory skill position", DropDownStyle = ComboBoxStyle.DropDownList,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(12, 16, 24), ForeColor = Color.White
+        };
+        public bool LearnRequested { get; private set; }
+
+        public ResourceOptionsDialog(InfusionSettings current)
+        {
+            Text = "Resources";
+            BackColor = Surface;
+            ForeColor = Color.FromArgb(240, 244, 252);
+            Font = new Font("Segoe UI", 10F);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            var layout = new TableLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2,
+                Padding = new Padding(16)
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 213));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 225));
+
+            rage.Checked = maximum.Enabled = current.TrackRage;
+            maximum.Value = current.RageMax;
+            rage.CheckedChanged += delegate { maximum.Enabled = rage.Checked; };
+            layout.Controls.Add(rage, 0, 0);
+            Field(layout, 1, "Maximum Rage", maximum, ForeColor);
+            Hint(layout, 2, "Keep your Rage bar visible. Set the maximum to match your character.");
+
+            glory.Checked = current.TrackGlory;
+            layout.Controls.Add(glory, 0, 3);
+            slot.Items.AddRange(new object[]
+            {
+                "Bottom row · 1st from left", "Bottom row · 2nd from left", "Bottom row · 3rd from left",
+                "Bottom row · 4th from left", "Bottom row · 5th from left",
+                "Upper row · 1st from left", "Upper row · 2nd from left", "Upper row · 3rd from left"
+            });
+            slot.SelectedIndex = current.GlorySlot;
+            Field(layout, 4, "Glory skill position", slot, ForeColor);
+            Hint(layout, 5, "Keep the skill bar visible. The overlay checks the slot position and ignores key bindings.");
+            var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+            var learn = ActionButton("Learn ready icon", delegate
+            {
+                LearnRequested = true;
+                DialogResult = DialogResult.OK;
+            });
+            layout.Controls.Add(status, 0, 6);
+            layout.Controls.Add(learn, 1, 6);
+            Hint(layout, 7, "When Glory is full, click Learn ready icon to save and start a 5-second countdown. " +
+                "Switch to PoE2 and keep your cursor off the icon until capture finishes.");
+
+            EventHandler refresh = delegate
+            {
+                slot.Enabled = learn.Enabled = glory.Checked;
+                bool saved = slot.SelectedIndex == current.GlorySlot && !String.IsNullOrWhiteSpace(current.GloryReference);
+                status.Text = saved ? "Ready icon saved" : "Learn a full icon first";
+                status.ForeColor = saved ? InfusionRings.Frenzy : Muted;
+            };
+            slot.SelectedIndexChanged += refresh;
+            glory.CheckedChanged += refresh;
+            refresh(this, EventArgs.Empty);
+
+            var ok = ActionButton("OK", delegate { DialogResult = DialogResult.OK; });
+            var cancel = ActionButton("Cancel", delegate { DialogResult = DialogResult.Cancel; });
+            AcceptButton = ok;
+            CancelButton = cancel;
+            var actions = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false };
+            actions.Controls.Add(ok);
+            actions.Controls.Add(cancel);
+            layout.Controls.Add(actions, 1, 8);
+            Controls.Add(layout);
+        }
+
+        private static void Hint(TableLayoutPanel layout, int row, string text)
+        {
+            var hint = new Label
+            {
+                Text = text, AutoSize = true, MaximumSize = new Size(430, 0), ForeColor = Muted,
+                Margin = new Padding(3, 6, 3, 16)
+            };
+            layout.Controls.Add(hint, 0, row);
+            layout.SetColumnSpan(hint, 2);
+        }
+
+        public void Apply(InfusionSettings value)
+        {
+            value.TrackRage = rage.Checked;
+            value.RageMax = (int)maximum.Value;
+            value.TrackGlory = glory.Checked;
+            if (value.GlorySlot != slot.SelectedIndex)
+                value.GloryReference = "";
+            value.GlorySlot = slot.SelectedIndex;
+        }
+    }
+
     private sealed class Preview : Panel
     {
-        public InfusionSettings Options;
+        private InfusionSettings Options;
+        private readonly List<InfusionStacks> samples = new List<InfusionStacks>();
         private int step;
 
         public Preview()
@@ -233,9 +404,35 @@ internal sealed class InfusionPanel : UserControl
             BackColor = Color.FromArgb(8, 12, 21);
         }
 
+        public void SetOptions(InfusionSettings value)
+        {
+            if (Options == null || Options.TrackRage != value.TrackRage || Options.TrackGlory != value.TrackGlory)
+                step = 0;
+            Options = value;
+            int ice = value.IceMax, lightning = value.LightningMax, fire = value.FireMax;
+            int frenzy = value.TrackFrenzy ? value.FrenzyMax : 0;
+            int rage = value.TrackRage ? value.RageMax : -1;
+            int glory = value.TrackGlory ? 1 : -1;
+            samples.Clear();
+            samples.Add(new InfusionStacks(Math.Max(1, ice - 1), Math.Max(1, lightning - 1), fire,
+                value.TrackFrenzy ? Math.Max(1, frenzy - 1) : 0,
+                value.TrackRage ? Math.Max(1, rage / 2) : -1, value.TrackGlory ? 0 : -1));
+            samples.Add(new InfusionStacks(ice, lightning, fire, frenzy, rage, glory));
+            samples.Add(new InfusionStacks(1, lightning, 1, Math.Min(1, frenzy)));
+            samples.Add(new InfusionStacks(ice, 0, 0, 0));
+            samples.Add(new InfusionStacks(0, 1, 0, 0));
+            samples.Add(new InfusionStacks(0, 0, fire, 0));
+            if (value.TrackFrenzy)
+                samples.Add(new InfusionStacks(0, 0, 0, frenzy));
+            if (value.TrackRage || value.TrackGlory)
+                samples.Add(new InfusionStacks(0, 0, 0, 0, rage, glory));
+            if (step >= samples.Count) step = 0;
+            Invalidate();
+        }
+
         public void Cycle()
         {
-            step = (step + 1) % 6;
+            step = (step + 1) % samples.Count;
             Invalidate();
         }
 
@@ -271,15 +468,12 @@ internal sealed class InfusionPanel : UserControl
             }
             TextRenderer.DrawText(g, "Preview", Font, new Point(11, 9), Muted);
 
-            int ice = Options.IceMax, lightning = Options.LightningMax, fire = Options.FireMax;
-            InfusionStacks[] samples = {
-                new InfusionStacks(Math.Max(1, ice - 1), Math.Max(1, lightning - 1), fire),
-                new InfusionStacks(ice, lightning, fire), new InfusionStacks(1, lightning, 1),
-                new InfusionStacks(ice, 0, 0), new InfusionStacks(0, 1, 0), new InfusionStacks(0, 0, fire)
-            };
-            float scale = Options.Scale / 100f;
-            float fitX = (Width - cx - 8) / (220 * scale + Options.Horizontal);
-            float fitY = (cy - 10) / (150 * scale + Math.Abs(Options.Vertical));
+            // Measure the same bounds the game overlay uses, including all active bands and offsets.
+            Rectangle bounds = InfusionRings.Bounds(new Size(3240, 1360), Options);
+            float fitX = (Width - cx - 8f) / bounds.Right;
+            if (bounds.Left < 0)
+                fitX = Math.Min(fitX, (cx - 8f) / -bounds.Left);
+            float fitY = (cy - 10f) / Math.Max(-bounds.Top, bounds.Bottom);
             float unit = Math.Min(1, Math.Min((cy - 10) / 225f, Math.Min(fitX, fitY)));
             if (unit <= 0 || Options.OpacityAlpha == 0)
                 return;

@@ -62,6 +62,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     private readonly VendorDismissal vendorDismissal;
     private readonly NotifyIcon tray;
     private bool updateBalloon;
+    private int gloryRequest;
     private readonly Timer foregroundTimer = new Timer { Interval = 160 };
     private readonly Timer copiedTimer = new Timer { Interval = 2400 };
     private readonly Timer vendorLifetime = new Timer { Interval = 15000 };
@@ -115,6 +116,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         desk.Expedition.ShortcutChanged += delegate { warnedAboutExpeditionKey = false; SetExpeditionShortcut(keysRequested); };
         desk.Favorites.LeagueResolved += delegate { SyncExpeditionLeague(desk.Favorites.ResolvedLeague); };
         desk.Seller.WhisperSettingsChanged += ConfigureWhisperSound;
+        desk.Infusions.LearnGloryRequested += LearnGlory;
         desk.Shown += delegate { RefreshGame(); desk.Settings.StartUpdates(); };
         desk.FormClosed += delegate { ExitThread(); };
         button.OpenRequested += delegate { OpenManualPicker(game); };
@@ -187,6 +189,47 @@ internal sealed partial class OverlayApp : ApplicationContext
         if (desk.WindowState == FormWindowState.Minimized)
             desk.WindowState = FormWindowState.Normal;
         desk.Activate();
+    }
+
+    private async void LearnGlory()
+    {
+        int request = ++gloryRequest;
+        var options = settings.Infusions;
+        desk.Hide();
+        // A countdown toast could cover the skill bar during capture.
+        await Task.Delay(5000);
+        if (request != gloryRequest || desk.IsDisposed) return;
+        if (desk.Visible || options != settings.Infusions || !options.TrackGlory)
+        {
+            Notify("Glory capture cancelled. No new icon was learned.");
+            return;
+        }
+        var active = GameWindows.Foreground;
+        Rectangle client;
+        string reference = null;
+        if (GameWindows.TryGetGameArea(active, out client) && client.Width >= 640 && client.Height >= 480)
+        {
+            try
+            {
+                var slot = GloryReader.Area(client.Size, options.GlorySlot);
+                using (var icon = InfusionOverlay.CaptureRegion(active, client, Screen.FromHandle(active).Bounds, slot))
+                {
+                    Rectangle current;
+                    if (icon != null && GameWindows.Foreground == active &&
+                        GameWindows.TryGetClientBounds(active, out current) && current == client)
+                        reference = GloryReader.Learn(icon);
+                }
+            }
+            catch (InvalidOperationException) { }
+            catch (ArgumentException) { }
+            catch (ExternalException) { }
+        }
+        if (reference == null)
+            Notify("Could not read the Glory skill. Check its slot and keep the lit icon visible, then try again.");
+        else if (desk.Infusions.SetGloryReference(reference))
+            Notify("Glory ready icon saved. The gold badge lights up when this icon matches.");
+        else
+            Notify("Could not save the Glory ready icon. Check your settings and try again.");
     }
 
     private void RefreshGame()
@@ -720,6 +763,7 @@ internal sealed partial class OverlayApp : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        gloryRequest++;
 #if LOOT_FILTER
         StopLootFilter();
 #endif
@@ -759,6 +803,7 @@ internal sealed class DeskWindow : Form
     public PriceFavoritesPanel Favorites { get; private set; }
     public TradeChatPanel Seller { get; private set; }
     public ExpeditionPanel Expedition { get; private set; }
+    public InfusionPanel Infusions { get; private set; }
     public SettingsPanel Settings { get; private set; }
 #if LOOT_FILTER
     public FilterPanel LootFilter { get; private set; }
@@ -828,7 +873,8 @@ internal sealed class DeskWindow : Form
         priceTab.Controls.Add(Price);
         favoritesTab.Controls.Add(Favorites);
         sellerTab.Controls.Add(Seller);
-        infusionsTab.Controls.Add(new InfusionPanel(settings, saveSettings));
+        Infusions = new InfusionPanel(settings, saveSettings);
+        infusionsTab.Controls.Add(Infusions);
         expeditionTab.Controls.Add(Expedition);
         tabs.Dock = DockStyle.Fill;
         tabs.TabPages.Add(vendorTab);

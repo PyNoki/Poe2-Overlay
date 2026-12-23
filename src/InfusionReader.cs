@@ -5,19 +5,29 @@ using System.Runtime.InteropServices;
 
 internal struct InfusionStacks : IEquatable<InfusionStacks>
 {
-    public static readonly InfusionStacks Empty = new InfusionStacks(0, 0, 0);
-    public readonly int Ice, Lightning, Fire;
+    public static readonly InfusionStacks Empty = new InfusionStacks();
+    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory;
 
-    public InfusionStacks(int ice, int lightning, int fire)
+    public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0)
     {
         Ice = ice;
         Lightning = lightning;
         Fire = fire;
+        Frenzy = frenzy;
+        Rage = rage;
+        Glory = glory;
+    }
+
+    public bool HasActiveBuff(InfusionSettings settings)
+    {
+        return Ice > 0 || Lightning > 0 || Fire > 0 || (settings.TrackFrenzy && Frenzy > 0) ||
+            (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0);
     }
 
     public bool Equals(InfusionStacks other)
     {
-        return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire;
+        return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire &&
+            Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory;
     }
 
     public override bool Equals(object obj)
@@ -27,7 +37,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override int GetHashCode()
     {
-        return (Ice * 31 + Lightning) * 31 + Fire;
+        return ((((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy) * 31 + Rage) * 31 + Glory;
     }
 
     public static bool operator ==(InfusionStacks a, InfusionStacks b) { return a.Equals(b); }
@@ -35,7 +45,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override string ToString()
     {
-        return String.Format("Ice {0}, Lightning {1}, Fire {2}", Ice, Lightning, Fire);
+        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}",
+            Ice, Lightning, Fire, Frenzy, Rage, Glory);
     }
 }
 
@@ -70,6 +81,17 @@ internal static class InfusionReader
         {-14, -4, 145,  65,  28 }, {-21,  16, 184,  51,  15 }, {   6,  13, 152,  55,  25 }
     };
 
+    // Frenzy Charges have a dark core and two yellow highlights on opposite
+    // sides of a green ring. Check the full pattern, not just the HUD colour.
+    private static readonly int[,] Frenzy =
+    {
+        { -13,  2, 255, 255,  0 }, {   0,   0,  24,  24, 10 }, { 12, -8, 250, 253,  7 },
+        { -19,-17,  24,  50,  5 }, { -10,   8, 248, 255,  3 }, {  0,-17,  72, 160,  0 },
+        {  14, -3, 237, 250,  2 }, {   5,   1,  22,  22,  8 }, {-16, -5,  81, 188,  0 },
+        {  20, 17,  24,  44,  8 }, {   4,  15,  56, 160,  0 }, { 18, -6,  50, 123,  0 },
+        { -11, 13,  42, 122,  0 }, {  -6,   8, 215, 225,  0 }
+    };
+
     public static Size StripSize(Size client)
     {
         return new Size(client.Width, (int)Math.Ceiling(client.Height * 94.0 / 1360));
@@ -77,7 +99,7 @@ internal static class InfusionReader
 
     // A missing icon is zero. An unreadable plate
     // returns -1 so the caller can handle it separately from a spent stack.
-    public static InfusionStacks Read(Bitmap strip, int clientHeight)
+    public static InfusionStacks Read(Bitmap strip, int clientHeight, bool trackFrenzy = true)
     {
         double scale = clientHeight / 1360.0;
         if (clientHeight < 480 || strip.Height < 92 * scale || strip.Width < 76 * scale)
@@ -88,7 +110,7 @@ internal static class InfusionReader
         try
         {
             return new InfusionStacks(Find(pixels, scale, Cold), Find(pixels, scale, Lightning),
-                Find(pixels, scale, Fire));
+                Find(pixels, scale, Fire), trackFrenzy ? Find(pixels, scale, Frenzy) : 0);
         }
         finally { strip.UnlockBits(pixels); }
     }
@@ -139,8 +161,8 @@ internal static class InfusionReader
 
     private static int ReadCount(BitmapData pixels, Point center, double scale)
     {
-        // A single stack has no count plate. The icon's silver lower rim is
-        // still visible. A black plate covers that rim for two or more stacks.
+        // Infusions at one stack have a silver lower rim. A charge may instead
+        // have an explicit 1 on a dark plate, even with time remaining below it.
         int side = (int)Math.Round(15 * scale);
         for (int y = center.Y + (int)(25 * scale); y <= center.Y + 32 * scale; y++)
         {
@@ -165,8 +187,21 @@ internal static class InfusionReader
             }
         }
         int width = right - left + 1, height = bottom - top + 1;
-        if (width < 4 * scale || width > 13 * scale || height < Math.Max(4, 7 * scale) || height > 17 * scale)
+        if (width < 2 * scale || width > 13 * scale || height < Math.Max(4, 7 * scale) || height > 17 * scale)
             return -1;
+        if (width <= 6 * scale && width * 2 <= height + 1)
+        {
+            // A 1 has a continuous stem on its right and a short flag near the top.
+            for (int x = left + width / 2; x <= right; x++)
+            {
+                int y = top + 1;
+                while (y <= bottom && Green(pixels, x, y) >= 75) y++;
+                if (y > bottom && Green(pixels, left, top + height / 2) < 75)
+                    return 1;
+            }
+            return -1;
+        }
+        if (width < 4 * scale) return -1;
         return Classify(pixels, left, top, width, height);
     }
 

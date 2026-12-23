@@ -13,7 +13,7 @@ using System.Runtime.Versioning;
 internal static class AppInfo
 {
     internal const string Name = "Poe2 Overlay";
-    internal const string Version = "1.0.0";
+    internal const string Version = "1.1.0";
     internal const string Repository = "https://github.com/PyNoki/Poe2-Overlay";
     internal const string UserAgent = "Poe2Overlay/" + Version + " (Windows; contact: " + Repository + ")";
     internal static readonly string DataDirectory = Path.Combine(

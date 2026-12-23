@@ -6,11 +6,18 @@ using System.Drawing.Imaging;
 public sealed class InfusionSettings
 {
     public bool Enabled { get; set; }
+    public bool TrackFrenzy { get; set; }
     public bool Split { get; set; }
     public bool HideEmpty { get; set; }
     public int IceMax { get; set; }
     public int LightningMax { get; set; }
     public int FireMax { get; set; }
+    public int FrenzyMax { get; set; }
+    public bool TrackRage { get; set; }
+    public int RageMax { get; set; }
+    public bool TrackGlory { get; set; }
+    public int GlorySlot { get; set; }
+    public string GloryReference { get; set; }
     public int Scale { get; set; }
     public int Transparency { get; set; }
     public int Horizontal { get; set; }
@@ -24,17 +31,30 @@ public sealed class InfusionSettings
     public InfusionSettings()
     {
         Enabled = true;
+        TrackFrenzy = true;
         IceMax = 4;
         LightningMax = 3;
         FireMax = 3;
+        FrenzyMax = 3;
+        RageMax = 30;
+        GloryReference = "";
         Scale = 100;
     }
+
+    internal InfusionSettings Copy() { return (InfusionSettings)MemberwiseClone(); }
 
     public void Normalize()
     {
         IceMax = Math.Max(1, Math.Min(9, IceMax));
         LightningMax = Math.Max(1, Math.Min(9, LightningMax));
         FireMax = Math.Max(1, Math.Min(9, FireMax));
+        FrenzyMax = Math.Max(1, Math.Min(9, FrenzyMax));
+        RageMax = Math.Max(1, Math.Min(200, RageMax));
+        if (GlorySlot < 0 || GlorySlot > 7)
+        {
+            GlorySlot = 0;
+            GloryReference = "";
+        }
         Scale = Math.Max(65, Math.Min(150, Scale));
         Transparency = Math.Max(0, Math.Min(100, Transparency));
         Horizontal = Math.Max(-45, Math.Min(240, Horizontal));
@@ -49,8 +69,28 @@ internal static class InfusionRings
     internal static readonly Color Ice = Color.FromArgb(90, 223, 255);
     internal static readonly Color Lightning = Color.FromArgb(200, 152, 255);
     internal static readonly Color Fire = Color.FromArgb(255, 166, 61);
-    private enum Element { Ice, Lightning, Fire }
-    private enum Band { Outer, Middle, Inner }
+    internal static readonly Color Frenzy = Color.FromArgb(91, 255, 142);
+    private enum Element { Ice, Lightning, Fire, Frenzy }
+
+    private sealed class Band
+    {
+        public readonly float Radius, HalfWidth, Angle, BadgeX, BadgeY;
+
+        public Band(float radius, float halfWidth, float angle, float badgeX, float badgeY)
+        {
+            Radius = radius;
+            HalfWidth = halfWidth;
+            Angle = angle;
+            BadgeX = badgeX;
+            BadgeY = badgeY;
+        }
+    }
+
+    // Preserve the three infusion positions when adding a fourth arc.
+    private static readonly Band Outside = new Band(220, 8, 41, 143, 176);
+    private static readonly Band Outer = new Band(185, 8, 37, 125, 132);
+    private static readonly Band Middle = new Band(154, 6.6f, 26, 107, 88);
+    private static readonly Band Inner = new Band(123, 6.6f, 15, 89, 47);
 
     internal static float Unit(Size client)
     {
@@ -61,10 +101,12 @@ internal static class InfusionRings
     {
         float unit = Unit(client);
         float scale = unit * settings.Scale / 100f;
-        int right = (int)Math.Ceiling(220 * scale + settings.Horizontal * unit);
-        int left = settings.Split ? -right : (int)Math.Floor(49 * scale + settings.Horizontal * unit);
+        bool fourthArc = settings.TrackFrenzy && !settings.Split;
+        int right = (int)Math.Ceiling((fourthArc ? 255 : 220) * scale + settings.Horizontal * unit);
+        int inset = settings.TrackRage || settings.TrackGlory ? 16 : 49;
+        int left = settings.Split ? -right : (int)Math.Floor(inset * scale + settings.Horizontal * unit);
         int y = (int)Math.Round(settings.Vertical * unit);
-        int height = (int)Math.Ceiling(165 * scale);
+        int height = (int)Math.Ceiling((fourthArc ? 205 : 165) * scale);
         return Rectangle.FromLTRB(left, y - height, right, y + height);
     }
 
@@ -86,11 +128,53 @@ internal static class InfusionRings
         float scale = settings.Scale * unit / 100f;
         g.ScaleTransform(scale, scale);
         float spacing = settings.Horizontal * unit / scale;
-        DrawRing(g, Element.Ice, stacks.Ice, settings.IceMax, settings.Split, Band.Outer, spacing, settings.HideEmpty);
+        if (settings.TrackFrenzy)
+            DrawRing(g, Element.Frenzy, stacks.Frenzy, settings.FrenzyMax, settings.Split,
+                settings.Split ? Middle : Outside, spacing, settings.HideEmpty);
+        DrawRing(g, Element.Ice, stacks.Ice, settings.IceMax, settings.Split, Outer, spacing, settings.HideEmpty);
         DrawRing(g, Element.Lightning, stacks.Lightning, settings.LightningMax, false,
-            settings.Split ? Band.Outer : Band.Middle, spacing, settings.HideEmpty);
+            settings.Split ? Outer : Middle, spacing, settings.HideEmpty);
         DrawRing(g, Element.Fire, stacks.Fire, settings.FireMax, false,
-            settings.Split ? Band.Middle : Band.Inner, spacing, settings.HideEmpty);
+            settings.Split ? Middle : Inner, spacing, settings.HideEmpty);
+        if (settings.TrackRage && stacks.Rage >= 0 && (stacks.Rage > 0 || !settings.HideEmpty))
+            DrawMeter(g, spacing + 73, -75, "RAGE " + stacks.Rage, Color.FromArgb(255, 112, 93),
+                (float)stacks.Rage / settings.RageMax);
+        if (settings.TrackGlory && stacks.Glory >= 0 && (stacks.Glory > 0 || !settings.HideEmpty))
+            DrawMeter(g, spacing + 73, settings.TrackRage ? -112 : -75, "GLORY",
+                Color.FromArgb(255, 212, 100), stacks.Glory);
+        g.Restore(state);
+    }
+
+    private static void DrawMeter(Graphics g, float x, float y, string label, Color color, float fraction)
+    {
+        var state = g.Save();
+        g.TranslateTransform(x, y);
+        var frame = new[] { new PointF(-50, 0), new PointF(-43, -15), new PointF(43, -15),
+            new PointF(50, 0), new PointF(43, 15), new PointF(-43, 15) };
+        using (var back = new SolidBrush(Color.FromArgb(239, 9, 15, 27)))
+        using (var outline = new Pen(Color.FromArgb(220, 3, 6, 12), 4))
+        using (var rim = new Pen(Color.FromArgb(fraction > 0 ? 230 : 100, color), 1.4f))
+        using (var fill = new SolidBrush(Color.FromArgb(92, color)))
+        using (var ink = new SolidBrush(fraction > 0 ? Color.White : Color.FromArgb(162, 180, 202)))
+        using (var glyph = new GraphicsPath())
+        using (var font = new FontFamily("Segoe UI"))
+        using (var format = StringFormat.GenericTypographic)
+        {
+            g.DrawPolygon(outline, frame);
+            g.FillPolygon(back, frame);
+            if (fraction > 0)
+            {
+                var clip = g.Save();
+                g.SetClip(new RectangleF(-50, -15, 100 * fraction, 30));
+                g.FillPolygon(fill, frame);
+                g.Restore(clip);
+            }
+            g.DrawPolygon(rim, frame);
+            glyph.AddString(label, font, (int)FontStyle.Bold, 17, PointF.Empty, format);
+            RectangleF box = glyph.GetBounds();
+            g.TranslateTransform(-box.X - box.Width / 2, -box.Y - box.Height / 2);
+            g.FillPath(ink, glyph);
+        }
         g.Restore(state);
     }
 
@@ -111,9 +195,7 @@ internal static class InfusionRings
         if (count < 0 || (count == 0 && hideEmpty))
             return;
 
-        float radius = band == Band.Outer ? 185 : band == Band.Middle ? 154 : 123;
-        float halfWidth = band == Band.Outer ? 8f : 6.6f;
-        float angle = band == Band.Outer ? 37 : band == Band.Middle ? 26 : 15;
+        float radius = band.Radius, halfWidth = band.HalfWidth, angle = band.Angle;
         int slots = Math.Max(count, cap);
         float step = 2 * angle / slots;
         Color bright, edge, shadow;
@@ -128,6 +210,11 @@ internal static class InfusionRings
                 bright = Lightning;
                 edge = Color.FromArgb(106, 46, 226);
                 shadow = Color.FromArgb(40, 19, 72);
+                break;
+            case Element.Frenzy:
+                bright = Frenzy;
+                edge = Color.FromArgb(0, 172, 81);
+                shadow = Color.FromArgb(6, 62, 41);
                 break;
             default:
                 bright = Fire;
@@ -173,9 +260,8 @@ internal static class InfusionRings
         g.Restore(tip);
         g.Restore(state);
 
-        float x = (band == Band.Outer ? 125 : band == Band.Middle ? 107 : 89) + spacing;
-        float y = band == Band.Outer ? 132 : band == Band.Middle ? 88 : 47;
-        DrawBadge(g, left ? -x : x, y, count, element, bright, edge);
+        float x = band.BadgeX + spacing;
+        DrawBadge(g, left ? -x : x, band.BadgeY, count, element, bright, edge);
     }
 
     private static void DrawSegment(Graphics g, float r, float w, float sweep, bool lit,
@@ -297,6 +383,13 @@ internal static class InfusionRings
                 icon.AddLine(6, -5, 4, -1);
                 icon.AddBezier(4, -1, 5, -6, 2, -10, -1, -12);
                 icon.CloseFigure();
+            }
+            else if (element == Element.Frenzy)
+            {
+                // Twin chevrons keep charges distinguishable from infusions without relying on colour.
+                for (int y = -10; y <= 0; y += 10)
+                    icon.AddPolygon(new[] { new PointF(-9, y + 6), new PointF(0, y), new PointF(9, y + 6),
+                        new PointF(9, y + 11), new PointF(0, y + 5), new PointF(-9, y + 11) });
             }
             else
             {
