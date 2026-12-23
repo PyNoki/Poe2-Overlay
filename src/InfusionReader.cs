@@ -6,7 +6,9 @@ using System.Runtime.InteropServices;
 internal struct InfusionStacks : IEquatable<InfusionStacks>
 {
     public static readonly InfusionStacks Empty = new InfusionStacks();
-    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds;
+    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory;
+    internal readonly int SandSample;
+    public int SandSeconds { get { return SandSample == SandTimer.Expired ? 0 : SandSample; } }
 
     public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0,
         int sandSeconds = 0)
@@ -17,7 +19,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         Frenzy = frenzy;
         Rage = rage;
         Glory = glory;
-        SandSeconds = sandSeconds;
+        SandSample = sandSeconds;
     }
 
     public bool HasActiveBuff(InfusionSettings settings)

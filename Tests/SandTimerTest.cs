@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
 internal static class SandTimerTest
@@ -66,6 +67,16 @@ internal static class SandTimerTest
 
     internal static void Run()
     {
+        var timer = new SandCountdown();
+        if (timer.Observe(3, 0) != 3 || timer.Observe(3, 800) != 3 || timer.Observe(0, 1050) != 2 ||
+            timer.Observe(-1, 1600) != 2 || timer.Observe(1, 2050) != 1 || timer.Observe(-1, 3050) != 0)
+            throw new InvalidOperationException("Sand blinked or outlived its countdown after missed frames.");
+        if (timer.Observe(5, 3200) != 5 || timer.Observe(16, 3360) != 5 ||
+            timer.Observe(0, 3520) != 5 || timer.Observe(15, 3680) != 15)
+            throw new InvalidOperationException("Sand refresh across a missed frame or second boundary.");
+        timer.Clear();
+        if (timer.Observe(0, 3840) != 0)
+            throw new InvalidOperationException("Sand survived an explicit reset.");
         using (var strip = new Bitmap(800, 108, PixelFormat.Format24bppRgb))
         foreach (int x in new[] { 55, 420, 745 })
         {
@@ -92,8 +103,61 @@ internal static class SandTimerTest
             Expect(strip, -1); // Invalid seconds.
             using (var g = Graphics.FromImage(strip)) Plate(g, x, 0, 0, 0);
             Expect(strip, 0);
+            timer.Clear();
+            timer.Observe(1, 0);
+            if (timer.Observe(InfusionReader.Read(strip, 1360).SandSample, 160) != 0)
+                throw new InvalidOperationException("Visible 0:00 did not end Sand immediately.");
             using (var g = Graphics.FromImage(strip)) g.FillRectangle(Brushes.Black, x - 7, 86, 6, 12);
             Expect(strip, -1); // Missing colon.
+        }
+    }
+
+    private static Bitmap BuffStrip(int height)
+    {
+        var size = InfusionReader.StripSize(new Size(height * 16 / 9, height));
+        return new Bitmap(size.Width, size.Height, PixelFormat.Format24bppRgb);
+    }
+
+    // Replay the original 0:16 and 0:05 crops while moving across the buff row,
+    // refreshing, covering the timer plate, then removing the icon altogether.
+    internal static void Replay(string sixteenPath, string fivePath)
+    {
+        int[] samples = { 5, 0, 5, 16, 0, 16, -1, -1, -1, -1, -1, -1, -1,  0,  0,  0,  0, 0 };
+        int[] display = { 5, 5, 5,  5, 5, 16, 16, 16, 16, 16, 16, 16, 15, 15, 15, 15, 15, 0 };
+        using (var sixteen = new Bitmap(sixteenPath))
+        using (var five = new Bitmap(fivePath))
+        foreach (int height in new[] { 720, 768, 800, 850, 856, 900, 960, 1024, 1080, 1152, 1200,
+            1280, 1353, 1360, 1440, 1600, 1800, 2160 })
+        foreach (var mode in new[] { InterpolationMode.NearestNeighbor, InterpolationMode.HighQualityBilinear,
+            InterpolationMode.HighQualityBicubic })
+        using (var frame = BuffStrip(height))
+        {
+            var timer = new SandCountdown();
+            double scale = height / 856.0;
+            int width = (int)Math.Round(55 * scale);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                int sample = samples[i];
+                using (var g = Graphics.FromImage(frame))
+                {
+                    g.Clear(Color.Black);
+                    if (sample != 0)
+                    {
+                        g.InterpolationMode = mode;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        var source = new Rectangle(sample == 5 ? 37 : 219, sample == 5 ? 14 : 27, 55, 68);
+                        var target = new Rectangle(i % 3 * (frame.Width - width) / 2, i % 3 - 1,
+                            width, (int)Math.Round(68 * scale));
+                        g.DrawImage(sample == 5 ? five : sixteen, target, source, GraphicsUnit.Pixel);
+                        if (sample < 0) g.FillRectangle(Brushes.Black, 0, (int)(48 * scale), frame.Width, frame.Height);
+                    }
+                }
+                int actual = InfusionReader.Read(frame, height).SandSample;
+                int shown = timer.Observe(actual, i * 160);
+                if (actual != sample || shown != display[i])
+                    throw new InvalidOperationException("Sand replay failed at " + height + "p " + mode +
+                        " frame " + i + ", read " + actual + ", showed " + shown);
+            }
         }
     }
 }

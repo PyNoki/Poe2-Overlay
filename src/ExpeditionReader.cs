@@ -28,15 +28,22 @@ internal static class ExpeditionReader
     // Recheck once if a tooltip, fade or transient effect obscured a label.
     // Use one complete page for pricing so a change cannot mix two lists.
     internal static async Task<ExpeditionRow[]> ReadPageAsync(Bitmap frame,
-        Func<Task<Bitmap>> captureAgain, CancellationToken token)
+        Func<Task<Bitmap>> captureAgain, CancellationToken token, Action<Bitmap, ExpeditionRow[]> pageRead = null)
     {
         var rows = await ReadAsync(frame, token);
         token.ThrowIfCancellationRequested();
-        if (rows.All(row => RuneshapeCatalog.Known(ExpeditionPricing.Parse(row)))) return rows;
+        if (rows.All(row => RuneshapeCatalog.Known(ExpeditionPricing.Parse(row))))
+        {
+            if (pageRead != null && rows.Length > 0) pageRead(frame, rows);
+            return rows;
+        }
         using (Bitmap retry = await captureAgain())
         {
             token.ThrowIfCancellationRequested();
-            return await ReadAsync(retry, token).ConfigureAwait(false);
+            rows = await ReadAsync(retry, token);
+            token.ThrowIfCancellationRequested();
+            if (pageRead != null && rows.Length > 0) pageRead(retry, rows);
+            return rows;
         }
     }
 
@@ -213,9 +220,11 @@ internal static class ExpeditionReader
         for (int y = Math.Max(0, anchors.First().Top - width); y < end; y++)
         {
             int paper = 0;
-            for (int x = 46; x <= 96; x += 2)
+            // Closely spaced lettering can coincide with every other probe.
+            // Sample densely so the text baseline cannot split a row in two.
+            for (int x = 46; x <= 96; x++)
                 if (Green(pixels, left + x * width / 100, y) > 124) paper++;
-            if (paper >= 11)
+            if (paper >= 16)
             {
                 if (start < 0) start = y;
                 lastPaper = y;

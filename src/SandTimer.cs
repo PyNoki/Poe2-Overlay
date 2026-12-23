@@ -2,34 +2,49 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 
-// Keep a single noisy frame from flashing an unrelated duration. A genuine
-// refresh is accepted on the next matching frame, and a missing icon clears now.
+// The icon can briefly disappear as buffs reorder. Count down through short
+// gaps using the last digit change, without extending the buff on every poll.
 internal sealed class SandCountdown
 {
+    private const int IconGrace = 700, PlateGrace = 2200, RefreshWindow = 500;
     private int last, candidate;
-    private long observedAt;
+    private long changedAt, readAt, seenAt, candidateAt;
 
     internal void Clear() { last = candidate = 0; }
 
     internal int Observe(int seconds, long now)
     {
-        long elapsed = now - observedAt;
-        if (seconds == 0 || elapsed > 1250) Clear();
-        if (seconds > 0 && (last == 0 || seconds == last || seconds == last - 1 || seconds == candidate))
+        if (seconds == SandTimer.Expired || now - readAt > PlateGrace ||
+            (seconds == 0 && now - seenAt > IconGrace))
+            Clear();
+        if (seconds != 0) seenAt = now;
+        int expected = last == 0 ? 0 : Math.Max(0, last - (int)((now - changedAt) / 1000));
+        if (seconds > 0)
         {
-            last = seconds;
-            observedAt = now;
-            candidate = 0;
-            return seconds;
+            // A refresh can already have ticked down by the next good frame.
+            bool confirmed = now - candidateAt <= RefreshWindow &&
+                (seconds == candidate || seconds == candidate - 1);
+            if (expected == 0 || seconds == last || seconds == expected || seconds == expected - 1 || confirmed)
+            {
+                if (seconds != last || now - changedAt >= 1000) changedAt = now;
+                last = seconds;
+                readAt = now;
+                candidate = 0;
+                return last;
+            }
+            candidate = seconds;
+            candidateAt = now;
         }
-        candidate = seconds;
-        // Bridge a briefly unreadable plate only while the icon is still visible.
-        return elapsed >= 1000 ? Math.Max(0, last - 1) : last;
+        if (expected == 0) Clear();
+        return expected;
     }
 }
 
 internal static class SandTimer
 {
+    // Distinguish a visible 0:00 from a missed icon (0) or unreadable plate (-1).
+    internal const int Expired = -2;
+
     // The timer uses narrower strokes than a stack count. Each row describes a
     // digit as a 5 x 7 grid of average brightness, from 0 to 5. On a small
     // HUD the bowls of 0 and 6 can be as narrow as four pixels.
@@ -52,7 +67,9 @@ internal static class SandTimer
     internal static int Read(BitmapData pixels, double scale)
     {
         Point center = SandIcon.Find(pixels, scale);
-        return center.IsEmpty ? 0 : ReadPlate(pixels, center, scale);
+        if (center.IsEmpty) return 0;
+        int seconds = ReadPlate(pixels, center, scale);
+        return seconds == 0 ? Expired : seconds;
     }
 
     // Read only the m:ss plate directly below this icon, even if a neighbouring

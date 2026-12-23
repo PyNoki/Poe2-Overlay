@@ -83,7 +83,11 @@ The trade check samples up to ten of the cheapest available uncorrupted listings
 
 **Rewards → Use Trade for gems** is on by default. Turn it off to use bulk prices only. Missing gems then show **Trade off**, and **Open trade** remains available for a manual comparison.
 
-Only an F6 Expedition scan can start automatic requests to PoE2 Trade. Poe2 Overlay combines duplicate searches, reuses eligible results in memory for up to five minutes and sends one request at a time. To leave capacity for the browser, searches are at least 7.2 seconds apart, with a local ceiling of seven per minute. Poe2 Overlay also limits itself to half of each reported window, rounded down with a minimum of one request. Ten uncached gems can take about 75 seconds or longer. **Waiting** shows short pauses. A long wait or a rate-limit response stops remaining requests and marks them **Rate limit**. The app observes the server cooldown. Switch away from PoE2 or press **Escape** or **F6** to cancel.
+Only a Runeshape scan can start automatic requests to PoE2 Trade. The overlay shows eligible cached estimates first and keeps them in memory for up to five minutes. If the same gem appears with and without a level, the overlay checks the unrestricted listings first. It calculates a separate exact-level estimate when at least three distinct sellers offer that level on the page. Otherwise it runs a separate level-filtered search.
+
+Searches can start 2.2 seconds apart. The overlay sends one request at a time and reserves capacity for the browser by using at most half of each reported window, rounded down with a minimum of one request. The local maximum is two searches in ten seconds and seven per minute. **Waiting** counts down to the next request. Ten separate uncached searches can still take over a minute. A long wait or a rate-limit response stops remaining requests and marks them **Rate limit**. The app observes the server cooldown.
+
+Closing or scrolling the list clears the badges and cancels pending searches. The overlay checks the visible lettering during and after pricing to catch missed clicks or keypresses. A large obstruction can also dismiss it. Switch away from PoE2 or press **Escape** or your scan shortcut to cancel manually.
 
 ## Reward controls and prices
 
@@ -117,7 +121,7 @@ Poe2 Overlay checks the top strip of the focused game about six times a second. 
 
 **Infusions → Sand timer** starts enabled. Keep the gold swirl and the time directly under it visible in the top buff row. The hourglass beside your character shows the remaining minutes and seconds, turns red at **0:05** and disappears when the buff ends. It works even if you have no infusions.
 
-The overlay reads the game's countdown, so refreshing the buff updates the time. If it can still see the icon but briefly loses the digits, it continues from the last reading for up to 1.25 seconds. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
+The countdown keeps running for up to 0.7 seconds when the icon disappears or up to 2.2 seconds when the icon remains visible but the digits become unreadable. A visible **0:00** clears it immediately. Longer gaps appear in **Debug Log** under **Sand**. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
 
 ### Rage and Glory
 

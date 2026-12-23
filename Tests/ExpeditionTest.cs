@@ -216,11 +216,15 @@ internal static class ExpeditionTest
     private static readonly int[] Heights = { 0, 720, 768, 864, 900, 960, 1000, 1024, 1080,
         1152, 1200, 1360, 1440, 1600, 1800, 2160 };
 
-    private static void CheckRewardImage(Bitmap original, bool wrapped, MarketStamp fresh)
+    private static void CheckRewardImage(Bitmap original, string layout, MarketStamp fresh)
     {
+        bool wrapped = layout == "--wrapped", firstPage = layout == "--runeshapes";
+        // This capture has six long level-20 labels and a clipped twelfth row.
+        var expected = firstPage ? new[] { "Skill Level 20: Conductive Runes", "Skill Level 20: Repulsion",
+            "Skill Level 20: Frostflame Nova" }.Concat(Runeshapes.Take(8)).ToArray() : Runeshapes;
         foreach (int h in Heights)
         {
-            double scale = h == 0 ? 1 : h / 1000.0;
+            double scale = h == 0 ? 1 : h / (firstPage ? 850.0 : 1000.0);
             int x = h == 0 ? 0 : h / 30, y = h / 9;
             using (var frame = new Bitmap(h == 0 ? original.Width : h * 11 / 10 + 20,
                 h == 0 ? original.Height : h, PixelFormat.Format24bppRgb))
@@ -235,9 +239,15 @@ internal static class ExpeditionTest
                 Check(RitualGrid.Find(frame) == null && RitualGrid.FindVendorAsync(frame).Result == null &&
                     StashGrid.FindAnyAsync(frame).GetAwaiter().GetResult() == null,
                     "Wrong F6 panel at " + h);
+                RuneshapeVisibility page = null;
                 var rows = ExpeditionReader.ReadPageAsync(frame, delegate {
                     throw new InvalidOperationException("Unnecessary second capture at " + h);
-                }, CancellationToken.None).GetAwaiter().GetResult();
+                }, CancellationToken.None, (captured, choices) => page = RuneshapeVisibility.Create(captured, choices))
+                    .GetAwaiter().GetResult();
+                Check(page != null, "Missing page check at " + h);
+                using (var visible = frame.Clone(page.Bounds, frame.PixelFormat))
+                using (var closed = new Bitmap(page.Bounds.Width, page.Bounds.Height))
+                    Check(page.Matches(visible) && !page.Matches(closed), "Runeshape visibility at " + h);
                 if (wrapped)
                 {
                     const string name = "Hedgewitch Assandra's Rune of Wisdom";
@@ -251,13 +261,18 @@ internal static class ExpeditionTest
                         "Wrapped reward at " + h + " " + String.Join(" | ", rows.Select(r => r.Text)));
                     continue;
                 }
-                Check(rows.Select(row => row.Text).SequenceEqual(Runeshapes),
-                    "Scrolled rewards at " + h + " " + String.Join(" | ", rows.Select(row => row.Text)));
+                Check(rows.Select(row => row.Text).SequenceEqual(expected,
+                    firstPage ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal),
+                    layout + " rewards at " + h + " " + String.Join(" | ", rows.Select(row => row.Text)));
+                if (firstPage)
+                    Check(rows.Take(6).Select(ExpeditionPricing.Parse).All(r => r.GemLevel == 20 && r.NeedsListings),
+                        "Missing level-20 lookup at " + h);
                 for (int i = 0; i < rows.Length; i++)
                 {
                     Rectangle r = rows[i].Bounds;
-                    Check(Math.Abs(r.Right - x - 489 * scale) < 6 * scale &&
-                        Math.Abs(r.Top + r.Height * .5 - y - (136 + i * 44.2) * scale) < 4 * scale,
+                    double center = firstPage ? 97.5 + i * 37.1 : 136 + i * 44.2;
+                    Check(Math.Abs(r.Right - x - (firstPage ? 476 : 489) * scale) < 6 * scale &&
+                        Math.Abs(r.Top + r.Height * .5 - y - center * scale) < 4 * scale,
                         "Misaligned price at " + h + " row " + i);
                 }
             }
@@ -265,6 +280,37 @@ internal static class ExpeditionTest
         Console.WriteLine((wrapped ? "Wrapped reward priced" : "All 11 full rewards detected") +
             " at native size and 15 scaled sizes.");
         if (wrapped) CheckRecovery(original);
+    }
+
+    private static void PageVisibility()
+    {
+        var rows = Rows(Runeshapes);
+        using (var frame = new Bitmap(1100, 820))
+        {
+            using (Graphics g = Graphics.FromImage(frame))
+            {
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    Rectangle box = rows[i].Bounds;
+                    g.FillRectangle(Brushes.Wheat, box);
+                    // Alternate marks on repeating paper so a one-row scroll
+                    // keeps all the frames in place but changes every label.
+                    for (int x = box.Left + 280; x < box.Right; x += 14)
+                        g.FillRectangle(Brushes.Black, x, box.Top + 16 + i % 2 * 10, 5, 6);
+                }
+            }
+            var page = RuneshapeVisibility.Create(frame, rows);
+            Check(page != null, "Missing Runeshape visibility tracker");
+            using (var patch = frame.Clone(page.Bounds, frame.PixelFormat))
+            {
+                Check(page.Matches(patch), "Visible Runeshapes dismissed");
+                using (var g = Graphics.FromImage(patch))
+                    g.DrawImageUnscaled(frame, -page.Bounds.Left, -page.Bounds.Top - 60);
+                Check(!page.Matches(patch), "Scrolled Runeshapes retained");
+                using (var g = Graphics.FromImage(patch)) g.Clear(Color.Black);
+                Check(!page.Matches(patch), "Closed Runeshapes retained");
+            }
+        }
     }
 
     // Exercise alternate rewards using the same observed layout. An obscured
@@ -481,6 +527,8 @@ internal static class ExpeditionTest
             var fresh = MarketStamp.Read(new NameValueCollection { { "Date", now.ToString("R") } }, now);
             CheckFreshness(now, fresh, items);
             TradeLimitsTest.Run();
+            PageVisibility();
+            RuneshapeMarketTest.Run();
             CheckListingQueue(fresh);
             CheckRuneshapes(fresh);
             capture.AddScout(items, fresh);
@@ -520,9 +568,9 @@ internal static class ExpeditionTest
                 Check(bounds.Width > 620 && bounds.Left < 39 && bounds.Top < 118 && overlay.GetPixel(0, 0).A == 0,
                     "Overlay position and transparency");
             }
-            if (args.Length == 2 && (args[0] == "--scrolled" || args[0] == "--wrapped"))
+            if (args.Length == 2 && (args[0] == "--scrolled" || args[0] == "--wrapped" || args[0] == "--runeshapes"))
             {
-                using (var image = new Bitmap(args[1])) CheckRewardImage(image, args[0] == "--wrapped", fresh);
+                using (var image = new Bitmap(args[1])) CheckRewardImage(image, args[0], fresh);
             }
             else if (args.Length > 0)
             {

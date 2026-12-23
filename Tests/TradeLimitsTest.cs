@@ -31,10 +31,12 @@ internal static class TradeLimitsTest
         var gate = new TradeLimits();
         DateTime now = start;
         var sent = new List<DateTime>();
+        // Advance a simulated clock with zero network latency. Include one
+        // fetch after each search and echo the server's rolling counters.
         for (int i = 1; i <= 10; i++)
         {
             var delay = gate.Wait(true, now);
-            Check(delay.TotalSeconds <= 20, "normal scan would stop waiting for searches");
+            Check(delay.TotalSeconds <= 32, "normal scan would stop waiting for searches");
             now += delay;
             Check(gate.Wait(true, now) == TimeSpan.Zero, "search should fit after wait");
             gate.Start(true, now);
@@ -50,12 +52,17 @@ internal static class TradeLimitsTest
             Check(gate.Wait(false, now) == TimeSpan.Zero, "independent fetch policy");
             gate.Start(false, now);
             gate.Observe(false, null, 200, now);
-            Check(gate.Wait(true, now) >= TimeSpan.FromMilliseconds(7200) &&
+            Check(gate.Wait(true, now) >= TimeSpan.FromMilliseconds(2200) &&
                 gate.Wait(false, now) >= TimeSpan.FromMilliseconds(2200),
                 "minimum spacing");
         }
-        Check((now - start).TotalSeconds < 90, "ten-gem scan took too long");
+        Check(sent[0] == start && sent[1] == start.AddMilliseconds(2200), "first pair of searches delayed");
+        Check(sent[2] >= start.AddMilliseconds(10250), "third search ignored the short window");
+        Check(sent[6] <= start.AddSeconds(32), "first seven searches too slow");
+        Check(sent[7] >= start.AddMilliseconds(60250), "eighth search ignored the minute window");
+        Check(sent[9] <= start.AddSeconds(72), "ten-gem scan took too long");
 
+        CheckLocalWindow(start, true, 2, 10, 3);
         CheckLocalWindow(start, true, 7, 60, 8);
         CheckLocalWindow(start, true, 15, 300, 17);
         CheckLocalWindow(start, true, 300, 21600, 50);

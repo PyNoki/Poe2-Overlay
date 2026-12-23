@@ -54,7 +54,9 @@ internal static class InfusionTest
                 Check(InfusionReader.Read(empty, 1360) == InfusionStacks.Empty, "False positive on a solid blue strip.");
                 Check(InfusionReader.Read(empty, 2160) == InfusionStacks.Empty, "Incomplete strip must be ignored.");
             }
-            if (args.Length > 0)
+            if (args.Length == 3 && args[0] == "--sand-replay")
+                SandTimerTest.Replay(args[1], args[2]);
+            else if (args.Length > 0)
                 TestCapture(args, fire, frenzy, sand);
             Console.WriteLine("PASS");
             return 0;
@@ -281,10 +283,11 @@ internal static class InfusionTest
         Check(timer.Observe(16, 0) == 16 && timer.Observe(15, 950) == 15, "Sand timer lost a second.");
         Check(timer.Observe(55, 1110) == 15 && timer.Observe(15, 1270) == 15, "Spurious timer jump.");
         Check(timer.Observe(-1, 1430) == 15 && timer.Observe(-1, 2330) == 14, "Briefly unreadable timer.");
-        Check(timer.Observe(-1, 2600) == 0, "Stale sand timer did not clear.");
-        Check(timer.Observe(5, 2760) == 5 && timer.Observe(16, 2920) == 5 && timer.Observe(16, 3080) == 16,
+        Check(timer.Observe(-1, 3340) == 13 && timer.Observe(-1, 3480) == 0, "Stale sand timer did not clear.");
+        Check(timer.Observe(5, 3640) == 5 && timer.Observe(16, 3800) == 5 && timer.Observe(16, 3960) == 16,
             "Sand refresh was ignored.");
-        Check(timer.Observe(0, 3240) == 0 && timer.Observe(-1, 3400) == 0, "Missing buff must clear immediately.");
+        Check(timer.Observe(0, 4120) == 16 && timer.Observe(0, 4600) == 16 &&
+            timer.Observe(0, 4760) == 0 && timer.Observe(-1, 4920) == 0, "Missing Sand icon grace period.");
         var options = new InfusionSettings { HideEmpty = true };
         var active = new InfusionStacks(0, 0, 0, sandSeconds: 16);
         var warning = new InfusionStacks(0, 0, 0, sandSeconds: 5);

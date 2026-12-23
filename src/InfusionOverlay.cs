@@ -68,7 +68,7 @@ internal sealed class InfusionOverlay : GameOverlay
                     using (var icon = CaptureRegion(game, client, screen, GloryReader.Area(client.Size, settings.GlorySlot)))
                         if (icon != null) glory = GloryReader.Read(icon, settings.GloryReference);
                 }
-                return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSeconds);
+                return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample);
             });
 
             if (IsDisposed || request != revision)
@@ -79,8 +79,13 @@ internal sealed class InfusionOverlay : GameOverlay
                 ClearRings();
                 return;
             }
-            if (client != lastClient || lastSettings != settings) sand.Clear();
-            int seconds = sand.Observe(stacks.SandSeconds, clock.ElapsedMilliseconds);
+            if (!settings.TrackSand || client != lastClient || lastSettings != settings) sand.Clear();
+            int seconds = sand.Observe(stacks.SandSample, clock.ElapsedMilliseconds);
+            if (Visible && lastClient == client && lastSettings == settings && lastStacks.SandSeconds > 1 &&
+                seconds == 0 && settings.TrackSand && stacks.SandSample != SandTimer.Expired)
+                DebugLog.Write("Sand", stacks.SandSample == 0
+                    ? "Icon no longer detected. Countdown cleared."
+                    : "Timer unreadable for too long. Countdown cleared.");
             if (seconds != stacks.SandSeconds)
                 stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
                     stacks.Rage, stacks.Glory, seconds);

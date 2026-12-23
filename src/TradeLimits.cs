@@ -46,9 +46,9 @@ internal sealed class TradeLimits
         }
     }
 
-    // Keep local ceilings even without headers. Spread the first seven
-    // searches over 43s so the next window opens within the queue's 20s wait.
-    private readonly Policy searches = new Policy(7200, "5:10:60,15:60:300,30:300:1800,600:21600:3600");
+    // Allow the first pair of searches 2.2s apart. The sliding windows
+    // then set the pace, even when the server omits its limit headers.
+    private readonly Policy searches = new Policy(2200, "5:10:60,15:60:300,30:300:1800,600:21600:3600");
     private readonly Policy fetches = new Policy(2200, "12:4:10,16:12:300,50:300:300,1000:21600:1800");
     private DateTime blockedUntil;
 

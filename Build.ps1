@@ -33,7 +33,7 @@ try {
         if (!$SellerKeyboardTest) { $target = 'exe' }
         $options += "/main:$test"
         $sources += "Tests\$test.cs"
-        if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs' }
+        if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs', 'Tests\RuneshapeMarketTest.cs' }
         if ($SettingsTest) { $sources += 'Tests\DebugLogTest.cs' }
         if ($InfusionTest) {
             $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs', 'Tests\SandTimerTest.cs'

@@ -114,7 +114,12 @@ internal sealed class RuneshapeMarket
     internal static Estimate ReadPage(string json, ExpeditionPricing prices, string term, int? level,
         DateTime now, DateTime expires)
     {
-        var page = Decode<Page>(json);
+        return ReadPage(Decode<Page>(json), prices, term, level, now, expires);
+    }
+
+    private static Estimate ReadPage(Page page, ExpeditionPricing prices, string term, int? level,
+        DateTime now, DateTime expires)
+    {
         if (page.result == null) throw new InvalidDataException();
         var sellers = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         bool missingRate = false;
@@ -151,55 +156,105 @@ internal sealed class RuneshapeMarket
         };
     }
 
+    private sealed class Job
+    {
+        internal readonly ExpeditionResult[] Rows;
+        internal readonly string Term, Key;
+        internal readonly int? Level;
+        internal Estimate Previous;
+        internal bool Done;
+
+        internal Job(string league, IGrouping<string, ExpeditionResult> group)
+        {
+            Rows = group.ToArray();
+            Term = RuneshapeCatalog.LevelSuffix.Replace(Rows[0].Name, "");
+            Level = Rows[0].GemLevel;
+            Key = league + "\n" + group.Key;
+        }
+
+        internal void Apply(Estimate quote)
+        {
+            foreach (var row in Rows) quote.Apply(row);
+            Done = true;
+        }
+
+        internal void Fail(string reason)
+        {
+            foreach (var row in Rows)
+            {
+                if (Previous != null && Previous.Unit.HasValue && !row.Total.HasValue)
+                {
+                    Previous.Apply(row);
+                    row.Stale = true;
+                }
+                row.Lookup = reason;
+            }
+            Done = true;
+        }
+    }
+
+    private void Complete(Job job, Estimate quote)
+    {
+        if (cache.Count >= 240) cache.Clear();
+        if (!quote.NoCache && quote.Expires > DateTime.UtcNow) cache[job.Key] = quote;
+        else cache.Remove(job.Key);
+        job.Apply(quote);
+    }
+
     internal async Task CheckAsync(ExpeditionPricing prices, ExpeditionResult[] rows,
         Action<string> progress, CancellationToken token, bool allowTrade = true)
     {
-        var jobs = rows.Where(r => r.NeedsListings)
-            .GroupBy(r => ExpeditionPricing.Key(r.Name)).ToArray();
+        var jobs = rows.Where(r => r.NeedsListings).GroupBy(r => ExpeditionPricing.Key(r.Name))
+            .Select(group => new Job(prices.League, group)).ToArray();
         if (jobs.Length == 0) return;
         token.ThrowIfCancellationRequested();
         if (!allowTrade)
         {
-            foreach (var row in jobs.SelectMany(group => group)) row.Lookup = "Trade off";
+            foreach (var job in jobs) job.Fail("Trade off");
             ExpeditionPricing.Rank(rows);
             progress(null);
             return;
         }
-        foreach (var job in jobs)
-            foreach (var row in job) row.Lookup = "Queued";
-        ExpeditionPricing.Rank(rows);
-        progress("Checking gems  0/" + jobs.Length);
         await gate.WaitAsync(token);
         try
         {
-            int done = 0;
-            string stop = null;
-            DateTime deadline = DateTime.UtcNow.AddMinutes(3);
-            foreach (var group in jobs)
+            // Publish every cache hit together, even if the first visible row needs a search.
+            DateTime now = DateTime.UtcNow;
+            foreach (var job in jobs)
             {
+                if (cache.TryGetValue(job.Key, out job.Previous) && job.Previous.Checked <= now &&
+                    job.Previous.Expires > now)
+                    job.Apply(job.Previous);
+                else
+                    foreach (var row in job.Rows) row.Lookup = "Queued";
+            }
+            int done = jobs.Count(j => j.Done);
+            DebugLog.Write("Trade", jobs.Length + " distinct gem prices requested. " + done + " cached.");
+            ExpeditionPricing.Rank(rows);
+            progress(done == jobs.Length ? null : "Checking gems  " + done + "/" + jobs.Length);
+            string stop = null;
+            DateTime deadline = now.AddMinutes(3);
+            // A price-sorted ANY LV page can also contain the cheapest sellers
+            // at a requested exact level. Check those pairs first.
+            var pending = jobs.Where(j => !j.Done).ToArray();
+            foreach (var job in pending.OrderByDescending(j => !j.Level.HasValue &&
+                pending.Any(other => SameGemAtLevel(j, other))))
+            {
+                if (job.Done) continue;
                 token.ThrowIfCancellationRequested();
-                var first = group.First();
-                string key = prices.League + "\n" + group.Key;
-                Estimate quote;
-                DateTime now = DateTime.UtcNow;
-                Estimate previous;
-                cache.TryGetValue(key, out previous);
-                quote = previous != null && previous.Checked <= now && previous.Expires > now ? previous : null;
-                if (quote == null && stop == null)
+                now = DateTime.UtcNow;
+                if (stop == null)
                 {
                     if (now < holdUntil) stop = "Paused";
                     else if (now >= deadline) stop = "Timed out";
                     else
                     {
-                        foreach (var row in group) row.Lookup = "Checking";
+                        foreach (var row in job.Rows) row.Lookup = "Checking";
                         string count = "  " + (done + 1) + "/" + jobs.Length;
                         try
                         {
-                            quote = await Query(prices, first, message => progress(message + count), token);
+                            await Query(prices, job, pending, message => progress(message + count), token);
                             token.ThrowIfCancellationRequested();
-                            if (cache.Count >= 240) cache.Clear();
-                            if (!quote.NoCache && quote.Expires > DateTime.UtcNow) cache[key] = quote;
-                            else cache.Remove(key);
                         }
                         catch (Pause e) { stop = e.Message; }
                         catch (InvalidDataException) { stop = "Bad reply"; }
@@ -212,54 +267,62 @@ internal sealed class RuneshapeMarket
                         }
                     }
                 }
-                foreach (var row in group)
-                {
-                    if (quote != null) quote.Apply(row);
-                    else
-                    {
-                        // A failed refresh may show the last estimate for
-                        // reference, but must never silently renew it.
-                        if (previous != null && previous.Unit.HasValue && !row.Total.HasValue)
-                        {
-                            previous.Apply(row);
-                            row.Stale = true;
-                        }
-                        row.Lookup = stop;
-                    }
-                }
-                done++;
+                if (stop != null) job.Fail(stop);
+                done = jobs.Count(j => j.Done);
                 ExpeditionPricing.Expire(rows, DateTime.UtcNow);
                 ExpeditionPricing.Rank(rows);
                 progress(done == jobs.Length ? null : "Checked gems  " + done + "/" + jobs.Length);
             }
+            if (stop != null) DebugLog.Write("Trade", "Gem checks stopped. " + stop + ".");
         }
         finally { gate.Release(); }
     }
 
-    private async Task<Estimate> Query(ExpeditionPricing prices, ExpeditionResult row,
+    private static bool SameGemAtLevel(Job any, Job exact)
+    {
+        return exact.Level.HasValue && !exact.Done &&
+            String.Equals(any.Term, exact.Term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task Query(ExpeditionPricing prices, Job job, Job[] pending,
         Action<string> progress, CancellationToken token)
     {
-        string term = RuneshapeCatalog.LevelSuffix.Replace(row.Name, "");
         var response = await Request("search/poe2/" + Uri.EscapeDataString(prices.League),
-            SearchBody(term, row.GemLevel, true), progress, token);
+            SearchBody(job.Term, job.Level, true), progress, token);
         var search = Decode<Search>(response.Json);
         if (search.result == null || String.IsNullOrWhiteSpace(search.id) || search.id.Length > 2048)
             throw new InvalidDataException();
         DateTime now = DateTime.UtcNow;
         DateTime expiry = Expiry(response, now);
         if (search.result.Length == 0)
-            return new Estimate { Checked = now, Expires = Min(expiry, now.AddMinutes(1)), Reason = "No asks",
-                NoCache = NoCache(response) };
+        {
+            Complete(job, new Estimate { Checked = now, Expires = Min(expiry, now.AddMinutes(1)), Reason = "No asks",
+                NoCache = NoCache(response) });
+            return;
+        }
         var ids = search.result.Take(10).ToArray();
         if (ids.Any(id => id == null || !Regex.IsMatch(id, @"\A[a-zA-Z0-9_-]{1,128}\z")))
             throw new InvalidDataException();
         var page = await Request("fetch/" + String.Join(",", ids) + "?query=" +
             Uri.EscapeDataString(search.id) + "&realm=poe2", null, progress, token);
         now = DateTime.UtcNow;
-        var estimate = ReadPage(page.Json, prices, term, row.GemLevel, now, Min(expiry, Expiry(page, now)));
+        expiry = Min(expiry, Expiry(page, now));
+        var listings = Decode<Page>(page.Json);
+        var estimate = ReadPage(listings, prices, job.Term, job.Level, now, expiry);
         estimate.NoCache = NoCache(response) || NoCache(page);
         if (estimate.Sellers == 0) estimate.Expires = Min(estimate.Expires, now.AddMinutes(1));
-        return estimate;
+        Complete(job, estimate);
+        if (job.Level.HasValue || expiry <= now) return;
+        foreach (var exact in pending.Where(j => SameGemAtLevel(job, j)))
+        {
+            // Recompute from individual listings. Never give a level-specific
+            // row the general price or infer "no asks" from this partial page.
+            var filtered = ReadPage(listings, prices, exact.Term, exact.Level, now, expiry);
+            if (filtered.Sellers < 3) continue;
+            filtered.NoCache = estimate.NoCache;
+            Complete(exact, filtered);
+            DebugLog.Write("Trade", "Priced a second row from " + filtered.Sellers + " exact-level sellers.");
+        }
     }
 
     private static DateTime Min(DateTime a, DateTime b) { return a < b ? a : b; }
@@ -278,14 +341,24 @@ internal sealed class RuneshapeMarket
     private async Task<Reply> Request(string path, string body, Action<string> progress, CancellationToken token)
     {
         bool search = body != null;
+        int lastSecond = 0;
         while (true)
         {
             token.ThrowIfCancellationRequested();
             var delay = limits.Wait(search, DateTime.UtcNow);
             if (delay <= TimeSpan.Zero) break;
-            if (delay > TimeSpan.FromSeconds(20)) throw new Pause("Rate limit");
-            if (delay.TotalSeconds > 1) progress("Waiting " + Math.Ceiling(delay.TotalSeconds) + "s");
-            await Task.Delay((int)Math.Ceiling(delay.TotalMilliseconds) + 30, token);
+            // With seven searches per minute, a busy first half-minute
+            // can leave about 30 seconds before the eighth search fits.
+            if (delay > TimeSpan.FromSeconds(32)) throw new Pause("Rate limit");
+            int seconds = (int)Math.Ceiling(delay.TotalSeconds);
+            if (seconds != lastSecond)
+            {
+                if (lastSecond == 0)
+                    DebugLog.Write("Trade", "Waiting " + seconds + "s for the next " + (search ? "search." : "listing page."));
+                progress("Waiting " + seconds + "s");
+                lastSecond = seconds;
+            }
+            await Task.Delay(Math.Min(1000, (int)Math.Ceiling(delay.TotalMilliseconds) + 30), token);
         }
         token.ThrowIfCancellationRequested();
         progress(search ? "Searching" : "Reading asks");
@@ -294,6 +367,7 @@ internal sealed class RuneshapeMarket
         limits.Start(search, DateTime.UtcNow);
         var reply = await Task.Run(() => send(Trade + path, body, token), token);
         limits.Observe(search, reply.Headers, reply.Status, DateTime.UtcNow);
+        DebugLog.Write("Trade", (search ? "Search" : "Listing page") + " HTTP " + reply.Status + ".");
         token.ThrowIfCancellationRequested();
         if (reply.Status == 429) throw new Pause("Rate limit");
         if (reply.Status == 401 || reply.Status == 403) throw new Pause("No access");

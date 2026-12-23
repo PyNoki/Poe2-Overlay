@@ -264,9 +264,10 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             bool inSameGame = active == vendorWindow &&
                 GameWindows.TryGetGameArea(active, out client) && client == vendorClient;
-            if (!inSameGame && (stashVisibility != null || !HasPickerFocus(active)))
+            bool trackingPanel = stashVisibility != null || runeshapeVisibility != null;
+            if (!inSameGame && (trackingPanel || !HasPickerFocus(active)))
             {
-                if (stashVisibility == null && KeepOutlinesForCapture)
+                if (!trackingPanel && KeepOutlinesForCapture)
                 {
                     if (filters.Visible)
                         filters.Close();

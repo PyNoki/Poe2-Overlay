@@ -30,6 +30,8 @@ internal sealed partial class OverlayApp
     private GroundLoot groundLoot;
     private int groundMisses;
     private StashVisibility stashVisibility;
+    private RuneshapeVisibility runeshapeVisibility;
+    private int pageMisses;
     private int stashMisses;
     private bool checkStash;
     private RitualReroll ritualReroll;
@@ -99,6 +101,16 @@ internal sealed partial class OverlayApp
 
     private void RefreshExpeditionAge()
     {
+        if (runeshapeVisibility != null)
+        {
+            pageMisses = RuneshapesStillVisible() ? 0 : pageMisses + 1;
+            if (pageMisses >= 2)
+            {
+                DebugLog.Write("Rewards", "Runeshapes scrolled, closed or obscured. Clearing prices.");
+                DismissVendor();
+                return;
+            }
+        }
         // The input hooks can miss a tab change. Check the same slots twice
         // before hiding the overlay so a transient animation can pass.
         if (stashVisibility != null)
@@ -127,13 +139,21 @@ internal sealed partial class OverlayApp
 
     private bool StashStillVisible()
     {
-        if (stashVisibility == null) return true;
-        Rectangle area = stashVisibility.Bounds;
+        return stashVisibility == null || MatchesPanel(stashVisibility.Bounds, stashVisibility.Matches);
+    }
+
+    private bool RuneshapesStillVisible()
+    {
+        return runeshapeVisibility == null || MatchesPanel(runeshapeVisibility.Bounds, runeshapeVisibility.Matches);
+    }
+
+    private bool MatchesPanel(Rectangle area, Func<Bitmap, bool> matches)
+    {
         area.Offset(vendorClient.Location);
         try
         {
             using (var patch = VendorScreenCapture.Capture(area))
-                return stashVisibility.Matches(patch);
+                return matches(patch);
         }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
@@ -156,8 +176,10 @@ internal sealed partial class OverlayApp
 
     private void DismissExpedition()
     {
-        if (stashGrid != null || ritualGrid != null)
+        if (stashGrid != null || ritualGrid != null || runeshapeVisibility != null)
             HideClipboardNotice();
+        runeshapeVisibility = null;
+        pageMisses = 0;
         SetVerifyShortcut(false);
         stashVisibility = null;
         checkStash = false;
@@ -507,7 +529,10 @@ internal sealed partial class OverlayApp
                                     await Task.Delay(55, request.Token);
                                     if (!StillInExpedition(revision, source, client)) throw new OperationCanceledException();
                                     return VendorScreenCapture.Capture(region);
-                                }, request.Token);
+                                }, request.Token, (page, choices) =>
+                                {
+                                    runeshapeVisibility = RuneshapeVisibility.Create(page, choices);
+                                });
                                 if (rechecking && rows.Length == 0)
                                 {
                                     failure = "The Runeshape list moved or closed.";
@@ -591,12 +616,16 @@ internal sealed partial class OverlayApp
             }
             if (board == null && stash == null && ground == null)
             {
+                HideClipboardNotice();
+                if (!RuneshapesStillVisible())
+                {
+                    failure = "The Runeshape list moved or closed.";
+                    return;
+                }
                 var results = prices.Evaluate();
                 if (results.Any(r => r.NeedsListings))
                 {
-                    // Leave the exact same capture on screen while the queue
-                    // is active. Escape, scroll, F6 or focus loss cancels it.
-                    HideClipboardNotice();
+                    // Keep checking the original page throughout the trade queue.
                     vendorLifetime.Stop();
                     rewardLeague = prices.League;
                     expeditionRows = results;
