@@ -9,7 +9,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-// Self-contained file in the default browser. No port, local service or clipboard listener.
+// Local planner with optional CDN currency images. No port or local service.
 internal static class CraftDashboard
 {
     internal static Button LaunchButton(PriceCheckPanel price, ScoutMarket scout, PriceFavoritesMarket exchange, CraftPanel panel)
@@ -106,7 +106,7 @@ internal static class CraftDashboard
             .Replace("/*DOUBLE*/", Read("double.js"))
             .Replace("/*STARTERS*/", Read("starters.js"))
             .Replace("/*RECOVERY*/", Read("recovery.js"))
-            .Replace("/*ART*/", Read("art.js"))
+            .Replace("/*ART*/", Read("currencyIcons.js") + "\n" + Read("art.js"))
             .Replace("/*PROGRESS*/", Read("progress.js"))
             .Replace("/*IMPORT*/", Read("import.js"))
             .Replace("/*DASHBOARD*/", Read("dashboard.js"))

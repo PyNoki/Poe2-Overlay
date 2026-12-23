@@ -1289,7 +1289,7 @@
       <input id="currencySearch" type="search" placeholder="Filter currencies…" aria-label="Currency search">
       <div class="choices">${names.map((name,i)=>{
         const q=quote(name,fresh);
-        return `<label class="priceLine"><span>${esc(name)}<small id="quote${i}">${esc(q.info)}</small></span>
+        return `<label class="priceLine">${CraftArt.currency(name)}<span>${esc(name)}<small id="quote${i}">${esc(q.info)}</small></span>
           <input type="number" id="price${i}" min="0" step="any" data-price="${i}" placeholder="${q.hint}" ${name==='Exalted Orb'?'disabled':''} value="${overrides[name]??''}"></label>`;
       }).join('')}</div><div id="issue"></div>
       <div class="line"><button id="restore" class="text">Clear all overrides</button><button class="primary" id="apply">Apply prices</button></div>`,refresh);

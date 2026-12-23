@@ -2,6 +2,10 @@
 
 ## Master Crafter
 
+To update the PoE2 currency image paths, save a current [POE2 Scout](https://api.poe2scout.com/swagger/index.html) response from `/poe2/Leagues/{league}/Items` outside the tracked files. Run `node Tools/BuildCraftIcons.mjs .build/scoutArt.json --check` against that file. Omit `--check` to regenerate the catalogue. Only exact planner currencies with valid PoE2 currency image paths are accepted. The generator stores no prices or image files.
+
+Filter **Currency prices** for Orb of Transmutation. Check the game icon on all three rows, II for Greater and III for Perfect. Check both icons on an omen and orb step in **Progression** and the **Currency timeline**. In a fresh browser profile with the CDN blocked, confirm illustrations and prices remain usable.
+
 Normal builds embed the pinned JSON, scripts and styles. Node.js 18+ is needed for development checks. The Node tests exercise table weights, conditional socket modifiers, asymmetric spell blocking, hit and follow-up probabilities, economic stopping, target imports, tier controls, and Divine Orb conversions as quotes expire. The C# tests verify feed freshness, conversion, snapshot escaping and packaging.
 
 ```powershell

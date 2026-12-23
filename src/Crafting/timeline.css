@@ -31,8 +31,8 @@
 [data-phase=current] .routeName>span,[data-phase=recorded] .routeName>span{color:var(--mint)}
 .routeName strong{grid-column:3;font-weight:600;line-height:1.35}
 .routeName b{font-size:14px;white-space:nowrap;font-weight:600}
-.routeIcons{display:flex;align-items:center;flex-wrap:wrap;max-width:84px}
-.routeIcons .craftArt{height:28px;width:28px}
+.routeIcons{display:flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:116px}
+.routeIcons>.craftArt{height:36px;width:36px}
 .routeOutcome{font-size:13px;color:#d0dddf;margin-top:5px}
 .routeOutcome>small{font-size:12px;display:inline-block;color:#aec1c3}
 .routeOutcome>small:first-child{margin-right:5px;color:var(--gold)}
@@ -46,6 +46,8 @@
   .routeIcons{grid-row:2;grid-column:2;justify-self:end}
 }
 @media(max-width:520px){
+  .routeIcons{max-width:68px}
+  .routeIcons>.craftArt{height:32px;width:32px}
   .craftTimeline li{grid-template-columns:24px minmax(0,1fr);gap:8px}
   .routeEvent{padding:9px}
   .routeName b{font-size:13px}

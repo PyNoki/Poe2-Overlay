@@ -42,6 +42,7 @@
 !/Tools/BuildRitualIndex.cs
 !/Tools/NewOverlayIcon.ps1
 !/Tools/BuildCraftData.mjs
+!/Tools/BuildCraftIcons.mjs
 !/Installer/
 /Installer/*
 !/Installer/*.iss

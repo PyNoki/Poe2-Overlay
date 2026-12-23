@@ -1,7 +1,15 @@
-// Original vector illustrations for the offline progression guide. The labels
-// next to these decorative icons identify the exact currency and base.
+// Currency artwork © Grinding Gear Games. Original vectors keep the guide
+// usable offline and while the game art is still loading.
 const CraftArt = (() => {
   'use strict';
+  const images=typeof module!=='undefined'?require('./currencyIcons'):CraftCurrencyIcons;
+  // Capture load before rendering any rows, including images in the browser
+  // cache. Failed and blocked requests simply leave the illustration visible.
+  if (typeof document!=='undefined') document.addEventListener('load',event=>{
+    const img=event.target;
+    if (img.matches?.('.currencyArt > img') && img.naturalWidth)
+      img.parentElement.classList.add('hasImage');
+  },true);
   const ink='#0b1017', deep='#36313a', brass='#ad6d32', gold='#f2be68', ivory='#fff0bb';
   const steel='#9fbace', snow='#e4fbff', slate='#4f667e', indigo='#263549';
   const colors={
@@ -156,13 +164,27 @@ const CraftArt = (() => {
         path('M32 17Q49 34 39 40Q31 46 24 39Q18 32 32 17Z',glass,ink)+star(29,29,5,ivory)+rank(n);
     });
   }
-  function currency(name) {
+  function illustration(name) {
     const kind=name.replace(/ Orb$/,'').split(' ').pop(), n=grade(name);
     if (name.startsWith('Omen ')) return omen(name,kind);
     if (name.includes('Essence')) return essence(name,n);
     if (/Rib|Jawbone|Collarbone/.test(kind)) return bone(kind,n);
     if (/Hide|Gold|Iron|Bloodstone/.test(kind)) return mark(kind,n);
     return orb(kind,n);
+  }
+
+  function currency(name) {
+    // Only fixed catalogue paths can be requested. A pasted item, freeform
+    // text or a history entry such as "Item updated" never supplies a URL.
+    if (!Object.hasOwn(images,name)) return '';
+    const path=images[name];
+    const base=name.replace(/^(Greater|Perfect) /,'');
+    const shared=base!==name && images[base]===path;
+    const tier=shared?' data-grade="'+(name.startsWith('Perfect ')?'III':'II')+'"':'';
+    return `<span class="craftArt currencyArt" aria-hidden="true"${tier}>
+      ${illustration(name)}
+      <img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://web.poecdn.com/gen/image/${path}">
+    </span>`;
   }
 
   function item(name) {

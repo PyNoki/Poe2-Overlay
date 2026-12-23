@@ -143,6 +143,13 @@ tr:hover td,tr.selected td{background:#203032}
 .gearHead h2{margin:4px 0;font-size:25px}
 .gearHead small{display:block;overflow-wrap:anywhere}
 .craftArt{flex:none;display:block;height:54px;width:54px}
+.currencyArt{position:relative}
+.currencyArt>img,.currencyArt>svg.craftArt{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.currencyArt>img{opacity:0}
+.currencyArt.hasImage>img{opacity:1}
+.currencyArt.hasImage>svg{display:none}
+.currencyArt.hasImage[data-grade]::after{content:attr(data-grade);position:absolute;right:-2px;bottom:-1px;min-width:12px;text-align:center;background:#11191c;color:#c1e8ff;border:1px solid #7299b0;border-radius:4px;padding:1px 2px;font:bold 10px/1 Georgia,serif;box-shadow:0 1px 3px #0008}
+.currencyArt.hasImage[data-grade="III"]::after{border-color:#c99250;color:#ffda87}
 .itemArt{padding:5px;border:1px solid #456369;border-radius:10px;background:#122023;box-shadow:inset 0 0 14px #020b0d70}
 .itemArt .craftArt{height:60px;width:60px}
 .startView p,.playCard p{font-size:14px;max-width:78ch}
@@ -230,6 +237,7 @@ textarea{resize:vertical;min-height:200px;font:14px/1.5 Consolas,monospace}
 .pickRow .tier{margin:0}
 .pick small{display:block;margin:6px 0 0 0;font-weight:normal}
 .pick .tier{margin-right:10px}
-.priceLine{display:grid;grid-template-columns:1fr 120px;gap:20px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+.priceLine{display:grid;grid-template-columns:36px minmax(0,1fr) min(30%,120px);gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.priceLine>.craftArt{height:36px;width:36px}
 @media(max-width:1060px){.metrics{grid-template-columns:1fr 1fr}main{gap:12px}section{padding:15px}td,th{padding:9px 4px}.tabs{gap:12px}.actions{gap:6px}}
 @media(max-width:850px){main{grid-template-columns:1fr}.bar{flex-wrap:wrap;padding:16px 0}.wrap{width:94%}.actions{flex-wrap:wrap}.actions button{padding:8px;font-size:13px}.fields:not(.triple){grid-template-columns:repeat(2,1fr)}h1{font-size:26px}.tabs button{font-size:13px}table{min-width:475px}.scroll{max-height:65vh}.line{flex-wrap:wrap}.filters{flex-wrap:nowrap}.metrics b{font-size:21px}}

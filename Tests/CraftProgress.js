@@ -52,10 +52,36 @@ assert.match(timeline.targets(context),/Can roll/);
 assert.match(timeline.targets({...context,pool:sword,index:source,spec:bad,plan:repair}),/Blocked/);
 assert.equal(timeline.timeline({...context,plan:{complete:true}}).includes('data-phase="possible"'),false);
 assert.deepEqual(base,snapshot);
-for(const p of data.pools) {
-  for(const svg of [Art.item(p.name),...C.currencyNames(p).map(n=>Art.currency(n))]) {
-    assert.match(svg,/<svg\b.*class="craftArt"/);
-    assert.doesNotMatch(svg,/NaN|undefined|<script|<image|onload=|javascript:/i);
+function checkVector(svg) {
+  assert.match(svg,/<svg\b.*class="craftArt"/);
+  assert.doesNotMatch(svg,/NaN|undefined|<script|<image|onload=|javascript:/i);
+}
+for(const p of data.pools) checkVector(Art.item(p.name));
+const images=require('../src/Crafting/currencyIcons');
+const currencies=new Set(['Divine Orb', ...data.pools.flatMap(C.currencyNames)]);
+assert.deepEqual(new Set(Object.keys(images)),currencies);
+for(const name of currencies) {
+  const markup=Art.currency(name), path=images[name];
+  checkVector(markup.match(/<svg\b.*?<\/svg>/s)?.[0]||'');
+  assert.match(path,/^[\w-]+\/[a-f0-9]{10}\/[\w-]+\.png$/);
+  const asset=JSON.parse(Buffer.from(path.split('/')[0],'base64url'))[2];
+  assert.equal(asset.realm,'poe2');
+  assert.match(asset.f,/^2DItems\/Currency\//);
+  assert.ok(path.endsWith('/'+asset.f.split('/').pop()+'.png'));
+  assert.ok(markup.includes('referrerpolicy="no-referrer" src="https://web.poecdn.com/gen/image/'+path+'"'));
+}
+for(const orb of ['Orb of Transmutation','Orb of Augmentation','Exalted Orb','Chaos Orb','Regal Orb']) {
+  assert.doesNotMatch(Art.currency(orb),/data-grade/);
+  for(const [prefix,badge] of [['Greater','II'],['Perfect','III']]) {
+    const name=prefix+' '+orb;
+    assert.equal(images[orb],images[name]);
+    assert.ok(Art.currency(name).includes('data-grade="'+badge+'"'));
   }
 }
-console.log('Progression, recorded and pasted outcomes, irreversible misses and offline artwork passed.');
+assert.doesNotMatch(Art.currency('Greater Essence of Haste'),/data-grade/);
+assert.notEqual(images['Greater Essence of Haste'],images['Essence of Haste']);
+assert.match(Art.currency('Omen of Dextral Exaltation'),/VoodooOmens3Yellow\.png/);
+for(const value of ['Item updated','__proto__','constructor','" onerror="alert(1)','https://example.com/']) {
+  assert.equal(Art.currency(value),'');
+}
+console.log('Progression, pasted outcomes, irreversible misses, PoE2 currency images and offline art passed.');

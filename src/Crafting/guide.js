@@ -1,5 +1,4 @@
-// The guide is part of the offline planner. Only the optional references
-// leave the dashboard. All markup and link labels below are static.
+// The guide is available offline. All markup and link labels below are static.
 const CraftGuide = {
   html() {
     const link=(url,label)=>`<a href="${url}" target="_blank" rel="noopener">${label}</a>`;
@@ -17,6 +16,7 @@ const CraftGuide = {
           <li><b>Protect the keepers.</b> Include every essential affix in the targets. A planner lock excludes risky actions from consideration. Only an in-game effect such as a fracture can protect a roll in game.</li>
           <li><b>Take one action.</b> Follow Progression. Copy the updated item with Ctrl+C and press Ctrl+V here or in the overlay. An exact match records the shown step immediately. Check the last roll and use Undo if needed. For manual entry, type a stat, affix or tier and press Enter.</li>
           <li><b>Check the target list.</b> Can roll marks tiers available this step. Blocked identifies obstacles. Check recovery options before spending. A permanent fracture can brick the target.</li>
+          <li><b>Check the orb grade.</b> When grades share the same game image, II marks Greater and III marks Perfect. Read the full name beside the icon. Offline illustrations can look different.</li>
           <li><b>Follow the currency timeline.</b> Recorded steps show actual entries. Later steps illustrate one way to succeed. Their costs and example rolls change when you record a different result. Continue craft restores the latest attempt on this device.</li>
         </ol>
         <p>Magic gear usually holds one prefix and one suffix. Rare gear usually holds three of each. Some rings change those limits. Count a hybrid with two stat lines as one affix. Implicits and socket bonuses use no ordinary affix slots.</p>

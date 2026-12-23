@@ -85,6 +85,8 @@ internal static class CraftTest
             html.Contains("const CraftBlockers =") && html.Contains("const DoubleExalt =") &&
             html.Contains("const CraftProgress =") && html.Contains("const CraftRecovery =") &&
             html.Contains("const CraftStarters =") && html.Contains("const CraftArt =") &&
+            html.Contains("const CraftCurrencyIcons =") && html.Contains("CurrencyUpgradeToMagic.png") &&
+            html.Contains("img-src data: https://web.poecdn.com/gen/image/;") &&
             html.Contains("const CraftSearch =") && html.Contains("const CraftHandoff =") &&
             html.Contains("const CraftTimeline =") && html.Contains("craftCombo") &&
             html.Contains("function renderPlan()"), "Incomplete embedded dashboard");
