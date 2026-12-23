@@ -9,4 +9,6 @@
 /src/Resources/CraftData.json text eol=lf
 /src/Crafting/* text eol=lf
 /Tools/BuildCraftData.mjs text eol=lf
+/Tools/TradeTiers/* text eol=lf
+/Userscripts/*.js text eol=lf
 /Tests/Craft*.js text eol=lf

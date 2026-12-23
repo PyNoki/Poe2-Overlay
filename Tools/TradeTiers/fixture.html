@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>PoE2 Trade Tiers · local smoke test</title>
+<style>
+  body { margin:0;background:#0c1013;color:#eae7dc;font:14px 'Segoe UI',sans-serif }
+  .sample { max-width:785px;margin:40px auto;padding:20px;background:#040506 }
+  .sample * { box-sizing:border-box }
+  .sample .filter-group-header { display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #4d4a44;padding:8px 4px;margin:17px 0 5px;font-size:13px;font-weight:bold;text-transform:uppercase }
+  .sample .filter,.sample .filter .filter-body { display:table;position:relative;border-collapse:separate }
+  .sample .filter { width:100%;margin-bottom:3px }
+  .sample .filter-title { background:#121517;color:#fff8e1;display:table;float:left;table-layout:fixed;width:100%;padding:6px 12px;line-height:18px;height:30px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden }
+  .sample .filter .sep,.sample .filter .form-control,.sample .input-group-btn { display:table-cell;white-space:nowrap;vertical-align:middle;width:1% }
+  .sample .filter .sep { width:0;padding-right:3px }
+  .sample .input-group-btn { padding:0 12px }
+  .sample .filter input.form-control { float:left;width:100%;height:30px;min-width:64px;padding:4px;border:0;text-align:center;color:#ecdec0;background:#171b1e;appearance:textfield }
+  .sample input::-webkit-inner-spin-button { appearance:none }
+  .sample i.mutate-type-explicit { display:none }
+  .sample .search-advanced-pane.blue,.sample .search-left { display:none }
+  .sample .toggle-btn { padding:0;margin:0;width:12px;height:12px;background:#ffedbd;border:2px solid black;outline:1px solid #937036 }
+  .sample .remove-btn { border:none;background:transparent;color:white;font-size:18px }
+  .sample .add { margin:3px 38px;background:#1e2124;text-align:center;padding:6px }
+  #report { margin:20px auto;max-width:770px;white-space:pre-wrap }
+</style>
+<body>
+<div class="sample trade__main">
+  <div class="search-panel"><div class="search-bar search-advanced">
+    <div class="search-left"><div class="multiselect search-select"><span class="multiselect__single" id="base"></span></div></div>
+    <div class="search-advanced-items">
+      <div class="search-advanced-pane blue">
+        <div class="filter filter-property"><span class="filter-body">
+          <div class="filter-title">Item Category</div>
+          <div class="multiselect filter-select"><span class="multiselect__single" id="category">Any</span></div>
+        </span></div>
+      </div>
+      <div class="search-advanced-pane brown">
+        <div class="filter-group expanded">
+          <div class="filter-group-header">Stat filters</div>
+          <div class="filter-group-body" id="stats"></div>
+          <div class="add">+ Add Stat Filter</div>
+        </div>
+        <div class="filter-group expanded">
+          <div class="filter-group-header" id="count"></div>
+          <div class="filter-group-body" id="countRows"></div>
+          <div class="add">+ Add Stat Filter</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+</div>
+<pre id="report"></pre>
+<script>
+const el=id=>document.getElementById(id);
+let changes=0;
+function row(parent,id,label,kind='explicit') {
+  const r=document.createElement('div');
+  r.id=id;
+  r.className='filter full-span';
+  r.innerHTML='<span class="input-group-btn"><button type="button" class="btn toggle-btn"></button></span>'+
+    '<span class="filter-body"><div class="filter-title filter-title-clickable"><i class="mutate-type mutate-type-'+kind+'">'+kind+'</i><span></span></div>'+
+    '<span class="sep"></span><input class="form-control minmax" type="number" step="any" placeholder="min">'+
+    '<span class="sep"></span><input class="form-control minmax" type="number" step="any" placeholder="max"></span>'+
+    '<span class="input-group-btn"><button type="button" class="btn remove-btn">×</button></span>';
+  r.querySelector('.filter-title span').textContent=label;
+  for(const i of r.querySelectorAll('input')) i.addEventListener('change',()=>{
+    changes++;i.dataset.committed=i.value;i.classList.toggle('modified',!!i.value);
+  });
+  el(parent).append(r);
+  return r;
+}
+row('stats','elemental','#% increased Elemental Damage with Attacks');
+row('stats','speed','#% increased Attack Speed');
+row('stats','local','#% increased Attack Speed (Local)');
+row('countRows','fire','Adds # to # Fire Damage');
+row('count','total','Count');
+</script>
+<script src="../../Userscripts/PoE2-Trade-Tiers.user.js"></script>
+<script>
+async function check() {
+  const result=el('report');
+  const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const assert=(v,msg)=>{ if (!v) throw Error(msg); };
+  const click=sel=>document.querySelector(sel).click();
+  const open=id=>click('#'+id+' .p2tt-open');
+  const choose=n=>click('.p2tt-choice:nth-child('+n+')');
+  const values=id=>[...el(id).querySelectorAll('.minmax')].map(i=>i.dataset.committed||'').join('/');
+  await frame();
+  assert(document.querySelectorAll('.p2tt-open').length===4&&!el('total').querySelector('.p2tt-slot'),'COUNT header');
+  open('speed');choose(1);
+  assert(values('speed')==='14/16'&&changes===2,'global');
+  open('local');
+  assert(document.querySelectorAll('.p2tt-group').length===2,'choose equipment');
+  document.querySelector('.p2tt-filter').value='Imperial Sword';
+  document.querySelector('.p2tt-filter').dispatchEvent(new Event('input',{bubbles:true}));
+  click('.p2tt-group:not([hidden])');choose(1);
+  assert(values('local')==='26/28','local');
+  open('local');click('#p2tt-menu footer button:last-child');
+  assert(values('local')==='/','undo');
+  el('category').textContent='One-Handed Sword';
+  await frame();
+  assert(!el('speed').querySelector('.p2tt-slot'),'scoped');
+  open('elemental');choose(1);
+  assert(values('elemental')==='87/100','elemental');
+  open('fire');choose(1);
+  assert(values('fire')==='110.5/127.5'&&values('total')==='/','average');
+  open('fire');click('.p2tt-mode button:last-child');choose(1);
+  assert(values('fire')==='110.5/','tier or better');
+  open('fire');click('.p2tt-mode button:first-child');click('#p2tt-menu footer button:first-child');
+  assert(values('fire')==='/','clear');
+  el('category').textContent='Any';
+  el('base').textContent='Imperial Sword';
+  await frame();
+  open('local');choose(3);
+  assert(values('local')==='20/22','base');
+  const input=el('local').querySelector('input');
+  input.value='21';input.dispatchEvent(new Event('change',{bubbles:true}));
+  await frame();
+  assert(values('local')==='21/22'&&el('local').querySelector('.p2tt-open').textContent==='Tier','manual edit');
+  open('local');
+  el('local').querySelector('.filter-title span').textContent='Unsupported stat #';
+  await frame();
+  assert(!el('local').querySelector('.p2tt-slot')&&!el('p2tt-menu'),'reused row');
+  row('stats','pseudo','#% increased Attack Speed','pseudo');
+  const added=row('stats','added','#% increased Attack Speed (Local)');
+  const weight=document.createElement('input');
+  weight.className='form-control weight';weight.value='7';
+  added.querySelector('.filter-title').after(weight);
+  await frame();
+  assert(!el('pseudo').querySelector('.p2tt-open'),'pseudo');
+  open('added');choose(1);
+  assert(weight.value==='7'&&values('added')==='26/28','weighted');
+  added.classList.add('disabled');
+  await frame();
+  assert(added.querySelector('.p2tt-open').disabled,'disabled');
+  const original=document.querySelector('.search-bar');
+  const fresh=original.cloneNode(true);
+  fresh.querySelectorAll('.p2tt-slot').forEach(n=>n.remove());
+  original.replaceWith(fresh);
+  await frame();
+  assert(el('fire').querySelectorAll('.p2tt-open').length===1,'remount');
+  result.textContent='PASS · Dynamic stat filters, scope, local and global, COUNT and weight, change events, averages, undo, manual entry and remount.';
+}
+if(location.hash==='#test')check().catch(error=>{el('report').textContent='FAIL '+error.stack;throw error;});
+</script>
+</body></html>

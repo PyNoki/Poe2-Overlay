@@ -1,5 +1,19 @@
 # Additional tests and reference data
 
+## PoE2 Trade Tiers
+
+The standalone Tampermonkey script uses the equipment, bases, English modifier lines and tier ranks from the same pinned `src/Resources/CraftData.json` as Master Crafter. Edit `Tools/TradeTiers` and increment the userscript version in `build.mjs` when publishing changes. Run the following from the repository root with Node 18 or newer.
+
+```powershell
+node Tools/TradeTiers/lookup.test.cjs
+node Tools/TradeTiers/build.mjs
+node Tools/TradeTiers/build.mjs --check
+```
+
+Open `Tools/TradeTiers/fixture.html` locally to try the controls. Append `#test` to its file URL for automatic checks covering new rows, replacing the search bar, COUNT, weights, local and global modifiers, base selection, manual edits and Undo. To verify matching against local copies of the English trade metadata, pass paths to the stats and filters JSON files as two extra arguments to `lookup.test.cjs`. Neither file is required at runtime.
+
+On an English PoE2 trade page, choose One-Handed Sword and add **#% increased Attack Speed (Local)**. Selecting T1 should put 26 and 28 into the two fields. Check a COUNT group with **Adds # to # Fire Damage**. T1 should fill 110.5 and 127.5 and leave the COUNT values alone. Use **Tier or better** to check that only the lower bound remains. Check that manual edits persist and that the script never submits a search.
+
 ## Master Crafter
 
 To update the PoE2 currency image paths, save a current [POE2 Scout](https://api.poe2scout.com/swagger/index.html) response from `/poe2/Leagues/{league}/Items` outside the tracked files. Run `node Tools/BuildCraftIcons.mjs .build/scoutArt.json --check` against that file. Omit `--check` to regenerate the catalogue. Only exact planner currencies with valid PoE2 currency image paths are accepted. The generator stores no prices or image files.

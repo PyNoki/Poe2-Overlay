@@ -33,6 +33,14 @@ Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charg
 
 See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallback shortcuts. Check results before trading. Text recognition can miss items and market estimates can be stale.
 
+## PoE2 Trade Tiers for Tampermonkey
+
+[Install the separate userscript](https://raw.githubusercontent.com/PyNoki/Poe2-Overlay/main/Userscripts/PoE2-Trade-Tiers.user.js) with Tampermonkey, then refresh the English PoE2 trade page. It runs independently of the Windows overlay. Add a numeric **Stat Filter** and click **Tier** beside Min and Max. Pick an item category or base on the site first to narrow the choices, or choose a matching equipment or affix group in the dropdown.
+
+**Exact tier** fills both bounds. **Tier or better** fills the matching threshold and clears the opposite bound. Reopen the picker for **Undo** or **Clear range**, or type directly in the fields. Press Search yourself when ready. The script bundles its data and makes no requests.
+
+These are numeric presets. For added damage the site filters by average damage, so a one-handed sword roll of `(88–101) to (133–154)` gives `110.5–127.5`. An adjacent tier or a combined stat can also satisfy a range. Unknown filters and group totals retain their usual controls. See the [test and rebuild instructions](docs/Testing.md#poe2-trade-tiers).
+
 ## Settings and updates
 
 Open **Settings** in the app or from its system tray menu. Closing the window keeps the overlay running by default. Double-click the tray icon to reopen it or right-click and choose **Exit** to quit.

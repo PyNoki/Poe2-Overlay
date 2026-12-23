@@ -43,6 +43,16 @@
 !/Tools/NewOverlayIcon.ps1
 !/Tools/BuildCraftData.mjs
 !/Tools/BuildCraftIcons.mjs
+!/Tools/TradeTiers/
+/Tools/TradeTiers/*
+!/Tools/TradeTiers/build.mjs
+!/Tools/TradeTiers/lookup.js
+!/Tools/TradeTiers/lookup.test.cjs
+!/Tools/TradeTiers/picker.js
+!/Tools/TradeTiers/fixture.html
+!/Userscripts/
+/Userscripts/*
+!/Userscripts/PoE2-Trade-Tiers.user.js
 !/Installer/
 /Installer/*
 !/Installer/*.iss
