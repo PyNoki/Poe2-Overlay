@@ -287,7 +287,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             bool inSameGame = active == vendorWindow &&
                 GameWindows.TryGetGameArea(active, out client) && client == vendorClient;
-            bool trackingPanel = stashVisibility != null || runeshapeVisibility != null;
+            bool trackingPanel = stashVisibility != null || ritualVisibility != null || runeshapeVisibility != null;
             if (!inSameGame && (trackingPanel || !HasPickerFocus(active)))
             {
                 if (!trackingPanel && KeepOutlinesForCapture)
@@ -917,6 +917,7 @@ internal sealed class DeskWindow : Form
     public event Action<int, Keys, int> ShortcutPressed;
     internal readonly ScanKeyInput ScanInput = new ScanKeyInput();
     internal event Action<bool, Keys, int> ScanKeyPressed;
+    internal Action RitualCopyPressed;
 
     public DeskWindow(ShopSettings settings, Func<bool> saveSettings)
     {
@@ -1081,7 +1082,7 @@ internal sealed class DeskWindow : Form
         if (message.Msg == hotkeyMessage && ShortcutPressed != null)
             ShortcutPressed(message.WParam.ToInt32(), (Keys)((message.LParam.ToInt64() >> 16) & 0xffff), GetMessageTime());
         else if (message.Msg == inputMessage && ScanKeyPressed != null)
-            ScanInput.Receive(message.LParam, GetMessageTime(), ScanKeyPressed);
+            ScanInput.Receive(message.LParam, GetMessageTime(), ScanKeyPressed, RitualCopyPressed);
         base.WndProc(ref message);
     }
 

@@ -141,6 +141,61 @@ internal static class ScanShortcutTest
         new Probe(Keys.F5).At(100, true);
         new Probe(Keys.None).At(100, true);
         DeviceRecovery();
+        CopyChord();
+    }
+
+    private static void CopyChord()
+    {
+        var filter = new ScanKeyInput.PacketFilter(Keys.F6);
+        int copies = 0, scans = 0;
+        Action onCopy = () => copies++;
+        Action<bool, Keys, int> onKey = (released, modifiers, time) => scans++;
+        Action<Keys, ushort> packet = (key, flags) => filter.Receive(key, 0, flags, 10, onKey, onCopy);
+
+        packet(Keys.C, 0);
+        packet(Keys.ControlKey, 0);
+        packet(Keys.C, 0);
+        packet(Keys.C, 1);
+        filter.Receive(Keys.C, 0, 0, 10, onKey);
+        packet(Keys.C, 0);
+        packet(Keys.C, 1);
+        packet(Keys.V, 0);
+        packet(Keys.C, 2);
+        packet(Keys.C, 4);
+        filter.Receive(Keys.C, 0xff, 0, 10, onKey, onCopy);
+        Check(copies == 0, "existing press or invalid packet triggered a copy");
+
+        foreach (Keys modifier in new[] { Keys.Menu, Keys.RMenu, Keys.ShiftKey, Keys.LWin, Keys.RWin })
+        {
+            packet(modifier, 0);
+            packet(Keys.C, 0);
+            packet(modifier, 1);
+            packet(Keys.C, 0);
+            packet(Keys.C, 1);
+        }
+        Check(copies == 0, "modified chord triggered a copy");
+        packet(Keys.C, 0);
+        packet(Keys.C, 0);
+        packet(Keys.C, 1);
+        Check(copies == 1 && scans == 0, "Ctrl+C missed, repeated or started a scan");
+
+        packet(Keys.ControlKey, 2);
+        packet(Keys.ControlKey, 1);
+        packet(Keys.C, 0);
+        Check(copies == 2, "right Ctrl+C missed after left Ctrl release");
+        filter.Reset();
+        packet(Keys.LControlKey, 0);
+        packet(Keys.C, 0);
+        Check(copies == 3, "reset left the copy latch held");
+        filter.Reset();
+        packet(Keys.C, 0);
+        packet(Keys.F6, 0);
+        Check(copies == 3 && scans == 1, "reset retained Ctrl or blocked normal scan delivery");
+
+        filter = new ScanKeyInput.PacketFilter(Keys.None);
+        packet(Keys.ControlKey, 0);
+        packet(Keys.C, 0);
+        Check(copies == 3, "inactive filter triggered a copy");
     }
 
     private static void DeviceRecovery()

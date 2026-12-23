@@ -27,6 +27,8 @@ internal sealed partial class OverlayApp
     private ExpeditionResult[] expeditionRows;
     private Rectangle expeditionArea;
     private RitualGrid ritualGrid;
+    private RitualVisibility ritualVisibility;
+    private int ritualMisses;
     private StashGrid stashGrid;
     private GroundLoot groundLoot;
     private int groundMisses;
@@ -121,6 +123,15 @@ internal sealed partial class OverlayApp
 
     private void RefreshExpeditionAge()
     {
+        if (ritualVisibility != null)
+        {
+            ritualMisses = RitualStillVisible() ? 0 : ritualMisses + 1;
+            if (ritualMisses >= 2)
+            {
+                DismissChangedRitual();
+                return;
+            }
+        }
         if (runeshapeVisibility != null)
         {
             pageMisses = RuneshapesStillVisible() ? 0 : pageMisses + 1;
@@ -162,6 +173,48 @@ internal sealed partial class OverlayApp
         return stashVisibility == null || MatchesPanel(stashVisibility.Bounds, stashVisibility.Matches);
     }
 
+    private void DismissChangedRitual()
+    {
+        DebugLog.Write("Rewards", "Ritual rewards changed, closed or obscured. Clearing prices.");
+        DismissVendor();
+    }
+
+    private bool RitualStillVisible()
+    {
+        return ritualVisibility == null || MatchesPanel(ritualVisibility.Bounds, ritualVisibility.Matches);
+    }
+
+    // Check the live grid before accepting a copy or publishing delayed prices.
+    // A tooltip may obscure the header, so reuse the original grid coordinates.
+    private bool EnsureGridVisible()
+    {
+        Rectangle unused;
+        return EnsureGridVisible(null, out unused);
+    }
+
+    private bool EnsureGridVisible(Point? pointer, out Rectangle hover)
+    {
+        hover = Rectangle.Empty;
+        if (!StashStillVisible())
+        {
+            DismissChangedStash();
+            return false;
+        }
+        if (ritualVisibility == null) return true;
+        Rectangle highlight = Rectangle.Empty;
+        var watch = ritualVisibility;
+        bool visible = MatchesPanel(watch.Bounds, patch =>
+        {
+            if (!watch.Matches(patch)) return false;
+            if (pointer.HasValue)
+                highlight = RitualGrid.HoveredItem(patch, watch.Bounds, pointer.Value);
+            return true;
+        });
+        if (!visible) DismissChangedRitual();
+        hover = highlight;
+        return visible;
+    }
+
     private bool RuneshapesStillVisible()
     {
         return runeshapeVisibility == null || MatchesPanel(runeshapeVisibility.Bounds, runeshapeVisibility.Matches);
@@ -197,6 +250,9 @@ internal sealed partial class OverlayApp
     private void DismissExpedition()
     {
         copyWatch.Stop();
+        desk.RitualCopyPressed = null;
+        ritualVisibility = null;
+        ritualMisses = 0;
         if (stashGrid != null || ritualGrid != null || runeshapeVisibility != null)
             HideClipboardNotice();
         runeshapeVisibility = null;
@@ -258,14 +314,14 @@ internal sealed partial class OverlayApp
 
     // Only sample the copy chord and sequence number over an active game grid.
     // When the keyboard hook misses Ctrl+C, the game may have already copied.
-    private void PollSlotCopy()
+    private void PollSlotCopy(bool copyPressed = false)
     {
         if (rewardScanPending || !expeditionOverlay.Visible || expeditionRows == null ||
             game != vendorWindow || (stashGrid == null && ritualGrid == null))
             return;
         uint current = GetClipboardSequenceNumber();
         Point pointer = GridPointer();
-        bool chord = CopyChordDown();
+        bool chord = copyPressed || CopyChordDown();
         if (!copyWatch.Active) copyWatch.Arm(current, chord);
         bool alt = VendorDismissal.IsKeyDown(Keys.Menu);
         var owner = copyWatch.Changed(current) ? GameWindows.ClipboardSource(vendorWindow) : CopySource.Unknown;
@@ -309,11 +365,14 @@ internal sealed partial class OverlayApp
         string expected = null;
         if (signal == CopySignal.Unattributed)
         {
-            expected = StashReader.ExpectedCopyName(stashGrid, expeditionRows, slot);
-            if (expected == null)
+            if (ritualVisibility == null)
             {
-                DebugLog.Write("Verify", "Clipboard owner unknown. No uncertain stack with a known item here. Try a Verify slot key in Settings.");
-                return;
+                expected = StashReader.ExpectedCopyName(stashGrid, expeditionRows, slot);
+                if (expected == null)
+                {
+                    DebugLog.Write("Verify", "Clipboard owner unknown. No uncertain stack with a known item here. Try a Verify slot key in Settings.");
+                    return;
+                }
             }
             if (expeditionRequest != null)
             {
@@ -342,14 +401,23 @@ internal sealed partial class OverlayApp
             try
             {
                 if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
+                Rectangle hover = Rectangle.Empty;
                 if (signal == CopySignal.Unattributed)
                 {
-                    if (!StashStillVisible())
+                    if (!EnsureGridVisible(pointer, out hover)) return;
+                    if (ritualVisibility != null)
                     {
-                        DismissChangedStash();
-                        return;
+                        if (!RitualItem.UncertainHover(ritualGrid.Bounds, expeditionRows, pointer, hover))
+                        {
+                            DebugLog.Write("Verify", "Clipboard owner unknown. Hover one highlighted Ritual reward marked for verification or use a Verify slot key.");
+                            return;
+                        }
+                        DebugLog.Write("Verify", "Clipboard owner unknown. Checking the highlighted Ritual reward.");
                     }
-                    DebugLog.Write("Verify", "Clipboard owner unknown. Checking for an exact match to the uncertain stack.");
+                    else
+                    {
+                        DebugLog.Write("Verify", "Clipboard owner unknown. Checking for an exact match to the uncertain stack.");
+                    }
                 }
                 else
                 {
@@ -365,11 +433,7 @@ internal sealed partial class OverlayApp
                 }
                 if (sendCopy)
                 {
-                    if (!StashStillVisible())
-                    {
-                        DismissChangedStash();
-                        return;
-                    }
+                    if (!EnsureGridVisible()) return;
                     bool copied = await SellerChatSubmit.CopyItemAsync(source, () => id == verificationRevision &&
                         StillInExpedition(revision, source, client) && expeditionOverlay.Visible &&
                         slot.Contains(GridPointer()), sequence);
@@ -381,7 +445,7 @@ internal sealed partial class OverlayApp
                         return;
                     }
                 }
-                await ConfirmSlotCopy(pointer, slot, sequence, signal, expected, id, revision);
+                await ConfirmSlotCopy(pointer, slot, sequence, signal, expected, hover, id, revision);
             }
             finally
             {
@@ -398,7 +462,7 @@ internal sealed partial class OverlayApp
     }
 
     private async Task ConfirmSlotCopy(Point pointer, Rectangle slot, uint sequence, CopySignal signal,
-        string expected, int id, int revision)
+        string expected, Rectangle hover, int id, int revision)
     {
         IntPtr source = vendorWindow;
         Rectangle client = vendorClient;
@@ -447,15 +511,23 @@ internal sealed partial class OverlayApp
         // If the writer replaced a partial copy during the read, leave the
         // newer revision for the next poll with its own slot and owner checks.
         copyWatch.Finish(alreadyCopied ? sequence : GetClipboardSequenceNumber());
+        Rectangle liveHover;
+        if (!EnsureGridVisible(copy == null ? (Point?)null : GridPointer(), out liveHover)) return;
         if (signal == CopySignal.Unattributed)
         {
-            string problem = copy == null ? failure : StashReader.StackCopyProblem(expected, copy);
+            string problem = copy == null ? failure :
+                !slot.Contains(GridPointer()) || GetClipboardSequenceNumber() != sequence ?
+                    "Slot or clipboard changed during verification." :
+                ritualVisibility == null ? StashReader.StackCopyProblem(expected, copy) :
+                hover != liveHover ? "Ritual highlight changed during verification." :
+                RitualItem.CopyProblem(ritualGrid.Bounds, expeditionRows, pointer, hover, copy);
             if (problem != null)
             {
                 DebugLog.Write("Verify", "Ignored clipboard change. " + problem + " Try a Verify slot key in Settings.");
                 return;
             }
-            DebugLog.Write("Verify", "Copied stack matches the uncertain slot and tier.");
+            DebugLog.Write("Verify", ritualVisibility != null ? "Fresh copy accepted for the highlighted Ritual reward." :
+                "Copied stack matches the uncertain slot and tier.");
             RestartVendorLifetime();
         }
         if (copy == null)
@@ -464,13 +536,8 @@ internal sealed partial class OverlayApp
             ExpeditionNotice(source, expeditionArea, failure);
             return;
         }
-        if (!StashStillVisible())
-        {
-            DismissChangedStash();
-            return;
-        }
         var rows = stashGrid != null ? StashReader.ApplyCopy(stashGrid, expeditionRows, pointer, copy) :
-            RitualItem.ApplyCopy(ritualGrid.Bounds, expeditionRows, pointer, copy, ritualGrid.RowCount);
+            RitualItem.ApplyCopy(ritualGrid.Bounds, expeditionRows, pointer, copy, ritualGrid.RowCount, liveHover);
         if (rows == null)
         {
             DebugLog.Write("Verify", "Copied item not supported in this slot.");
@@ -489,13 +556,11 @@ internal sealed partial class OverlayApp
                 desk.Scout, desk.Exchange, request.Token);
             if (id != verificationRevision || !StillInExpedition(revision, source, client))
                 return;
-            if (!StashStillVisible())
-            {
-                DismissChangedStash();
-                return;
-            }
+            if (!EnsureGridVisible()) return;
             ShowRewardPrices(pricing);
-            DebugLog.Write("Verify", "Item verified and prices refreshed.");
+            var result = expeditionRows.First(r => r.Row.Bounds.Contains(pointer));
+            DebugLog.Write("Verify", ritualVisibility != null && !result.Total.HasValue ?
+                "Ritual item verified. No market estimate available." : "Item verified and prices refreshed.");
             ExpeditionNotice(source, expeditionArea, "Checked " + checkedItem.Slot + "   " + checkedItem.Name);
         }
         catch (OperationCanceledException) { DebugLog.Write("Rewards", "Verification cancelled."); }
@@ -550,6 +615,7 @@ internal sealed partial class OverlayApp
         if (!copyWatch.Active && (stashGrid != null || ritualGrid != null))
         {
             copyWatch.Arm(GetClipboardSequenceNumber(), CopyChordDown());
+            if (ritualVisibility != null) desk.RitualCopyPressed = () => PollSlotCopy(true);
             DebugLog.Write("Verify", "Ready for Ctrl+C over a slot. Backup copy detection active.");
         }
         LogRewardPrices(expeditionRows);
@@ -632,6 +698,7 @@ internal sealed partial class OverlayApp
                 return;
             ExpeditionRow[] rows = null;
             RitualGrid board = null;
+            RitualVisibility boardVisibility = null;
             StashGrid stash = null;
             GroundLoot ground = null;
             for (int attempt = 0; attempt < 10; attempt++)
@@ -718,6 +785,7 @@ internal sealed partial class OverlayApp
                     if (board != null)
                     {
                         stage = board.IsVendor ? "vendor item recognition" : "Ritual item recognition";
+                        boardVisibility = board.IsVendor ? null : RitualVisibility.Create(screen, board);
                         rows = await Task.Run(() => RitualItem.Read(screen, board));
                     }
                 }
@@ -739,11 +807,17 @@ internal sealed partial class OverlayApp
             }
             // Accept a reroll even while the first set of quotes is loading.
             ritualGrid = board;
+            ritualVisibility = boardVisibility;
             ritualReroll = board != null && !board.IsVendor && board.RerollAvailable ? new RitualReroll(rows) : null;
             expeditionArea = visible;
             if (board != null)
             {
                 HideClipboardNotice();
+                if (!board.IsVendor && (ritualVisibility == null || !RitualStillVisible()))
+                {
+                    failure = "Ritual changed or closed. Show the whole grid and scan again.";
+                    return;
+                }
                 desk.Expedition.ShowScanState((board.IsVendor ? "Vendor" : "Ritual") +
                     " found · checking " + rows.Length + " items…");
                 if (rows.Length > 0)
@@ -771,6 +845,11 @@ internal sealed partial class OverlayApp
             stage = "displaying prices";
             stashGrid = stash;
             groundLoot = ground;
+            if (!RitualStillVisible())
+            {
+                failure = "Ritual changed or closed. Show the whole grid and scan again.";
+                return;
+            }
             if (!StashStillVisible())
             {
                 failure = "Stash changed or closed. Open the tab and scan again.";

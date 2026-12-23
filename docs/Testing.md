@@ -16,6 +16,10 @@ For an offline Ritual check, run `.\Build.ps1 -RitualTest` and then `.\Tests\Rit
 
 To replay the nine-reward Favours reference and spent reroll, run `.\Tests\RitualTest.exe --favours <1449.png> <1142.png>`. This checks item positions, stack counts, pending and final badges across nine window sizes, plus an ultrawide reroll.
 
+Ritual tests also cover Ctrl+C without a reported clipboard owner, a 2×3 sword split into five prompts, adjacent stacks, unrelated item text, tooltip coverage and closing the grid while labels remain on screen. To replay the cropped sword reference with a simulated copy and local quotes, run `.\Tests\RitualTest.exe --ritual-hover <sword.png>`. The reference captures are private and optional.
+
+In the game, scan Favours with the regular key and again with Ctrl+Alt plus that key. Verify an uncertain reward with Ctrl+C. Check the log for a successful verification even when no quote exists. Close Favours both while prices are loading and after they appear. Confirm that the summary and all badges clear and stay gone. Open a new board and verify that a reroll still refreshes the results.
+
 For an offline Expedition check, run `.\Build.ps1 -ExpeditionTest` and then `.\Tests\ExpeditionTest.exe`. This also tests page dismissal, simulated trade responses, level-specific pricing, caching, cancellation and rate limits. Pass a game screenshot as the first argument to see the recognized rewards. Additional arguments are the expected labels, one quoted string per revealed row. Use `--runeshapes <image.png>` for the first page with six level-20 choices, `--scrolled <image.png>` for the eleven-row scrolled page or `--wrapped <image.png>` for the two-line rune capture. Each checks multiple sizes. The wrapped test also checks different names, quantities and automatic recovery from obscured text.
 
 After building the Expedition tests, run `.\Tests\ExpeditionTest.exe --idle` to check idle market traffic and cancellation with intercepted requests. This runs in a separate process without contacting any market provider.

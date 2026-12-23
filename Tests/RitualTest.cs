@@ -802,13 +802,21 @@ internal static class RitualTest
             Check(RitualIcons.Count > 1000, "Missing icon index");
             Pricing();
             ManualRitualCheck();
+            RitualGroupingTest.Run();
+            RitualVisibilityTest.Run();
+            RitualCopyTest.Run();
             RerollChecks();
             StashChecks();
             GroundChecks();
             VendorChecks();
             using (var empty = new Bitmap(1280,720))
                 Check(RitualGrid.Find(empty)==null,"False detection");
-            if (args.Length == 3 && args[0] == "--favours")
+            if (args.Length == 2 && args[0] == "--ritual-hover")
+            {
+                RitualGroupingTest.Replay(args[1]);
+                RitualCopyTest.Replay(args[1]);
+            }
+            else if (args.Length == 3 && args[0] == "--favours")
             {
                 using (var source = new Bitmap(args[1]))
                 using (var rolled = new Bitmap(args[2])) FavoursScreenshot(source,rolled);

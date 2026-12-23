@@ -21,6 +21,25 @@ internal static class RitualIcons
     private static readonly Lazy<RitualIcon[]> Catalog = new Lazy<RitualIcon[]>(ReadCatalog);
     private static readonly byte[] BitCount = Counts();
     internal static int Count { get { return Catalog.Value.Length; } }
+    // The copied base can change across game versions. Check known unique
+    // footprints by name, allowing new rewards missing from the local index.
+    internal static bool FitsUnique(string name, int width, int height)
+    {
+        bool known = false;
+        foreach (var icon in Catalog.Value)
+        {
+            if (!String.Equals(name, icon.Name, StringComparison.OrdinalIgnoreCase) &&
+                !Array.Exists(icon.SharedNames, n => String.Equals(name, n, StringComparison.OrdinalIgnoreCase))) continue;
+            known = true;
+            // Match the narrow staff and centred focus exceptions in Identify.
+            if (icon.Height == height && (icon.Width == width ||
+                (width == 2 && height == 4 && icon.Width == 1))) return true;
+            if (width == 2 && height == 3 && icon.Width == 2 && icon.Height == 2 &&
+                icon.BaseType.EndsWith(" Focus", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return !known;
+    }
+
     internal static IEnumerable<RitualIcon> UncutGems
     {
         get

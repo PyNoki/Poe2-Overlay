@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 // The desk receives keyboard packets only while game shortcuts are active.
-// Leave normal keyboard delivery intact. Keep only the modifier state.
+// Leave normal keyboard delivery intact. Keep only modifiers and the C key latch.
 internal sealed class ScanKeyInput
 {
     private const uint InputSink = 0x100, Remove = 1, ReadInput = 0x10000003, Keyboard = 1;
@@ -43,7 +43,7 @@ internal sealed class ScanKeyInput
         return false;
     }
 
-    internal void Receive(IntPtr rawInput, int messageTime, Action<bool, Keys, int> onKey)
+    internal void Receive(IntPtr rawInput, int messageTime, Action<bool, Keys, int> onKey, Action onCopy = null)
     {
         if (filter == null || rawInput == IntPtr.Zero) return;
         if (GameWindows.Foreground != game)
@@ -56,7 +56,7 @@ internal sealed class ScanKeyInput
         uint read = GetRawInputData(rawInput, ReadInput, out packet, ref size, HeaderSize);
         if (read < HeaderSize + 16 || read > PacketSize ||
             packet.Header.Type != Keyboard || packet.Header.Size != read) return;
-        filter.Receive((Keys)packet.VirtualKey, packet.MakeCode, packet.Flags, messageTime, onKey);
+        filter.Receive((Keys)packet.VirtualKey, packet.MakeCode, packet.Flags, messageTime, onKey, onCopy);
     }
 
     internal sealed class PacketFilter
@@ -65,19 +65,30 @@ internal sealed class ScanKeyInput
         private const int Control = 1, Alt = 4, Shift = 16, Win = 64;
         private readonly Keys function;
         private int held;
+        private bool copyHeld;
 
         internal PacketFilter(Keys scanFunction)
         {
             function = OverlayShortcuts.FunctionKeys.Contains(scanFunction) ? scanFunction : Keys.None;
         }
 
-        internal void Reset() { held = 0; }
+        internal void Reset() { held = 0; copyHeld = false; }
 
-        internal void Receive(Keys key, ushort makeCode, ushort flags, int messageTime, Action<bool, Keys, int> onKey)
+        internal void Receive(Keys key, ushort makeCode, ushort flags, int messageTime,
+            Action<bool, Keys, int> onKey, Action onCopy = null)
         {
             // Ignore keyboard overruns and E1 sequences such as Pause.
             if (makeCode == 0xff || (flags & 4) != 0) return;
             bool released = (flags & 1) != 0, extended = (flags & 2) != 0;
+            if (key == Keys.C)
+            {
+                if (function == Keys.None || (flags & ~1) != 0) return;
+                // Repeats cannot become a fresh copy when Ctrl or verification comes on mid-press.
+                bool first = !released && !copyHeld;
+                copyHeld = !released;
+                if (first && onCopy != null && held != 0 && (held & ~(3 * Control)) == 0) onCopy();
+                return;
+            }
             if (key == function && function != Keys.None)
             {
                 Keys modifiers = Keys.None;

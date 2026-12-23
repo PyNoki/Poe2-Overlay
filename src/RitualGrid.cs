@@ -42,6 +42,19 @@ internal sealed class RitualGrid
         return new RitualGrid { Bounds = bounds, Items = frame.FindItems(bounds), RerollAvailable = frame.RerollAvailable };
     }
 
+    // The tooltip can cover Tribute during a copy. Use the already located board
+    // and accept only the green highlight under the cursor, in game coordinates.
+    internal static Rectangle HoveredItem(Bitmap patch, Rectangle bounds, Point pointer)
+    {
+        if (patch == null || patch.Size != bounds.Size || !bounds.Contains(pointer) ||
+            bounds.Width < 16 * Columns || bounds.Height < 16 * RitualRows)
+            return Rectangle.Empty;
+        Rectangle item = new Frame(patch).HoveredItem();
+        if (item.IsEmpty) return Rectangle.Empty;
+        item.Offset(bounds.Location);
+        return item.Contains(pointer) ? item : Rectangle.Empty;
+    }
+
     private sealed class Frame
     {
         private readonly byte[] rgb;
@@ -345,12 +358,12 @@ internal sealed class RitualGrid
 
         private struct Tile
         {
-            public bool Filled, Start, End, Muted, MutedStart, MutedEnd, Red;
+            public bool Filled, Start, End, Muted, MutedStart, MutedEnd, Red, Green;
         }
 
         private Tile ReadTile(Rectangle cell)
         {
-            int tint = 0, red = 0, teal = 0, gray = 0, top = 0, bottom = 0;
+            int tint = 0, red = 0, teal = 0, gray = 0, top = 0, bottom = 0, green = 0, greenEdge = 0;
             int bright = 0, center = 0, pale = 0, glow = 0;
             int corner = Math.Max(3, (int)Math.Round(cell.Width * .13));
             int edge = Math.Max(5, (int)Math.Round(cell.Width * .22));
@@ -368,6 +381,12 @@ internal sealed class RitualGrid
                         red++;
                     if (r <= 23 && g >= 28 && g <= 46 && b >= g + 14 && b >= 49 && b <= 80)
                         teal++;
+                    if (g >= 18 && g <= 58 && r <= 20 && b <= 20 && g > Math.Max(r, b) + 12)
+                    {
+                        green++;
+                        if (x < edge || x >= cell.Width - edge || y < edge || y >= cell.Height - edge)
+                            greenEdge++;
+                    }
                     // The desaturated upper ornament fades from bright to dark.
                     // Its opposite corner stays dim. Green measures both against
                     // either the red or the blue backing without a tint bias.
@@ -396,6 +415,7 @@ internal sealed class RitualGrid
             return new Tile
             {
                 Filled = tint >= area / 18 || red >= area / 6 || teal >= area / 9,
+                Green = green * 8 >= area && greenEdge * 16 >= area,
                 Muted = gray * 5 >= 2 * corner * corner,
                 MutedStart = gray * 5 >= 2 * corner * corner && bright >= 35 * corner * corner &&
                     bright - center >= 15 * corner * corner,
@@ -406,16 +426,57 @@ internal sealed class RitualGrid
             };
         }
 
-        public Rectangle[] FindItems(Rectangle bounds)
+        private Tile[,] ReadTiles(Rectangle bounds)
         {
             Tile[,] cells = new Tile[Columns, Rows];
             for (int y = 0; y < Rows; y++)
                 for (int x = 0; x < Columns; x++)
                     cells[x, y] = ReadTile(Cell(bounds, x, y, 1, 1));
+            return cells;
+        }
+
+        // A single item is highlighted across all its cells, even if the
+        // weapon is thin and its frame is hidden by badges or the pointer.
+        // Reject disjoint, incomplete or oversize highlights rather than
+        // guessing which neighboring rewards should be merged.
+        private static Rectangle Highlight(Tile[,] cells)
+        {
+            int left = Columns, top = RitualRows, right = 0, bottom = 0, count = 0;
+            for (int y = 0; y < RitualRows; y++)
+                for (int x = 0; x < Columns; x++)
+                    if (cells[x, y].Green)
+                    {
+                        count++;
+                        left = Math.Min(left, x);
+                        top = Math.Min(top, y);
+                        right = Math.Max(right, x + 1);
+                        bottom = Math.Max(bottom, y + 1);
+                    }
+            if (count == 0 || right - left > 2 || bottom - top > 4 || (right - left) * (bottom - top) != count)
+                return Rectangle.Empty;
+            return Rectangle.FromLTRB(left, top, right, bottom);
+        }
+
+        public Rectangle HoveredItem()
+        {
+            Rectangle board = new Rectangle(0, 0, width, height);
+            Rectangle item = Highlight(ReadTiles(board));
+            return item.IsEmpty ? Rectangle.Empty : Cell(board, item.X, item.Y, item.Width, item.Height);
+        }
+
+        public Rectangle[] FindItems(Rectangle bounds)
+        {
+            Tile[,] cells = ReadTiles(bounds);
+            Rectangle hover = Rows == RitualRows ? Highlight(cells) : Rectangle.Empty;
+            for (int y = hover.Top; y < hover.Bottom; y++)
+                for (int x = hover.Left; x < hover.Right; x++)
+                    cells[x, y].Filled = false;
             var items = new List<Rectangle>();
             for (int y = 0; y < Rows; y++)
                 for (int x = 0; x < Columns; x++)
                 {
+                    if (!hover.IsEmpty && hover.X == x && hover.Y == y)
+                        items.Add(Cell(bounds, x, y, hover.Width, hover.Height));
                     if (!cells[x, y].Filled)
                         continue;
                     // A framed item owns every slot up to its matching opposite corner.

@@ -29,14 +29,16 @@ If you want to scan with one key, leave **Use F6 without Ctrl+Alt** checked. The
 | Capture failed or no supported stash detected | Use Windowed or Windowed Fullscreen. Keep the entire stash on one monitor and clear tooltips and search highlighting. |
 | Stash detected with uncertain stacks | Increase the UI size or verify individual stacks. |
 | Clipboard unchanged or unreadable | Release Alt, hover a stored item and try Ctrl+C again. Confirm that English item text is being copied. |
-| Clipboard owner unknown | Keep the pointer on the stack marked **Ctrl+C**. The next **[Verify]** entry explains whether the copy matched. If the overlay cannot identify that slot, try a **Verify slot** key. |
+| Clipboard owner unknown | Keep the pointer still on the uncertain stack or green Ritual highlight. If the overlay cannot confirm the slot, try a **Verify slot** key. |
+| Ritual item verified. No market estimate available. | The copy worked. Check the item's rolls and current listings under **Rewards**. |
+| Ritual rewards changed, closed or obscured | The scanned grid is no longer visible. If it is still open, move the pointer off the rewards and scan again. |
 | No slot copy detected before timeout | Choose **Settings → Game shortcuts → Verify slot → F9**. Scan again, hover the item and tap F9 once. |
 | Item verified and prices refreshed | The copy succeeded. Review the updated stack count and subtotal. |
 | Market timeout or missing prices | Check your league, internet connection and whether the prices are stale. |
 
 The **[Shortcuts]** lines show registration and which backup detected a missed press. The **[Shortcut]** line shows when the scan starts. While a scanned grid is visible, another check can pick up a missed Ctrl+C or a fresh copy from the game over the same slot. Look for **[Verify]** in the log.
 
-If Windows reports neither the shortcut nor a clipboard owner, the overlay checks fresh text only while you hover a known, uncertain Currency, Essence or Rune stack. The item name and tier must match the slot, and the copy must include a positive stack size. The overlay ignores copies attributed to other apps.
+If Windows reports neither the shortcut nor a clipboard owner, the overlay can still check fresh item text over certain slots. For uncertain Currency, Essence or Rune stash stacks, the item name and tier must match the slot and the copy must include a positive stack size. For Ritual, the same green highlight must cover an uncertain reward on the scanned board. Copies attributed to other apps are ignored.
 
 The latest 400 events stay in memory until you exit. Entries include local timestamps, app version, shortcut status, game and monitor dimensions, recognition counts, price service responses and error codes. The overlay never uploads this log. Review the text before sharing. It excludes screenshots, item text, clipboard contents, chat messages, account names and file paths.
 
@@ -78,8 +80,10 @@ Poe2 Overlay shows the item count while it fetches prices. If nothing appears, t
 1. Use the English keyboard and mouse interface in **Windowed** or **Windowed Fullscreen** mode. Rewards uses the current trade league by default. You can override it in **Price check** or **Price favorites**.
 2. Keep the whole Ritual reward grid and Tribute header visible. Move your pointer off the rewards so a tooltip won't cover them. Press **F6** once or **Ctrl+Alt+F6** if another app uses F6. Poe2 Overlay searches the full game window and sizes badges to the detected grid. The Ritual card shows how many rewards it found while checking prices.
 3. Cyan outlines mark the highest fresh stack value, including ties. Gold outlines mark additional stacks worth at least **5 ex** by default. Adjust this under **Rewards** or set it to **0** for the best only. The summary lists up to three highlights. Grid references start at A1 in the top left, with columns A–L and rows 1–10.
-4. While the results are visible, hover any reward in the grid and press **Ctrl+C** to verify it, even if it has no badge. When PoE2 copies the item text, Poe2 Overlay adds or updates the badge using the copied name, level and stack size. It never sends keys, buys rewards or spends Tribute.
+4. While prices are visible, hover a reward and press **Ctrl+C** or your **Verify slot** key. Keep the pointer still until the badge updates. If a weapon shows several prompts, copy it once while the whole item is highlighted green. The overlay combines the uncertain cells covered by that highlight. It never buys rewards or spends Tribute.
 5. Clicking the active reroll button while the card is visible clears the previous badges, even if prices are still loading. Poe2 Overlay waits for two matching reads of a changed board, then refreshes prices. If the overlay has closed or the new board stays obscured, move the pointer aside and press **F6** again. Scanning also works with gray dice and zero rolls left.
+
+Closing or moving the Favours panel clears its prices, even when the overlay misses the key or click. If a tooltip covers most of the grid, prices may also clear. Move the pointer away and scan again.
 
 Prices compare total market value in Exalted Orbs. Totals of at least one Divine Orb display in Divines when the same feed supplies the conversion. The comparison requires two current values. It excludes stale quotes and uncertain items. Check individual Tribute costs and affordability in-game. A high market value alone does not establish value per Tribute.
 

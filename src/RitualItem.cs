@@ -105,14 +105,80 @@ internal sealed class RitualItem
             board.Top + ((y + 1) * board.Height + rowCount / 2) / rowCount);
     }
 
+    // Unlike fixed stash slots, a Ritual cell has no predetermined name.
+    // Require a live highlight over at least one uncertain badge before
+    // reading a change with neither a shortcut nor a known clipboard owner.
+    internal static bool UncertainHover(Rectangle board, ExpeditionResult[] scanned, Point point, Rectangle hover)
+    {
+        if (!board.Contains(hover) || !hover.Contains(point)) return false;
+        bool found = false;
+        foreach (var result in scanned)
+        {
+            var row = result.Row;
+            if (!row.Bounds.IntersectsWith(hover)) continue;
+            if (!hover.Contains(row.Bounds) || row.Ritual == null || !row.Ritual.Verify || row.Ritual.Confirmed)
+                return false;
+            found = true;
+        }
+        return found;
+    }
+
+    internal static string CopyProblem(Rectangle board, ExpeditionResult[] scanned, Point point,
+        Rectangle hover, Poe2ClipboardItem copy)
+    {
+        if (!UncertainHover(board, scanned, point, hover))
+            return "Keep the pointer over one highlighted Ritual reward marked for verification.";
+        if (copy == null || !copy.RawText.Contains("--------"))
+            return "No complete Ritual item text.";
+        int width = (int)Math.Round(hover.Width * 12.0 / board.Width);
+        int height = (int)Math.Round(hover.Height * 10.0 / board.Height);
+        bool single = width == 1 && height == 1;
+        foreach (var result in scanned)
+        {
+            if (!hover.Contains(result.Row.Bounds)) continue;
+            var name = result.Row.Ritual.Name;
+            if (!String.IsNullOrEmpty(name) && name != "Check item" &&
+                !String.Equals(copy.SearchTerm, name, StringComparison.OrdinalIgnoreCase))
+                return "Copied item does not match the recognized Ritual reward.";
+        }
+        if (copy.Rarity.Equals("Currency", StringComparison.OrdinalIgnoreCase))
+            return single && copy.Name == copy.BaseType && (copy.HasStackSize || copy.IsUncutGem && copy.GemLevel.HasValue)
+                ? null : "Expected a single Ritual slot with a readable stack size or gem level.";
+        if (copy.Rarity.Equals("Gem", StringComparison.OrdinalIgnoreCase))
+            return single && copy.ItemClass.Length > 0 ? null : "Gem does not match this Ritual reward.";
+        if (copy.HasStackSize || (copy.ItemClass.Length == 0 && copy.ItemLevel.Length == 0) ||
+            !(copy.IsUnique || copy.Rarity.Equals("Rare", StringComparison.OrdinalIgnoreCase) ||
+              copy.Rarity.Equals("Magic", StringComparison.OrdinalIgnoreCase) ||
+              copy.Rarity.Equals("Normal", StringComparison.OrdinalIgnoreCase)))
+            return "Unrecognized Ritual item format.";
+        if (copy.IsUnique && !copy.HasUnidentifiedFlag &&
+            (copy.Name == copy.BaseType || !RitualIcons.FitsUnique(copy.Name, width, height)))
+            return "Copied unique does not match the highlighted Ritual item size.";
+        return null;
+    }
+
     // A missed visual match must not prevent manual verification. Only an
     // explicit, successful item copy can add a new marker to the board.
     internal static ExpeditionRow[] ApplyCopy(Rectangle board, ExpeditionResult[] scanned, Point point,
-        Poe2ClipboardItem copy, int rowCount = 10)
+        Poe2ClipboardItem copy, int rowCount = 10, Rectangle hover = default(Rectangle))
     {
         if (copy == null || rowCount < 1 || !board.Contains(point))
             return null;
         int index = Array.FindIndex(scanned, r => r.Row.Bounds.Contains(point));
+        // One equipment icon can be split into several apparent items. Only
+        // combine uncertain pieces wholly inside one highlighted rectangle.
+        if (rowCount == 10 && !hover.IsEmpty && (index < 0 || scanned[index].Row.Bounds != hover) &&
+            UncertainHover(board, scanned, point, hover) && !copy.HasStackSize &&
+            !copy.Rarity.Equals("Currency", StringComparison.OrdinalIgnoreCase) &&
+            !copy.Rarity.Equals("Gem", StringComparison.OrdinalIgnoreCase))
+        {
+            int x, y;
+            CellAt(board, hover.Location, rowCount, out x, out y);
+            var whole = new RitualItem { Slot = ((char)('A' + x)).ToString() + (y + 1), Verify = true };
+            var confirmed = Confirm(new ExpeditionRow(hover, "", whole), copy);
+            return scanned.Where(r => !hover.Contains(r.Row.Bounds)).Select(r => r.Row)
+                .Concat(new[] { confirmed }).ToArray();
+        }
         var rows = new ExpeditionRow[scanned.Length + (index < 0 ? 1 : 0)];
         for (int i = 0; i < scanned.Length; i++)
             rows[i] = scanned[i].Row;
