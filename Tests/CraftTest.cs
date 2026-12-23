@@ -59,7 +59,9 @@ internal static class CraftTest
         string html = CraftDashboard.Render(attempt, null, null);
         Require(!html.Contains(attempt) && html.Contains("\\u003c"), "Unsafe snapshot encoding");
         Require(html.Contains("One Hand Swords") && html.Contains("const Crafter =") &&
-            html.Contains("const CraftImport =") && html.Contains("function renderPlan()"), "Incomplete embedded dashboard");
+            html.Contains("const CraftImport =") && html.Contains("const CraftGuide =") &&
+            html.Contains("const CraftBlockers =") && html.Contains("const DoubleExalt =") &&
+            html.Contains("function renderPlan()"), "Incomplete embedded dashboard");
         Require(!html.Contains("/*DATA*/") && !html.Contains("/*STYLE*/") && !html.Contains("/*SNAPSHOT*/"), "Unexpanded placeholders");
         var stub = new CraftMarket(attempt);
         const string copied = "Rarity: Rare\r\nSword\r\n--------\r\nItem Level: 82\r\n</script><b>unsafe</b>";

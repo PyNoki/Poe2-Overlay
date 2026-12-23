@@ -11,9 +11,14 @@ node Tests/CraftImport.js
 node Tests/CraftTest.js
 node Tests/CraftVerification.js
 node Tests/CraftPrices.js
+node Tests/CraftStrategy.js
+node Tests/CraftBlockers.js
+node Tests/CraftDouble.js
 ```
 
 Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for a preview with current trade league prices. Choose the last-prefix worked example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and reopen with an offline connection.
+
+Open **Crafting guide** and expand the side omen table. In the early Battle example, turn off **Protect target tiers** and compare the undirected essence’s 2/3 loss risk with Dextral Crystallisation. In the robe example check the immediate and full-route odds, then plan the last stat at the Well. **Paste current item** must reject an unrelated base and retain the targets on a valid paste. Check that manual protection follows a tier edit and clears on a restart. The two-suffix example should show both single and paired costs, including unpriced and capped cases.
 
 In the six-modifier Altar Robe fixture in `Tests/CraftTest.js`, confirm +44 Spirit imports as T5 Marchioness’ and the crafted and fractured flags stay separate. Select Spirit under **Well of Souls finish**. Check that the example reserves a prefix and skips the directional omen with three suffixes. Try a miss and reset, a hit, then undo. Check that Well-only modifiers never appear in an ordinary orb’s roll table.
 

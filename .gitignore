@@ -31,6 +31,9 @@
 !/Tests/CraftVerification.js
 !/Tests/CraftImport.js
 !/Tests/CraftPrices.js
+!/Tests/CraftBlockers.js
+!/Tests/CraftDouble.js
+!/Tests/CraftStrategy.js
 !/Tools/
 /Tools/*
 !/Tools/BuildRitualIndex.cs

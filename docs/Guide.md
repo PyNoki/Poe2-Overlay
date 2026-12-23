@@ -16,7 +16,20 @@
 
 The planner maximizes the chance of completion or expected profit over the supported actions. Profit is the weighted value of finishes and failed exits, less expected remaining currency costs and the price you could get now. The chance to beat selling accounts for each branch's actual cost. Break-even is the net sale required **for the displayed strategy**. Changing prices can make a different route preferable. Costs already paid are tracked separately. A maximum per step does not limit total spending.
 
-The model uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens and one blocked-start recovery. It allows one Perfect essence as a finish. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Avoid using it for legacy or altered mod pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption, catalysts, multiple marks or recombination. Tier estimates cannot predict values within the range or guarantee a sale. No action spends currency or interacts with the game.
+The model uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens, removal of a confirmed temporary desecration and one blocked-start recovery. It compares using one Perfect Essence early or late. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Avoid using it for legacy or altered mod pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption, catalysts, multiple marks or recombination. Tier estimates cannot predict values within the range or guarantee a sale. No action spends currency or interacts with the game.
+
+### Protecting a craft in progress
+
+Use **Paste current item** after setting a target. Copy the same Magic or Rare base with **Ctrl+Alt+C**. This replaces the starting state, keeps your targets and clears the step history and current and failed sale values. Recheck the item level, sockets, crafted flags and locks. Use **Record** for individual rolls when you want to track spending.
+
+**Protect target tiers** starts on. If any outcome could remove an achieved target, the planner skips the entire action. Use **Protect** on a current affix to keep it even if you turn the general setting off. A planner lock never changes the in-game odds. Only mark **Fractured** on an actual fracture. **Target loss** in Compare actions measures the chance that at least one achieved tier is removed anywhere along that route, including later steps. A stop can also happen without losing a single target.
+
+Open **Crafting guide** at the top of the dashboard. Try these worked examples to see how the decisions depend on your item.
+
+- **Sword · early Perfect Essence of Battle** has two wanted prefixes and one disposable suffix. [Dextral Crystallisation](https://poe2db.tw/us/Omen) isolates the removal before adding more valuable suffixes. The added stat comes from the essence. Turn off protection to inspect the risk of using the essence alone.
+- **Sword · two suffixes** compares [Greater Exaltation with a side omen](https://mobalytics.gg/poe-2/guides/omen-crafting) against individual Exalts of the same grade. Either order can win. Singles can stop after a bad first roll. This separate comparison assumes two rolls at most. Use **Paste current item** after the double.
+- **Robe · temporary Life blocker** shows the next Perfect Exalt going from 1,000 / 18,000 to 1,000 / 12,000 for flat T1 Energy Shield if you reveal pure Life. With no spending limits or sale values, the chance across the modeled route changes from 10.74% to 11.95%, including a possible reset of the blocker. The setup comparison assumes that family appears on the first reveal. Never use those numbers as the chance of finding Life.
+- **Sword · keep a blocker until the Well** starts with a revealed Dexterity suffix. It keeps suffixes full for the next Exalt. On a hybrid hit, remove Dexterity with Light and Annulment before the final suffix desecration. A miss can save you the cleanup cost if you stop.
 
 ### Desecrated targets and the Well of Souls
 

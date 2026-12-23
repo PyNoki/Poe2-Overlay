@@ -74,6 +74,7 @@ const el=id=>controls[id];
 let last, request;
 const ctx={
   Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
+  CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
   document:{getElementById:el,querySelectorAll:()=>[],addEventListener(key,fn){this[key]=fn;}},
   localStorage:{getItem(){return null;},setItem(){}},
   setInterval(){},setTimeout(cb){cb();},clearTimeout(){},
@@ -335,4 +336,75 @@ el('clear').onclick();
 assert.doesNotMatch(find('Lightning and Chaos Resistances'),/of Ulaman/);
 change('modSource','abyss');
 assert.match(el('choices').html,/of Ulaman/);
+
+// The in-progress paste is deliberately separate from target paste.
+launch(armour);
+assert(request.protect && el('protect').checked);
+el('guide').onclick();
+assert.equal((el('body').html.match(/<details/g)||[]).length,9);
+assert.match(el('body').html,/Sinistral means prefix/);
+assert.match(el('body').html,/Greater Exaltation/);
+el('close').onclick();
+el('pasteCurrent').onclick();
+el('copied').value=native;
+el('read').onclick();
+assert.match(el('issue').html,/same base/);
+assert(el('modal').open);
+el('copied').value=robe+marchioness+'\nUnverified stat';
+el('read').onclick();
+assert.match(el('issue').html,/Could not verify/);
+el('copied').value=robe+marchioness;
+el('read').onclick();
+assert.equal(request.targets.join(','),'1210,24,15042,204,51,43');
+assert.equal(request.mods.join(','),'1210');
+assert.equal(request.desecrated.join(','),'1210');
+assert.equal(request.rarity,'Rare');
+assert.match(el('mods').html,/data-flag="protected"/);
+el('mods').onclick({target:{checked:true,dataset:{flag:'protected',id:'1210'}}});
+assert.equal(request.protected.join(','),'1210');
+el('mods').onchange({target:{dataset:{tier:'1210'},value:'1211'}});
+assert.equal(request.protected.join(','),'1211');
+assert.equal(request.desecrated.join(','),'1211');
+change('rarity','Normal');
+assert.equal(request.protected.length+request.desecrated.length,0);
+
+function worked(index) {
+  el('examples').value='example';
+  el('examples').selectedIndex=index;
+  el('examples').onchange();
+}
+worked(8);
+assert.match(el('tactics').html,/5\.56% → 8\.33%/);
+assert.match(el('tactics').html,/11\.95% to finish.*10\.74%/);
+assert.match(el('tactics').html,/maximum Life/);
+assert.match(el('tactics').html,/Omen of Light/);
+assert.match(el('tactics').html,/odds of finding the blocker are unknown/);
+el('reserveWell').onclick();
+assert(last.ready && last.reveal==='204');
+assert.equal(el('tactics').html,'');
+worked(9);
+assert.match(el('tactics').html,/Omen of Greater Exaltation/);
+assert.match(el('tactics').html,/Omen of Dextral Exaltation/);
+worked(10);
+assert.match(el('result').html,/Leave the revealed blocker/);
+assert.match(el('result').html,/Omen of Light/);
+assert.match(el('alternatives').html,/Target loss/);
+worked(3);
+assert.match(el('result').html,/Omen of Dextral Crystallisation/);
+el('protect').checked=false;
+el('protect').onchange();
+const unsafe=last.actions.findIndex(a=>a.name==='Perfect Essence of Battle');
+assert(unsafe>=0);
+el('alternatives').onclick({target:{dataset:{action:String(unsafe)}}});
+assert.match(el('result').html,/66\.67% now/);
+assert.match(el('result').html,/66\.67% over this route/);
+el('protect').checked=true;
+el('protect').onchange();
+assert(!last.actions.some(a=>a.name==='Perfect Essence of Battle'));
+const first=last.actions[0];
+assert.equal(first.rows.length,1);
+el('rolls').onclick({target:{dataset:{roll:'0'}}});
+assert(request.usedPerfect && request.crafted.includes('15057'));
+el('undo').onclick();
+assert(!request.usedPerfect);
 console.log('Craft state, route and dashboard handler tests passed.');

@@ -45,14 +45,18 @@
   }
   function close() { $('modal').close(); }
   $('close').onclick=close;
+  $('guide').onclick=()=>modal('Crafting guide',CraftGuide.html());
   const examples = [
     ['Sword · last physical prefix','One Hand Swords','Imperial Sword','Rare',['617','502','1051','943','7'],['617','502','624','1051','943']],
     ['Sword · rescue a low hybrid','One Hand Swords','Imperial Sword','Rare',['617','502','1051','943','7','618'],['617','502','624','1051','943']],
-    ['Sword · Perfect Essence of Battle','One Hand Swords','Imperial Sword','Rare',['617','502','1051','7','16'],['617','502','1051','15057']],
+    ['Sword · early Perfect Essence of Battle','One Hand Swords','Imperial Sword','Rare',['617','502','7'],['617','502','1051','15057']],
     ['Bow · physical damage & speed','Bows','Warmonger Bow','Magic',['617'],['617','500','1047']],
     ['Dagger · keep fire & shade','Daggers','Spectral Kris','Magic',['520','1553'],['520','1553','1050']],
     ['Boots · block life & mana','Boots (INT)','Sekhema Sandals','Rare',['86','98','43','51','59'],['449','43','51','59']],
-    ['Gloves · melee skill levels','Gloves (STR)','Titan Mitts','Magic',['466'],['466','937','1043']]
+    ['Gloves · melee skill levels','Gloves (STR)','Titan Mitts','Magic',['466'],['466','937','1043']],
+    ['Robe · temporary Life blocker','Body Armours (INT)','Altar Robe','Rare',['252','43','51','59'],['252','43','51','59','204']],
+    ['Sword · two suffixes','One Hand Swords','Imperial Sword','Rare',['617','502','7'],['617','502','7','1051','943']],
+    ['Sword · keep a blocker until the Well','One Hand Swords','Imperial Sword','Rare',['617','502','1051','7','16'],['617','502','1051','7','624','943'],{well:'943',desecrated:['16']}]
   ];
   const fields=['now','win','miss','limit'];
   // Saved crafts, roll history and the solver always use ex. Retain exact
@@ -82,8 +86,9 @@
     if ($('modal').open) refreshModal?.();
   }
   $('moneyUnit').onchange=()=>{preferDiv=$('moneyUnit').value==='div';reprice();};
-  const controls=['rare','homogeneous','repair','astrid'];
-  const blank = name => ({pool:name,base:'',level:82,rarity:'Normal',mods:[],targets:[],augments:[],fractures:[],crafted:[],repair:true,rare:true});
+  const controls=['rare','homogeneous','repair','astrid','protect'];
+  const flags=['fractures','crafted','desecrated','protected'];
+  const blank = name => ({pool:name,base:'',level:82,rarity:'Normal',mods:[],targets:[],augments:[],fractures:[],crafted:[],protect:true,repair:true,rare:true});
   $('examples').innerHTML=options(examples.map(e=>e[0]),'Choose an example…');
   $('pool').innerHTML=options(data.pools.map(p=>p.name).sort());
   $('version').textContent=`${data.pools.length} pools · ${data.pools.reduce((sum,p)=>sum+p.bases.length,0)} bases · CoE ${data.version} · ${data.date}`;
@@ -106,6 +111,8 @@
     spec=structuredClone(item);
     spec.augments??=[];
     spec.desecrated??=[];
+    spec.protected??=[];
+    spec.protect??=true;
     setPool();
     draft=review;
     $('pool').value=spec.pool;
@@ -120,9 +127,9 @@
     calculate();
   }
   function example(e) {
-    const [title,name,base,rarity,mods,targets]=e;
+    const [title,name,base,rarity,mods,targets,options]=e;
     log=[];
-    load({...blank(name),base,rarity,mods,targets},title);
+    load({...blank(name),base,rarity,mods,targets,...options},title);
   }
   function edited() {
     $('examples').value='';
@@ -162,7 +169,8 @@
       .sort((a,b)=>a.weight-b.weight || b.level-a.level)[0];
     spec.mods=seed?[seed.id]:[];
     spec.suggested=!!seed;
-    spec.crafted=[];spec.fractures=[];spec.desecrated=[];
+    for (const key of flags) spec[key]=[];
+    spec.usedPerfect=false;
     if (draft?.starter) draft=null;
     resetValue();edited();
   };
@@ -262,7 +270,8 @@
       <option value="">No reserved slot · match the stats</option>
       ${candidates.map(m=>`<option value="${m.id}">T${m.tier} · ${esc(m.text.replace('\n',' · '))}</option>`).join('')}
       </select></label>`;
-    const note=spec.well?`Reserve one ${index.get(spec.well).side} and reveal this modifier last.`:
+    const note=spec.well && !Crafter.wellTarget(spec,index)?'Your current item already has the requested desecration. Keep that roll.':
+      spec.well?`Reserve one ${index.get(spec.well).side} and reveal this modifier last.`:
       copied?`Use the regular crafting route for the stat, or select ${esc(copied.name)} here to reproduce the desecration.`:
         'Choose a natural modifier to seek at the Well instead of rolling it with orbs.';
     area.innerHTML=copied || spec.well?list+`<p>${note}</p>`:`<details><summary>Optional desecration</summary>${list}<p>${note}</p></details>`;
@@ -270,7 +279,7 @@
     $('well').onchange=()=>{
       spec.well=$('well').value||null;
       if (spec.suggested && spec.mods.includes(spec.well)) {
-        spec.mods=[];spec.suggested=false;
+        clearFlags(spec.well);spec.mods=[];spec.suggested=false;
       }
       edited();
     };
@@ -287,6 +296,7 @@
     $('intro').textContent=spec.copied?'These are the tiers to reproduce. Choose the base you’ll start with.':
       'Paste a finished item with Ctrl+V or choose a base and add your own target modifiers.';
     $('starter').hidden=white;
+    $('pasteCurrent').disabled=!spec.base || !spec.targets.length;
     $('inProgress').hidden=spec.rarity!=='Rare';
     $('starterTitle').textContent=blue?'Blue starter':'Current modifiers';
     $('starterHelp').innerHTML=blue && !log.length?`<p>${spec.suggested?
@@ -305,8 +315,11 @@
         const met=!current&&occupied.some(x=>Crafter.meets(x,m)&&(!isWell||x.abyss||spec.desecrated.includes(x.id)));
         const required=spec.targets.includes(id);
         const covered=spec.targets.some(t=>Crafter.sameGroup(m,index.get(t)));
-        const toggles=isWell?'':['fractures','crafted'].map(k=>
-          `<label><input type="checkbox" data-flag="${k}" data-id="${id}" ${spec[k].includes(id)||(!m.weight&&k==='crafted')?'checked':''} ${!m.weight&&k==='crafted'?'disabled':''}> ${k==='fractures'?'Fractured':'Crafted'}</label>`).join('');
+        const labels={fractures:'Fractured',crafted:'Crafted',desecrated:'Desecrated',protected:'Protect'};
+        const toggles=current && flags.filter(k=>k==='protected' || (k==='desecrated' ?
+          !blue && !white && m.weight && !spec.fractures.includes(id) && !spec.crafted.includes(id) &&
+          (pool.nativeMods||pool.mods).some(n=>n.id===id) : !isWell)).map(k=>
+          `<label><input type="checkbox" data-flag="${k}" data-id="${id}" ${spec[k].includes(id)||(!m.weight&&k==='crafted')?'checked':''} ${!m.weight&&k==='crafted'?'disabled':''}> ${labels[k]}</label>`).join('');
         return `<div class="mod">
           ${tierMenu(m,kind)}
           <div><button class="text" data-edit="${id}">${esc(m.text).replace('\n',' · ')}</button>
@@ -324,7 +337,7 @@
         if (!current && spec.well===old) spec.well=next;
         if (current) {
           spec.suggested=false;
-          for (const key of ['fractures','crafted','desecrated']) spec[key]=spec[key].map(id=>id===old?next:id);
+          for (const key of flags) spec[key]=spec[key].map(id=>id===old?next:id);
           resetValue();
         } else $('win').value='';
         edited();
@@ -365,7 +378,7 @@
     if ($('undo')) $('undo').onclick=()=>load(log.pop().before);
   }
   function clearFlags(id) {
-    for (const key of ['fractures','crafted','desecrated']) spec[key]=spec[key].filter(x=>x!==id);
+    for (const key of flags) spec[key]=spec[key].filter(x=>x!==id);
   }
   function choose(kind,old) {
     const current=kind==='mods', held=spec[kind].filter(k=>k!==old).map(k=>index.get(k));
@@ -444,6 +457,7 @@
     if (worker) { worker.terminate(); worker=null; }
     quoteStatus();
     plan=null; view=0;
+    $('tactics').innerHTML='';
     $('reveal').innerHTML='';
     $('branches').hidden=true;
     if (!spec.base || !spec.targets.length && !draft?.lines.length) {
@@ -507,12 +521,14 @@
   function renderWell(path) {
     const target=index.get(plan.reveal);
     let held=spec.mods.map(id=>index.get(id));
+    let desecrated=spec.desecrated;
     for (let x=path;x;x=x.then) {
       if (x.remove) held=held.filter(m=>m.id!==x.remove);
+      if (x.remove) desecrated=desecrated.filter(id=>id!==x.remove);
       if (x.add) held.push(index.get(x.add));
     }
     const ready=plan.ready, area=$('reveal');
-    const guide=Crafter.wellOptions(pool,spec,target,held,{...quoteMap(),...overrides});
+    const guide=Crafter.wellOptions(pool,{...spec,desecrated},target,held,{...quoteMap(),...overrides});
     if (!guide) {area.innerHTML=warning('The required slot or modifier group is blocked. Do not apply a bone.');return;}
     const eligible=target.abyss?[target]:tierChoices(target).filter(m=>Crafter.meets(m,target));
     const selected=guide.options.find(o=>o.bone===spec.bone)||guide.options[0];
@@ -582,6 +598,103 @@
     $('wonWell').onclick=()=>record(true);
     $('lostWell').onclick=()=>record(false);
   }
+  function explainAction(a) {
+    const additions=new Set(a.rows.filter(r=>r.add).map(r=>index.get(r.add).side));
+    const losses=new Set(a.rows.filter(r=>r.remove).map(r=>index.get(r.remove).side));
+    const side=[...additions][0], lost=[...losses][0];
+    const directed=a.items.find(n=>/^Omen of (Sinistral|Dextral)/.test(n));
+    const fixed=a.rows.every(r=>!r.weight);
+    let why='';
+    if (directed && losses.size) why=`${directed} restricts removal to a ${lost}. `;
+    else if (directed) why=`${directed} forces a ${side}. The modifier and tier still roll.`;
+    else if (a.items.includes('Omen of Whittling')) why='Only one removable modifier has the lowest modifier level. Check its identity before rolling. ';
+    if (additions.size===2 && losses.size) why+='The replacement can land on either side.';
+    if (additions.size===1 && !fixed && (!directed || losses.size)) {
+      why+=`Only ${side}es are eligible for this roll.`;
+      if (a.name.endsWith('Exalted Orb')) why+=' Save the directional omen.';
+    }
+    if (spec.desecrated.length && plan.reveal && a.path && !a.path.remove)
+      why+=' Leave the revealed blocker in place for this roll. Clear it before applying the final bone.';
+    const risk=a.risk>0 ? `<span class="red">Chance of removing a target tier · ${pct(a.immediate)} now · ${pct(a.risk)} over this route</span>`:
+      spec.protect?'Target protection on · no step can remove a met target in this model.':'No target removal on this route.';
+    return (why?`<p>${esc(why.trim())}</p>`:'')+`<small>${risk}</small>`;
+  }
+
+  // These are separate comparisons. A conditional Exalt after an unknown
+  // reveal must never contribute to the main route's probability or profit.
+  function blockerComparison(block,prices,a,need) {
+    // Re-solve the last natural target after actually selecting this family.
+    // The cost of finding the blocker is unknown. Price exactly one setup.
+    if (plan.reveal || need.length!==1 || !spec.repair || !need[0].weight) return '';
+    const trial=Crafter.solve(pool,{...spec,prices,mods:spec.mods.concat(block.blocker),desecrated:[block.blocker]});
+    const route=trial.actions?.find(x=>x.name===block.action);
+    if (!route?.p) return '';
+    const cost=block.setupFee==null || route.mean==null?null:block.setupFee+route.mean;
+    const difference=plan.profit && cost!=null ? route.edge-block.setupFee-a.edge : null;
+    const odds=route.p-a.p;
+    const verdict=difference!=null ? (difference>0?`Conditional gain vs the main plan is ${amount(difference)}.`:
+      `Skip this setup. Even a first-try blocker earns ${amount(-difference)} less on average.`):
+      odds>1e-10 && cost!=null && a.mean!=null && cost>a.mean?
+        `The extra finish chance needs a finished item worth over ${amount((cost-a.mean)/odds)} more than the failed exit to justify the extra spend.`:
+      odds<=1e-10?'This setup gives no improvement to the overall finish chance.':'Verify setup costs and resale values before spending.';
+    return `<p><b>Full route if offered on the first try</b> · ${pct(route.p)} to finish for ${amount(cost)} on average, versus ${pct(a.p)} for ${amount(a.mean)} on the main route. ${verdict}</p>
+      <small>Includes Light and Annulment when a playable miss needs the slot back. Assumes you keep the extra mod on a hit. Additional reveals cost extra.</small>`;
+  }
+  function renderTactics() {
+    const area=$('tactics');
+    area.innerHTML='';
+    if (spec.rarity!=='Rare' || view || plan.obstacle || plan.stop || !plan.actions?.length) return;
+    const prices={...quoteMap(),...overrides,'Exalted Orb':1};
+    const a=plan.actions[0], held=spec.mods.map(id=>index.get(id));
+    const need=spec.targets.map(id=>index.get(id)).filter(t=>!held.some(m=>Crafter.meets(m,t)));
+    const block=CraftBlockers.analyze(Crafter,pool,spec,plan,prices);
+    const pair=DoubleExalt.compare(Crafter,pool,spec,plan,prices);
+    let body='';
+    if (block.blocker) {
+      const m=index.get(block.blocker), direct=plan.actions.find(x=>x.name===block.bestAction);
+      const delta=block.after-block.bestBefore;
+      const premium=block.extra==null || block.fee==null || direct?.fee==null?null:block.extra+block.fee-direct.fee;
+      const hurdle=premium>0?`For a single roll the extra hit must be worth over ${amount(premium/delta)} to cover the difference, even with a first-try reveal.`:
+        premium==null?'Fill the missing currency prices before spending.':'Check the price of failed reveals before committing.';
+      body+=`<details open><summary>Temporary ${block.side} blocker · ${pct(block.bestBefore)} → ${pct(block.after)} on the next Exalt</summary>
+        <p>Conditional on revealing <b>${esc(m.text.replace(/\([\d.]+-[\d.]+\)/g,'#').replace(/\n/g,' · '))}</b> (any tier). The best direct roll is ${esc(block.bestAction)} at ${pct(block.bestBefore)}. The odds of finding the blocker are unknown.</p>
+        <ol><li>Setup costs ${amount(block.setupFee)} for ${esc(block.setup.join(' + '))}. ${plan.reveal?'Keep the final Well slot in mind. A temporary choice must be cleared before that final reveal.':'At the Well, take a needed target if offered.'} Only count the block after selecting this family. Paste the actual result to replan.</li>
+          <li>With the blocker in place, ${esc(block.action)} (${amount(block.fee)}) has ${block.hitWeight} / ${block.remaining} weight to hit a needed tier, up from ${block.hitWeight} / ${block.total}.</li>
+          <li>To reopen the slot, use ${esc(block.cleanup.join(' + '))} (${amount(block.cleanupFee)}). Check the result first. Skip cleanup if selling as is.</li></ol>
+        ${blockerComparison(block,prices,a,need) || `<p>Setup and cleanup cost <b>${amount(block.extra)}</b> on the first try. ${hurdle} This comparison excludes retries and later steps.</p>`}</details>`;
+    }
+    if (pair.length) {
+      const best=pair.reduce((x,y)=>y.p>x.p?y:x);
+      body+=`<details ${body?'':'open'}><summary>Two ${best.side}es · double Exalt or stop after a miss?</summary>
+        <p>With two rolls of the same grade, either method has the same chance to hit both targets. Singles stop when the first roll rules out a finish on the second. The double always spends for both rolls and fills two slots.</p>`+
+        table(['Paired action','Hit both','Stop early¹','Mean singles','Pair cost','Lower mean'],pair.map(x=>
+          `<tr><td>${esc(x.doubleItems.join(' + '))}</td><td class="num">${pct(x.p)}</td><td>${pct(x.earlyStop)}</td>
+          <td class="num">${amount(x.singleCost)}</td><td class="num">${amount(x.doubleCost)}</td><td>${x.saving==null?'Price needed':Math.abs(x.saving)<1e-9?'Equal':(x.saving>0?'Pair':'Singles')+' by '+amount(Math.abs(x.saving))}</td></tr>`).join(''))+
+        `<p>¹ Singles only. Leave off Greater Exaltation for singles. Recheck the side after each roll. After a double, use <b>Paste current item</b> to replan. This two-roll comparison excludes resale and later recoveries.</p></details>`;
+    }
+    let finish=null;
+    if (!plan.reveal && need.length===1 && (pool.nativeMods||pool.mods).some(m=>m.id===need[0].id)) {
+      const options=Crafter.wellOptions(pool,spec,need[0],held,prices)?.options || [];
+      finish=options.filter(x=>spec.limit==null || x.fee!=null && x.fee<=spec.limit)
+        .sort((x,y)=>(x.fee??Infinity)-(y.fee??Infinity))[0];
+      if (finish) {
+        const threshold=plan.profit && finish.fee!=null?a.p+(finish.fee-a.mean)/(spec.win-spec.miss):a.p;
+        const mode=plan.profit && finish.fee!=null?'expected return with the same failure value':'finish chance';
+        const compare=threshold>=1?`A reveal cannot improve the plan’s ${mode}.`:
+          threshold<0?'The cheaper attempt beats this route on the entered values even if it misses. Verify the sale values.':
+          `To beat the route’s ${mode}, one reveal must hit more than ${pct(threshold)} of the time.`;
+        body+=`<details ${body?'':'open'}><summary>Last target · roll normally or use the Well?</summary>
+          <p>${htmlMod(need[0])}</p><p>${esc(finish.items.join(' + '))} costs ${amount(finish.fee)} for one attempt. ${compare} Reveal odds are unknown. This excludes Echoes and resets.</p>
+          <button class="text" id="reserveWell">Plan this ${need[0].side} at the Well</button></details>`;
+      }
+    }
+    if (!body && block.wait && !plan.reveal && !spec.desecrated.length) body=`<small>${esc(block.wait)}</small>`;
+    if (body) area.innerHTML=`<section>${body}</section>`;
+    if (finish) $('reserveWell').onclick=()=>{
+      spec.well=need[0].id;spec.bone=finish.bone;spec.echoes=false;edited();
+      $('result').scrollIntoView({block:'start'});
+    };
+  }
   function renderPlan() {
     $('reveal').innerHTML='';
     if (plan.ready) {
@@ -596,6 +709,7 @@
       return;
     }
     const a=plan.actions[view], no=a==null, stop=plan.stop && view===0;
+    renderTactics();
     const unpriced=plan.missing.length && (plan.profit||spec.limit!=null);
     const label=view?'Alternative action':stop?'Stop here':plan.obstacle?'Rescue attempt':'Next step';
     const nav=`<div class="line"><span class="eyebrow ${stop?'red':''}">${label} · ${plan.reveal?'Prepare for the Well':plan.profit?'Expected profit':'Finish chance'}</span>
@@ -618,6 +732,7 @@
         ${plan.profit?`<div class="summary"><span>Break-even sale <b>${a.even==null?'Unreachable':amount(a.even)}</b></span><span>Max spend <b>${amount(a.max)}</b></span><span>Chance to beat selling <b>${pct(a.outperform)}</b></span></div>`:''}
         <div class="track" aria-hidden="true"><span style="width:${100*hit}%"></span><span style="width:${100*pass}%"></span><span style="width:${100*a.dead}%"></span></div>
         <div class="summary"><span class="mint">${hitText} ${pct(hit)}</span><span class="gold">Other playable ${pct(pass)}</span><span class="red">Stop on roll ${pct(a.dead)}</span></div>`;
+      detail+=explainAction(a);
       if (plan.reveal) {
         detail+='<p>Keep one '+index.get(plan.reveal).side+' open for the Well of Souls. These odds and costs cover preparation only. The final reveal is priced separately below.</p>';
         if (a.p && a.path) renderWell(a.path);
@@ -630,7 +745,9 @@
     }
     if (spec.astrid) detail+=warning('Two crafted slots assumed. Include the permanently socketed Astrid’s Creativity in your item values.');
     if (log.length && spec.now==null && spec.win!=null) detail+=warning('Recheck the sell-now value of this roll before spending more. Until then this comparison uses odds only.');
-    if (a?.rows.some(r=>r.remove)) detail+=warning('This step can remove a modifier. Mark every tier you need to keep as a target. Check the loss branches before using it.');
+    if (a?.rows.some(r=>r.remove)) detail+=warning('This step removes a modifier. Check every loss in Outcomes. Use Protect to exclude risks to a specific affix.');
+    if (a?.rows.some(r=>r.fracture)) detail+=warning('The bench result fractures permanently. A miss can block the craft for good. Compare the price of another base first.');
+    if (plan.guarded && (stop || no)) detail+=warning('Protection excluded actions that could remove a keeper. Check individual locks and Protect target tiers before considering a riskier attempt.');
     if (plan.obstacle && plan.obstacle!==plan.why) detail+=warning(plan.obstacle+' Only one rescue is included.');
     if (plan.obstacle && !spec.repair) detail+='<button class="full" id="rescue">Compare one rescue attempt</button>';
     if (unpriced) detail+=warning(`${plan.missing.length} missing currency price(s) excluded from the comparison. Check Currency prices.`);
@@ -646,9 +763,9 @@
     if (no) return;
     renderRolls();
     $('alternatives').innerHTML=`<p>Compare the whole route after each possible first action. Select a row to inspect its rolls. Each later step adapts to the result.</p>`+
-      table(['First action','Cost',plan.reveal?'Reach Well':'Finish','Mean cost','Net gain',''],plan.actions.map((x,i)=>`
+      table(['First action','Cost',plan.reveal?'Reach Well':'Finish','Target loss','Mean cost','Net gain',''],plan.actions.map((x,i)=>`
         <tr class="${i===view?'selected':''}"><td>${esc(x.name)}<small>${esc(x.note)}</small></td>
-        <td class="num">${amount(x.fee)}</td><td class="num">${pct(x.p)}</td><td class="num">${amount(x.mean)}</td>
+        <td class="num">${amount(x.fee)}</td><td class="num">${pct(x.p)}</td><td class="num ${x.risk?'red':''}">${pct(x.risk)}</td><td class="num">${amount(x.mean)}</td>
         <td class="${x.edge==null?'':x.edge>0?'mint':'red'} num">${gain(x.edge)}</td>
         <td><button class="tiny" data-action="${i}">View</button></td></tr>`).join(''));
     $('blocks').innerHTML=`<p>Each explicit modifier blocks every overlapping group. Tags describe the modifier and can overlap freely. Full sides and level filters remove additional tiers.</p>`+
@@ -715,12 +832,13 @@
     if (r.add) {
       spec.mods.push(r.add);
       if (r.crafted) spec.crafted.push(r.add);
+      if (r.crafted && r.remove) spec.usedPerfect=true;
       if (r.fracture) spec.fractures.push(r.add);
     }
     spec.rarity=r.rarity;spec.suggested=false;
     // At a new decision point, never assume a salvage price is the sale value.
     if (plan.profit || plan.reveal) spec.now=null;
-    if (r.status==='Stop' || r.remove) spec.repair=false;
+    if (r.status==='Stop' || r.remove && !r.crafted) spec.repair=false;
     load(spec);
     $('history').scrollIntoView({block:'start'});
   };
@@ -734,7 +852,9 @@
       // A starter changes only the starting state. Preserve the target and
       // require the new base to have all socket-bound modifiers it needs.
       const sockets=augments.length>spec.augments.length?augments:spec.augments;
-      load({...spec,base,level,rarity,mods,augments:sockets,fractures,crafted,desecrated:item.desecrated||[],suggested:false,now:null,miss:null},'',draft?.lines.length?draft:review);
+      const keep=starter==='current'?spec.protected.filter(id=>mods.includes(id)):[];
+      load({...spec,base,level,rarity,mods,augments:sockets,fractures,crafted,desecrated:item.desecrated||[],
+        repair:true,usedPerfect:false,protected:keep,suggested:false,now:null,miss:null},'',draft?.lines.length?draft:review);
     } else {
       const origin={fractures,crafted,desecrated:item.desecrated||[],rolls:item.rolls};
       load({...blank(name),base,level,augments,targets:mods,origin,copied:rarity!=='Normal',rare:rarity!=='Magic'},'',review);
@@ -742,25 +862,27 @@
     $(lines.length?'review':'source').scrollIntoView({block:lines.length?'center':'start'});
   }
   function pasteDialog(text='',error='',starter=false) {
-    const prompt=starter?'Paste your identified blue starter for this same base. Its existing affixes and item level will be used.':
+    const current=starter==='current';
+    const prompt=current?'Copy the Magic or Rare item you are working on with Ctrl+Alt+C. This keeps your targets, replaces the current modifiers and clears recorded steps. Check the locks and sockets after import.':
+      starter?'Paste your identified blue starter for this same base. Its existing affixes and item level will be used.':
       'Copy the finished item with Ctrl+C in PoE2. Paste the English text here to use its tiers as targets. Ctrl+Alt+C helps separate hybrid modifiers.';
-    modal(starter?'Paste a blue starter':'Paste a target item',`<p>${prompt}</p>
+    modal(current?'Paste current item':starter?'Paste a blue starter':'Paste a target item',`<p>${prompt}</p>
       <textarea id="copied" placeholder="Item Class: One Hand Swords&#10;Rarity: Rare&#10;…" maxlength="65536" aria-label="Copied item text"></textarea>
-      <div id="issue"></div><button class="primary full" id="read">${starter?'Use this blue base':'Use as target'}</button>`);
+      <div id="issue"></div><button class="primary full" id="read">${current?'Update current item':starter?'Use this blue base':'Use as target'}</button>`);
     $('copied').value=text;
     if (error) $('issue').innerHTML=warning(error);
     $('copied').focus();
     $('read').onclick=()=>{
       const item=CraftImport.parse($('copied').value,data,{target:!starter});
       if (item.error) { $('issue').innerHTML=warning(item.error); return; }
-      if (starter && (item.rarity!=='Magic' || item.pool!==spec.pool || spec.base && item.base!==spec.base)) {
-        $('issue').innerHTML=warning('Choose a Magic item on the same base as the target ('+(spec.base||spec.pool)+').');return;
+      if (starter && (item.rarity!=='Magic' && !(current && item.rarity==='Rare') || item.pool!==spec.pool || spec.base && item.base!==spec.base)) {
+        $('issue').innerHTML=warning('Choose a Magic '+(current?'or Rare ':'')+'item on the same base as the target ('+(spec.base||spec.pool)+').');return;
       }
-      if (starter && (!item.mods.length || item.lines.length)) {
-        $('issue').innerHTML=warning('Could not verify each starter modifier. Copy with Ctrl+Alt+C or enter them manually.');return;
+      if (starter && (!item.mods.length || item.lines.length || item.warnings.some(w=>/marked desecrated|item is fractured/i.test(w)))) {
+        $('issue').innerHTML=warning('Could not verify each starter modifier. Copy with Ctrl+Alt+C to include fracture and desecration details.');return;
       }
       if (starter && spec.augments.some(n=>!item.augments.includes(n)) && item.augments.some(n=>!spec.augments.includes(n))) {
-        $('issue').innerHTML=warning('The blue base and target use different socket-bound augments. Choose a compatible starter.');return;
+        $('issue').innerHTML=warning('The current item and target use different socket-bound augments. Choose a compatible starter.');return;
       }
       close();
       reviewCopy(item,starter);
@@ -768,6 +890,7 @@
   }
   $('paste').onclick=()=>pasteDialog();
   $('pasteBlue').onclick=()=>pasteDialog('','',true);
+  $('pasteCurrent').onclick=()=>pasteDialog('','','current');
   document.addEventListener('paste',e=>{
     if ($('modal').open || e.target?.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
     const text=e.clipboardData?.getData('text/plain');

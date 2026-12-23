@@ -84,6 +84,17 @@ summary:hover{color:var(--paper)}
 .mod small,.priceLine small{display:block;margin-top:3px}
 .mod .flags{color:var(--muted);display:flex;flex-wrap:wrap;gap:9px;margin-top:5px;font-size:12px}
 .flags input{margin:0;vertical-align:middle}
+.safety{background:var(--well);padding:12px 14px;margin-top:16px;border-radius:6px}
+.safety label{color:var(--mint);font-weight:600}
+.safety small{display:block;margin-top:4px}
+.craftGuide details:first-of-type,#tactics details:first-child{margin:0;border:0;padding:0}
+.craftGuide p,.craftGuide li,#tactics p,#tactics li{line-height:1.55}
+.craftGuide li+li,#tactics li+li{margin-top:6px}
+.craftGuide ol,#tactics ol{padding-left:22px}
+.craftGuide a{display:inline-block}
+#pasteCurrent{margin-top:9px}
+#tactics .scroll{margin-top:10px}
+#tactics section{border-color:#45595d}
 .mod .delete{padding:2px 7px;background:transparent;border:none;color:var(--muted);font-size:19px}
 .mod .delete:hover{color:var(--red)}
 .notice{margin:12px 0 0;padding:11px 14px;border-radius:6px;background:#373022;color:#f1ce97;font-size:13px;overflow-wrap:anywhere}

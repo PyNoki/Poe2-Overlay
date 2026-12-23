@@ -41,6 +41,7 @@ function launch(rate,book=[],offline=false) {
       return last;
     }},
     CraftImport:require('../src/Crafting/import'),structuredClone,
+    CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
     Date:class extends Date {static now(){return now;}},
     document:{getElementById:el,querySelectorAll:()=>[],addEventListener(){}},
     localStorage:{getItem(){return JSON.stringify(saved);},setItem(k,v){saved=JSON.parse(v);}},
