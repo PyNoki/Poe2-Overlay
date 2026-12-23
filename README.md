@@ -46,6 +46,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 ## Data and controls
 
 - Screen captures are processed locally. Tracking covers the first two buff rows by default and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings.
+- While PoE2 has focus, the plain scan shortcut has a backup that uses Windows keyboard events and key state. It checks the selected function key and modifier keys, discards unrelated input and never records typed text. Turn off **Use F6 without Ctrl+Alt** under **Settings → Game shortcuts** to use the combination alone.
 - Item checks use copied item text. When PoE2 has focus and you hover an uncertain stash stack, the overlay can also check a fresh clipboard change with no reported owner against the expected item and tier. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
 - **Debug Log** keeps the latest 400 events in memory. You choose whether to copy or save the text. It excludes screenshots, clipboard contents, chat messages, file paths and account names.

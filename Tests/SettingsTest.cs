@@ -284,7 +284,7 @@ internal static class SettingsTest
             DebugLogTest.Run();
             ScanShortcutTest.Run();
             SlotCopyTest.Run();
-            Console.WriteLine("PASS  Missed shortcut diagnostics, fresh slot copies and duplicate prevention.");
+            Console.WriteLine("PASS  Plain scan key recovery, shortcut diagnostics, fresh slot copies and duplicate prevention.");
             InvalidShortcuts(root);
             Shortcuts();
             Updates();

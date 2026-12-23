@@ -79,7 +79,7 @@ internal sealed class SellerKeyboardTest : Form
         };
         Deactivate += delegate { armed = false; };
         chat.LostFocus += delegate { armed = false; };
-        desk.ShortcutPressed += delegate(int id)
+        desk.ShortcutPressed += delegate(int id, Keys key, int time)
         {
             ++shortcuts;
             if (id != SpaceId || !expectSpace || !LocalFocus())

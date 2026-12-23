@@ -1,25 +1,26 @@
 using System;
-using System.Collections.Generic;
 using System.Windows.Forms;
 
-// Called on the UI thread only while PoE2 has focus. Polling never triggers a scan.
+// One press can arrive through WM_HOTKEY, the keyboard device and the
+// key-state check. WM_HOTKEY takes priority and has no added delay.
 internal sealed class ScanShortcutDiagnostics
 {
-    private const int GraceMs = 400;
+    private const int RecoveryMs = 100, WarningMs = 400, MaxAgeMs = 600;
     private enum Chord { Plain, Alternate, ControlOnly, Other }
 
     private sealed class Press
     {
         internal Chord Chord;
         internal int Started;
+        internal bool Device;
     }
 
     private readonly Func<Keys, bool> down;
     private readonly Func<int> ticks;
     private readonly Action<string> log;
-    private readonly List<Press> pending = new List<Press>();
-    private Press current;
-    private bool held, plainDelivered, alternateNote, plainHelpShown;
+    private Press pending;
+    private int? deliveredAt, recoveredAt;
+    private bool armed, held, deviceHeld, plainDelivered, alternateNote, plainHelpShown;
 
     internal ScanShortcutDiagnostics()
         : this(VendorDismissal.IsKeyDown, () => Environment.TickCount,
@@ -33,75 +34,120 @@ internal sealed class ScanShortcutDiagnostics
         Reset();
     }
 
-    internal void Reset()
+    internal void Reset(Keys scanFunction = Keys.None)
     {
-        pending.Clear();
-        current = null;
-        held = true; // Wait for release if the key was held while switching windows.
+        pending = null;
+        deliveredAt = recoveredAt = null;
+        held = deviceHeld = false;
+        armed = scanFunction != Keys.None && !down(scanFunction);
         plainDelivered = alternateNote = plainHelpShown = false;
     }
 
-    internal void Delivered(bool alternate)
+    // Compare the original Windows message times, even when a scan has
+    // delayed dispatch. TickCount and message times both wrap at 32 bits.
+    private static bool SamePress(int? first, int second)
     {
-        if (alternate) alternateNote = !plainDelivered && !plainHelpShown;
-        else plainDelivered = true;
-
-        // A hotkey can arrive before the first poll, while held (even after
-        // modifiers have changed), or just after a quick tap was released.
-        if (current != null) pending.Remove(current);
-        else if (!held)
-        {
-            Chord expected = alternate ? Chord.Alternate : Chord.Plain;
-            int index = pending.FindLastIndex(press => press.Chord == expected);
-            if (index >= 0) pending.RemoveAt(index);
-        }
-        current = null;
-        held = true;
+        if (!first.HasValue) return false;
+        int delta = unchecked(second - first.Value);
+        return delta >= -65 && delta <= 65;
     }
 
-    internal void Poll(Keys scanFunction, bool plainEnabled, bool plainRegistered, bool alternateRegistered)
+    internal bool Delivered(bool alternate, int messageTime)
+    {
+        if (!alternate && SamePress(recoveredAt, messageTime))
+        {
+            log("Ignored a delayed shortcut message for the recovered press.");
+            return false;
+        }
+        if (alternate) alternateNote = !plainDelivered && !plainHelpShown;
+        else plainDelivered = true;
+        deliveredAt = messageTime;
+        pending = null; // An immediate Ctrl+Alt retry also supersedes a pending scan.
+        held = true;
+        return true;
+    }
+
+    // Called only for the selected function key. Keep the key-down latch
+    // separate from polling since some games expose no sampled key state.
+    internal void DeviceKey(bool released, Keys modifiers, int messageTime)
+    {
+        if (released)
+        {
+            deviceHeld = false;
+            return;
+        }
+        if (deviceHeld) return;
+        deviceHeld = true;
+        if (!armed || SamePress(deliveredAt, messageTime) || SamePress(recoveredAt, messageTime)) return;
+        Chord chord = ReadChord(modifiers);
+        if (pending != null && !pending.Device && held && pending.Chord != Chord.Plain)
+            chord = pending.Chord;
+        pending = new Press { Started = messageTime, Chord = chord, Device = true };
+    }
+
+    // True asks the caller to dispatch exactly one plain scan after rechecking
+    // the focused game and current registration. Modified keys never use this path.
+    internal bool Poll(Keys scanFunction, bool plainEnabled, bool plainRegistered, bool alternateRegistered)
     {
         if (!OverlayShortcuts.FunctionKeys.Contains(scanFunction))
         {
             Reset();
-            return;
+            return false;
         }
         bool pressed = down(scanFunction);
         int now = ticks();
-        if (pressed && !held)
-        {
-            current = new Press { Started = now, Chord = ReadChord() };
-            pending.Add(current);
-        }
-        else if (!pressed) current = null;
+        if (!pressed && !deviceHeld) armed = true;
+        if (armed && pressed && !held && !deviceHeld && !SamePress(deliveredAt, now) && !SamePress(recoveredAt, now) &&
+            !(pending != null && pending.Device && SamePress(pending.Started, now)))
+            pending = new Press { Started = now, Chord = ReadChord(Keys.None) };
         held = pressed;
 
-        while (pending.Count > 0 && unchecked(now - pending[0].Started) >= GraceMs)
+        if (pending != null)
         {
-            var missed = pending[0];
-            pending.RemoveAt(0);
-            if (missed.Chord == Chord.Plain) plainHelpShown = true;
-            log(Warning(scanFunction.ToString(), missed.Chord, plainEnabled, plainRegistered, alternateRegistered));
+            int age = unchecked(now - pending.Started);
+            bool plain = pending.Chord == Chord.Plain;
+            bool recover = plain && plainEnabled && plainRegistered;
+            if (age >= (recover ? RecoveryMs : WarningMs))
+            {
+                var missed = pending;
+                pending = null;
+                if (plain) plainHelpShown = true;
+                if (recover)
+                {
+                    if (age > MaxAgeMs)
+                    {
+                        log(scanFunction + " press expired before backup dispatch. Try again.");
+                        return false;
+                    }
+                    recoveredAt = missed.Started;
+                    plainDelivered = true;
+                    log(scanFunction + " recovered by " + (missed.Device ? "keyboard" : "key-state") +
+                        " backup. Windows did not deliver the registered shortcut in time.");
+                    return true;
+                }
+                log(Warning(scanFunction.ToString(), missed.Chord, plainEnabled, plainRegistered, alternateRegistered));
+            }
         }
 
-        // A remapped function key may never be visible to Windows. Report
-        // only what was delivered, without implying that a plain press occurred.
-        if (alternateNote && !plainDelivered && !plainHelpShown && !pending.Exists(p => p.Chord == Chord.Plain))
+        if (alternateNote && !plainDelivered && !plainHelpShown && (pending == null || pending.Chord != Chord.Plain))
         {
             string key = scanFunction.ToString();
             log("Ctrl+Alt+" + key + " received. No plain " + key + " shortcut received since PoE2 gained focus. " +
                 (!plainEnabled ? "Enable the plain key in Settings to use it." :
                  !plainRegistered ? "Windows could not register it. Choose another key in Settings." :
-                 "If needed, check Fn Lock or choose another scan key in Settings."));
+                 "If you tried it, check for another overlay or keyboard shortcut using that key."));
             plainHelpShown = true;
         }
         alternateNote = false;
+        return false;
     }
 
-    private Chord ReadChord()
+    private Chord ReadChord(Keys modifiers)
     {
-        if (down(Keys.ShiftKey) || down(Keys.LWin) || down(Keys.RWin)) return Chord.Other;
-        bool control = down(Keys.ControlKey), alt = down(Keys.Menu);
+        if ((modifiers & Keys.Shift) != 0 || (modifiers & Keys.KeyCode) != Keys.None ||
+            down(Keys.ShiftKey) || down(Keys.LWin) || down(Keys.RWin)) return Chord.Other;
+        bool control = (modifiers & Keys.Control) != 0 || down(Keys.ControlKey);
+        bool alt = (modifiers & Keys.Alt) != 0 || down(Keys.Menu);
         if (control) return alt ? Chord.Alternate : Chord.ControlOnly;
         return alt ? Chord.Other : Chord.Plain;
     }

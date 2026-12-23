@@ -14,6 +14,7 @@ internal sealed partial class OverlayApp
     private const int AlternateExpeditionHotkey = 10;
     private const int VerifySlotHotkey = 11;
     private Keys scanFunction, verifyFunction;
+    private IntPtr scanTarget;
     private bool verifyRegistered;
     private readonly RuneshapeMarket runeshapeMarket = new RuneshapeMarket();
     private string runeshapeProgress;
@@ -45,7 +46,7 @@ internal sealed partial class OverlayApp
 
     private void SetExpeditionShortcut(bool enabled)
     {
-        scanDiagnostics.Reset();
+        SetScanTarget(IntPtr.Zero);
         if (expeditionRegistered) desk.RemoveShortcut(ExpeditionHotkey);
         if (alternateExpeditionRegistered) desk.RemoveShortcut(AlternateExpeditionHotkey);
         expeditionRegistered = alternateExpeditionRegistered = false;
@@ -64,6 +65,7 @@ internal sealed partial class OverlayApp
             ", " + alternate + (alternateExpeditionRegistered ? " registered." : " unavailable.") +
             (alternateExpeditionRegistered ? " Try " + alternate + " if needed." :
                 expeditionRegistered ? "" : " Choose another scan key in Settings."));
+        SetScanTarget(game);
         desk.Expedition.SetShortcut(expeditionRegistered ?
             (alternateExpeditionRegistered ? primary + " or " + alternate : primary) :
             alternateExpeditionRegistered ? alternate : "Unavailable");
@@ -74,6 +76,22 @@ internal sealed partial class OverlayApp
                 ? primary + " is in use. Press " + alternate + " for vendors, loot, rewards and stash value."
                 : "No scan shortcut available. Choose another key in Settings.");
         }
+    }
+
+    private void SetScanTarget(IntPtr target)
+    {
+        if (scanTarget == target) return;
+        scanTarget = target;
+        scanDiagnostics.Reset(target == IntPtr.Zero ? Keys.None : scanFunction);
+        if (target == IntPtr.Zero || !settings.ExpeditionF6 || !expeditionRegistered)
+        {
+            desk.ScanInput.Stop();
+            return;
+        }
+        bool listening = desk.ScanInput.Start(desk.Handle, target, scanFunction);
+        DebugLog.Write("Shortcuts", scanFunction + (listening
+            ? " keyboard and key-state backups active while PoE2 has focus."
+            : " key-state backup active while PoE2 has focus."));
     }
 
     // The extra key is reserved only while the game has a verifiable grid open.

@@ -117,7 +117,8 @@ internal sealed partial class OverlayApp : ApplicationContext
             SyncExpeditionLeague(settings.League);
             SaveSettings();
         };
-        desk.ShortcutPressed += OnShortcut;
+        desk.ShortcutPressed += (id, key, time) => OnShortcut(id, key, time, false);
+        desk.ScanKeyPressed += scanDiagnostics.DeviceKey;
         desk.Settings.ShortcutsChanged += delegate
         {
             warnedAboutExpeditionKey = false;
@@ -188,7 +189,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             if (game == IntPtr.Zero || GameWindows.Foreground != game)
             {
-                scanDiagnostics.Reset();
+                SetScanTarget(IntPtr.Zero);
                 if (copyWatch.Active)
                 {
                     verificationRevision++;
@@ -196,7 +197,9 @@ internal sealed partial class OverlayApp : ApplicationContext
                 }
                 return;
             }
-            scanDiagnostics.Poll(scanFunction, settings.ExpeditionF6, expeditionRegistered, alternateExpeditionRegistered);
+            SetScanTarget(game);
+            if (scanDiagnostics.Poll(scanFunction, settings.ExpeditionF6, expeditionRegistered, alternateExpeditionRegistered))
+                OnShortcut(ExpeditionHotkey, scanFunction, 0, true);
             if (stashGrid != null || ritualGrid != null) PollSlotCopy();
         };
         copiedTimer.Tick += delegate { HideClipboardNotice(); };
@@ -384,7 +387,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
     }
 
-    private async void OnShortcut(int id)
+    private async void OnShortcut(int id, Keys function, int messageTime, bool recovered)
     {
         string key = id == ExpeditionHotkey ? settings.ScanKey : id == AlternateExpeditionHotkey ? "Ctrl+Alt+" + settings.ScanKey :
             id == VendorScanHotkey ? (primaryScanKey ? "F5" : "Ctrl+Alt+F5") : id == PriceHotkey ? "Ctrl+Alt+P" : null;
@@ -395,9 +398,16 @@ internal sealed partial class OverlayApp : ApplicationContext
             if (key != null) DebugLog.Write("Shortcut", key + " ignored. PoE2 is no longer active.");
             return;
         }
-        game = active;
         if (id == ExpeditionHotkey || id == AlternateExpeditionHotkey)
-            scanDiagnostics.Delivered(id == AlternateExpeditionHotkey);
+        {
+            bool alternate = id == AlternateExpeditionHotkey;
+            if (!keysRequested || function != scanFunction || (recovered && active != scanTarget) ||
+                (alternate ? !alternateExpeditionRegistered : !settings.ExpeditionF6 || !expeditionRegistered))
+                return;
+            SetScanTarget(active);
+            if (!recovered && !scanDiagnostics.Delivered(alternate, messageTime)) return;
+        }
+        game = active;
         if (id == VerifySlotHotkey)
         {
             if (verifyRegistered && active == vendorWindow && client == vendorClient)
@@ -406,7 +416,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
         if (key != null)
         {
-            DebugLog.Write("Shortcut", key + " received. " +
+            DebugLog.Write("Shortcut", key + (recovered ? " received via backup. " : " received. ") +
                 (id == VendorScanHotkey ? "Vendor filters. Use " + OverlayShortcuts.ScanLabel(settings) + " for stash prices." :
                 id == PriceHotkey ? "Checking copied item." : "Stash and rewards."));
             if (id != PriceHotkey)
@@ -904,7 +914,9 @@ internal sealed class DeskWindow : Form
 #if LOOT_FILTER
     public FilterPanel LootFilter { get; private set; }
 #endif
-    public event Action<int> ShortcutPressed;
+    public event Action<int, Keys, int> ShortcutPressed;
+    internal readonly ScanKeyInput ScanInput = new ScanKeyInput();
+    internal event Action<bool, Keys, int> ScanKeyPressed;
 
     public DeskWindow(ShopSettings settings, Func<bool> saveSettings)
     {
@@ -1065,11 +1077,16 @@ internal sealed class DeskWindow : Form
 
     protected override void WndProc(ref Message message)
     {
-        const int hotkeyMessage = 0x0312;
+        const int hotkeyMessage = 0x0312, inputMessage = 0x00ff;
         if (message.Msg == hotkeyMessage && ShortcutPressed != null)
-            ShortcutPressed(message.WParam.ToInt32());
+            ShortcutPressed(message.WParam.ToInt32(), (Keys)((message.LParam.ToInt64() >> 16) & 0xffff), GetMessageTime());
+        else if (message.Msg == inputMessage && ScanKeyPressed != null)
+            ScanInput.Receive(message.LParam, GetMessageTime(), ScanKeyPressed);
         base.WndProc(ref message);
     }
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessageTime();
 
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);

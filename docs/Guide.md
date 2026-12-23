@@ -10,6 +10,8 @@ Open **Settings → Game shortcuts**. This guide uses the default keys.
 - **Verify slot** defaults to **Ctrl+C**. To use a single key, choose a different function key, such as **F9**. While stash, vendor or Ritual prices are visible, hover a slot and press it once. The overlay sends one Ctrl+C to the focused game and looks for fresh item text. You can still use Ctrl+C directly. The extra key is released when the results close.
 - Both menus offer **F1** through **F11** except **F5**. Assign different keys for scanning and verifying. Use the **Rewards** tab to see which scan shortcuts Windows registered.
 
+If you want to scan with one key, leave **Use F6 without Ctrl+Alt** checked. The label follows your chosen scan key. The overlay uses the regular Windows shortcut immediately. If that message goes missing, it can recover the press after about 100 milliseconds. This backup runs only when PoE2 has focus and Windows registered the plain key. The Ctrl+Alt shortcut stays available independently.
+
 ## Debug Log
 
 1. Open your currency tab in PoE2. Move the cursor off the stacks, focus the game and press **F6** once. If nothing happens, try **Ctrl+Alt+F6**. Release the keys and wait for the prices to appear. A second scan press cancels or closes the first one.
@@ -19,9 +21,10 @@ Open **Settings → Game shortcuts**. This guide uses the default keys.
 | What the log shows | What to try |
 | --- | --- |
 | No PoE2 focus or shortcut received | Bring the game forward. Check the shortcut registration entries, try the Ctrl+Alt combination or set a different key. |
-| F6 detected and registered, but no shortcut message arrived | Check for conflicting shortcuts. Try **Ctrl+Alt+F6** or choose another scan key in Settings. |
+| F6 received via backup | The plain key worked. Wait for the results. A second press cancels or closes them. |
+| F6 unavailable | Windows could not register that key. Check for conflicts or choose another key. The backup respects keys already reserved by another app. |
 | Ctrl+F6 is not bound | Hold **both Ctrl and Alt** when pressing F6 for the alternate scan. |
-| No plain F6 shortcut received | If you tried F6, check Fn Lock and keyboard remapping. A key hidden from Windows or released between checks can go undetected. |
+| No plain F6 shortcut received | If you tried F6, check for conflicts with other overlays or keyboard software. Keep using **Ctrl+Alt+F6** if the plain key never reaches the overlay. |
 | F5 received | Use the stash scan shortcut. F5 opens vendor filters. |
 | Capture failed or no supported stash detected | Use Windowed or Windowed Fullscreen. Keep the entire stash on one monitor and clear tooltips and search highlighting. |
 | Stash detected with uncertain stacks | Increase the UI size or verify individual stacks. |
@@ -31,7 +34,7 @@ Open **Settings → Game shortcuts**. This guide uses the default keys.
 | Item verified and prices refreshed | The copy succeeded. Review the updated stack count and subtotal. |
 | Market timeout or missing prices | Check your league, internet connection and whether the prices are stale. |
 
-While PoE2 has focus, the overlay compares the configured scan key with shortcut messages from Windows. This check only writes diagnostics. While a scanned grid is visible, a second check can pick up a missed Ctrl+C or a fresh copy from the game over the same slot. Look for **[Verify]** in the log.
+The **[Shortcuts]** lines show registration and which backup detected a missed press. The **[Shortcut]** line shows when the scan starts. While a scanned grid is visible, another check can pick up a missed Ctrl+C or a fresh copy from the game over the same slot. Look for **[Verify]** in the log.
 
 If Windows reports neither the shortcut nor a clipboard owner, the overlay checks fresh text only while you hover a known, uncertain Currency, Essence or Rune stack. The item name and tier must match the slot, and the copy must include a positive stack size. The overlay ignores copies attributed to other apps.
 
