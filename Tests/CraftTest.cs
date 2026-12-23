@@ -89,6 +89,7 @@ internal static class CraftTest
             html.Contains("img-src data: https://web.poecdn.com/gen/image/;") &&
             html.Contains("const CraftSearch =") && html.Contains("const CraftHandoff =") &&
             html.Contains("const CraftTimeline =") && html.Contains("craftCombo") &&
+            html.Contains("const GloveWorkshop =") && html.Contains("const ProjectileCycle =") &&
             html.Contains("function renderPlan()"), "Incomplete embedded dashboard");
         Require(!html.Contains("/*DATA*/") && !html.Contains("/*STYLE*/") && !html.Contains("/*SNAPSHOT*/"), "Unexpanded placeholders");
         var stub = new CraftMarket(attempt);

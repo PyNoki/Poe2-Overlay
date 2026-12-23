@@ -37,6 +37,8 @@
 !/Tests/CraftRecovery.js
 !/Tests/CraftStarters.js
 !/Tests/CraftProgress.js
+!/Tests/CraftWorkshop.js
+!/Tests/CraftProjectiles.js
 !/Tools/
 /Tools/*
 !/Tools/BuildRitualIndex.cs

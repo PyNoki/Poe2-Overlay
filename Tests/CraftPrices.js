@@ -42,6 +42,7 @@ function launch(rate,book=[],offline=false) {
     }},
     CraftImport:require('../src/Crafting/import'),structuredClone,
     CraftSearch:{init(){},sync(){}},CraftTimeline:require('../src/Crafting/timeline'),
+    GloveWorkshop:require('../src/Crafting/workshop'),ProjectileCycle:require('../src/Crafting/projectiles'),
     CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
     CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
     CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),

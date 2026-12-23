@@ -48,6 +48,16 @@ Open **Crafting guide** at the top of the dashboard. Try these worked examples t
 - **Robe · temporary Life blocker** shows the next Perfect Exalt going from 1,000 / 18,000 to 1,000 / 12,000 for flat T1 Energy Shield if you reveal pure Life. With no spending limits or sale values, the chance across the modeled route changes from 10.74% to 11.95%, including a possible reset of the blocker. The setup comparison assumes that family appears on the first reveal. Never use those numbers as the chance of finding Life.
 - **Sword · keep a blocker until the Well** starts with a revealed Dexterity suffix. It keeps suffixes full for the next Exalt. On a hybrid hit, remove Dexterity with Light and Annulment before the final suffix desecration. A miss can save you the cleanup cost if you stop.
 
+### +2 Projectile Skills gloves
+
+In **Custom craft → Worked examples**, search for **projectile**. Try **premium** to start with +2 and projectile speed, **budget starter** to start with speed and resistance, or **budget cycle** to practise the last suffix. All three examples use level 82 Blacksteel Gauntlets with Kolr’s Hunt. Selecting an example replaces the item shown in the dashboard.
+
+For your own gloves, select Kolr’s Hunt and target +2 Projectile Skills. Include the other rolls you need. Use **Paste current item** with a detailed copy from **Ctrl+Alt+C**. Check every fracture. The [workshop notes](CraftingFieldNotes.md#projectile-gloves) cover the manual Forgemark and Fracturing Orb steps. Paste the actual result to continue. An update outside the recorded steps has an unknown cost.
+
+**Review suffix cycle** appears in Progression when the Rare has three finished prefixes, two fractured suffixes, a disposable sixth roll and room for a compatible reset. Confirm that all three prefixes are worth keeping. Use the displayed omen and Rib for the reveal. Record the suffix you chose. After a miss, check the selected Perfect Essence and record the reset separately. The planner compares quoted Grounding and Opulence prices. Check other suffix essences and alloys manually. Choose **Use regular plan** to return to the ordinary route.
+
+Under **Profit**, enter **Sell now** and **Finished** for the current gloves. The cycle pauses if 60 retries would consume the added value or a step exceeds your cap. The recording’s 60-cycle budget allows a reset per reveal. The actual Well odds are unknown. The timeline charges only recorded actions. Compare buying similar finished gloves before spending.
+
 ### Desecrated targets and the Well of Souls
 
 A copied **+44 to Spirit** with the name **Marchioness’** falls in the +43–46 range. This prefix requires item level 46 and ranks [T5 on body armour](https://poe2db.tw/us/Body_Armours_int) and [T2 on amulets](https://poe2db.tw/us/Amulets). It can roll naturally. If you need at least 44 Spirit, check the value within the tier or target a higher tier.
@@ -58,7 +68,7 @@ The default route matches the stats. To reproduce the desecration, choose the st
 2. Check the [bone and omen rules](https://poe2db.tw/us/Desecrated_Modifiers). For Spirit on body armour use a Rib. If suffixes are full and a prefix is open, the bone already has to add a prefix. If both sides are open, use Omen of Sinistral Necromancy to force a prefix. Dextral forces a suffix.
 3. For one extra set of choices, activate Omen of Abyssal Echoes before revealing at the Well. Select the actual modifier you took, even if it missed. Compare selling against the cost of removing it with **Omen of Light + Orb of Annulment**. If you already removed a miss before recording the reveal, record the combined reset once.
 
-**Reach the Well** measures the chance of preparing that base. The reveal distribution is unknown. [Observed reveal data](https://craftgaz.com/guides/desecration/) is specific to the tested equipment and patch. The planner displays attempt and reset costs separately. Enter the prepared base’s sale value and finished value to see the break-even hit chance for repeated attempts. The model excludes full-item desecration, special boss omens, Putrefaction and multi-desecration tricks.
+**Reach the Well** measures the chance of preparing that base. The reveal distribution is unknown. [Observed reveal data](https://craftgaz.com/guides/desecration/) is specific to the tested equipment and patch. The planner displays attempt and reset costs separately. Enter the prepared base’s sale value and finished value to see the break-even hit chance for repeated attempts. The regular plan excludes full-item desecration, special boss omens, Putrefaction and multi-desecration tricks. The projectile glove cycle is a separate full-item comparison.
 
 ## Game shortcuts
 

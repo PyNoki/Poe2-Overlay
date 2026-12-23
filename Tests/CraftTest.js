@@ -75,6 +75,7 @@ let last, request;
 const ctx={
   Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
   CraftSearch:{init(){},sync(){}},CraftTimeline:require('../src/Crafting/timeline'),
+  GloveWorkshop:require('../src/Crafting/workshop'),ProjectileCycle:require('../src/Crafting/projectiles'),
   CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
   CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
   CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
@@ -146,7 +147,8 @@ for (let i=1;i<=count;i++) {
   el('examples').value='example';
   el('examples').selectedIndex=i;
   el('examples').onchange();
-  assert(!el('branches').hidden && last.actions[0].p>0,'Invalid worked example '+i);
+  if (request.cycle) assert.match(el('step').html,/Reveal a suffix/);
+  else assert(!el('branches').hidden && last.actions[0].p>0,'Invalid worked example '+i);
 }
 el('paste').onclick();
 el('copied').value='Item Class: One Hand Swords\nRarity: Rare\nShortsword\n--------\nItem Level: 82\n--------\n175% increased Physical Damage\n<unknown>';
@@ -380,7 +382,8 @@ assert.match(el('choices').html,/of Ulaman/);
 launch(armour);
 assert(request.protect && el('protect').checked);
 el('guide').onclick();
-assert.equal((el('body').html.match(/<details/g)||[]).length,9);
+assert.equal((el('body').html.match(/<details/g)||[]).length,10);
+assert.match(el('body').html,/Craft \+2 Projectile Skills gloves/);
 assert.match(el('body').html,/Sinistral means prefix/);
 assert.match(el('body').html,/Greater Exaltation/);
 el('close').onclick();
@@ -516,4 +519,73 @@ el('clear').onclick();
 el('forgetNow').onclick();
 el('forgetYes').onclick();
 assert.equal(memory.size,0);
+
+// The glove workshop can use a full item only after a separate opt-in.
+// Ordinary Well planning still requires an opening and can now record +2.
+launch(null);
+worked(11);
+assert.match(el('workshop').html,/Keep this \+2 pair/);
+assert.match(el('sourceChoice').html,/17747/);
+assert.match(el('step').html,/Greater Essence of Opulence/);
+el('recordNext').onclick();
+assert.match(el('workshop').html,/Dextral Exaltation/);
+const dextral=last.actions.findIndex(a=>a.name==='Omen of Dextral Exaltation + Perfect Exalted Orb');
+el('gloveAction').onclick({currentTarget:{dataset:{choice:String(dextral)}}});
+const res=last.actions[dextral].rows.findIndex(r=>r.add==='42');
+el('rolls').onclick({target:{dataset:{roll:String(res)}}});
+assert.match(el('workshop').html,/Manual fracture/);
+el('gloveFracture').onclick();
+const glove='Item Class: Gloves\nRarity: Rare\nTerror Touch\nBlacksteel Gauntlets\n--------\nItem Level: 82\n--------\n'+
+  'Can roll Marksman modifiers (rune)\n--------\n39% increased Projectile Speed (fractured)\n';
+el('rollCopy').value=glove+'+2 to Level of all Projectile Skills\n16% increased Rarity of Items found (crafted)\n+38% to Fire Resistance';
+el('matchRoll').onclick();
+assert.match(el('matchResult').html,/Fractured/);
+el('syncRoll').onclick();
+assert.equal(request.fractures.join(','),'17727');
+assert.match(el('history').html,/cost incomplete/);
+worked(12);
+assert.match(el('workshop').html,/Budget starter/);
+worked(13);
+assert.match(el('step').html,/Omen of Dextral Necromancy/);
+assert.match(el('goalTracker').html,/Reveal/);
+assert.match(el('currencyTimeline').html,/Preserved Rib/);
+assert.doesNotMatch(el('currencyTimeline').html,/Chaos Orb/);
+el('limit').value='1';el('limit').oninput();
+assert.match(el('step').html,/Cycle paused/);
+assert.doesNotMatch(el('step').html,/cycleRecord/);
+assert.doesNotMatch(el('currencyTimeline').html,/data-phase="current"/);
+el('limit').value='';el('limit').oninput();
+const pickMiss=el('step').html.match(/value="(\d+)">T2 · \+1 to Level of all Projectile Skills/);
+change('cycleTier',pickMiss[1]);
+el('cycleRecord').onclick();
+assert.equal(request.desecrated.join(','),'17746');
+assert.match(el('step').html,/Reset the miss/);
+change('cycleEssence','Perfect Essence of Opulence');
+el('cycleRecord').onclick();
+assert.equal(request.crafted.join(','),'15070');
+assert.equal(request.desecrated.length,0);
+assert.match(el('step').html,/Reveal a suffix/);
+const readyGlove=glove+'Adds 14(10-15) to 25(18-26) Physical Damage to Attacks\nAdds 24(20-24) to 33(33-36) Fire damage to Attacks\n'+
+  '+45% to Fire Resistance (fractured)\n+35 to Dexterity (fractured)';
+pasteRoll(readyGlove+'\n+2 to Level of all Projectile Skills (desecrated)');
+assert(last.complete);
+assert.equal(request.desecrated.join(','),'17747');
+assert.match(el('history').html,/3 recorded/);
+el('undo').onclick();
+assert.match(el('step').html,/Reveal a suffix/);
+el('toggleCycle').onclick();
+assert.match(el('workshop').html,/Review suffix cycle/);
+el('pasteCurrent').onclick();
+el('copied').value=readyGlove.replace('Can roll Marksman modifiers (rune)','');
+el('read').onclick();
+assert.match(el('issue').html,/Kolr/);
+el('copied').value=readyGlove;
+el('read').onclick();
+assert(!request.cycle);
+change('well','17747');
+assert(last.ready);
+assert.match(el('wellNow').html,/value="17747"/);
+change('wonTier','17747');
+el('wonWell').onclick();
+assert(last.complete && request.desecrated.includes('17747'));
 console.log('Craft state, route and dashboard handler tests passed.');

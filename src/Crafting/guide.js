@@ -68,6 +68,22 @@ const CraftGuide = {
       </details>
 
       <details>
+        <summary>Craft +2 Projectile Skills gloves · premium or budget</summary>
+        <p>Try item level 82 Blacksteel Gauntlets with <b>Kolr’s Hunt</b> socketed. +2 needs level 65. T1 flat attack damage, projectile speed and projectile damage need 75. Level 82 allows top elemental resistances.</p>
+        <p><b>Premium · get +2 first.</b> Compare Chaos on a Rare with Perfect Augmentation and Annulment on a Magic base. With just a Magic prefix, the Perfect Augmentation estimate here is 500/23,450 for +2. Once you have +2, use Sinistral Annulment to clear a bad prefix, then Perfect Augmentation for a T1 flat, speed or damage prefix.</p>
+        <p>Add rarity with Greater Essence of Opulence and try Dextral Exaltation for resistance. Check rolls before fracturing. The lone prefix is a 1 in 4 hit with four equally likely candidates. If it locks and the suffixes are good, Perfect Exalt, then use a Rib for the last prefix. Abyssal Echoes offers another set of choices. Light with Annulment clears a miss while preserving the other prefixes. Price Runeforging for Ward separately.</p>
+        <p><b>Budget · finish prefixes first.</b> Start Magic with a T1 flat, projectile speed or projectile damage prefix and a useful suffix. Add a compatible suffix with Essence of the Infinite or Opulence, then Dextral Exaltation with a Greater Exalted Orb. Keep an early +2.</p>
+        <p>Put Incurable Hides on both disposable suffixes before fracturing. Verify four eligible modifiers. A prefix fracture is ideal. If a useful suffix locks, check whether Dextral Necromancy with a Rib can replace one mark before reforging the other. If a mark locks, pause and revalue. After reforging, verify the actual fractures. Try Chaos on a disposable roll and Perfect Exalt for a prefix. Stop at useful tiers such as T2 speed and T3 flat before risking them again.</p>
+        <p><b>Cycle the last suffix only.</b> Require three finished prefixes, two fractured suffixes and a disposable third suffix. Check for a blocked skill group, another desecration or a missing crafted slot. A planner lock offers no in-game protection.</p>
+        <ol>
+          <li>Use Omen of Dextral Necromancy with a Preserved Rib. Reveal at the Well of Souls. Stop on +2.</li>
+          <li>On a miss, replace only the revealed suffix using the cheapest compatible suffix craft. Compare Perfect Essence of Grounding and Perfect Essence of Opulence. Check alloys manually. Verify all six affixes and both suffix fractures again before repeating.</li>
+        </ol>
+        <p>The workshop budgeted <b>60 × 4 Chaos = 240 Chaos</b> for cycling. Reveal odds are unknown. Use current omen, Rib and reset prices. Stop if the upgrade adds less value than the projected spend or buying a finished pair is cheaper.</p>
+        ${sources(db('Gloves','Glove tiers'),db('Forgemarks','Hides'),db('Fractured_Modifiers','Fractures'),db('Desecrated_Modifiers','Well of Souls'))}
+      </details>
+
+      <details>
         <summary>Use a Perfect Essence early or save it</summary>
         <p>On a compatible Rare, a Perfect Essence removes a modifier and supplies a specific craft. Check for conflicting groups and a free crafted slot. Most items allow one crafted modifier. A socketed Astrid’s Creativity allows a second.</p>
         <p><b>Early.</b> Suppose your one-hand sword has two valuable prefixes and one disposable suffix. With a free crafted slot and no skill-level conflict, Dextral Crystallisation isolates that suffix for Perfect Essence of Battle. You gain +2 to all Attack Skills and keep the prefixes.</p>

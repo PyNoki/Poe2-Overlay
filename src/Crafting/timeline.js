@@ -10,7 +10,7 @@ const CraftTimeline = (() => {
   }
 
   function targets(ctx) {
-    const {C,spec,pool,index,esc,htmlMod,plan}=ctx;
+    const {C,spec,pool,index,esc,htmlMod,plan,cycle}=ctx;
     const wanted=spec.targets.map(id=>index.get(id)).filter(Boolean);
     if (!wanted.length) return '';
     const held=spec.mods.map(id=>index.get(id)).filter(Boolean);
@@ -28,6 +28,10 @@ const CraftTimeline = (() => {
       if (match) {
         state='hit';status='Met';met++;
         if (match.weight && match.tier<t.tier) info.push('T'+match.tier+' rolled');
+      } else if (cycle?.active) {
+        possible=!cycle.paused && !cycle.miss;
+        status=cycle.paused?'Paused':cycle.miss?'Reset first':'Reveal';
+        info.push('Suffix cycle');
       } else {
         const blocker=held.find(h=>C.prevents(h,t)) || (well && held.find(abyss));
         if (blocker) {
@@ -82,17 +86,19 @@ const CraftTimeline = (() => {
   }
 
   function timeline(ctx) {
-    const {spec,plan,index,view=0,log=[],art,esc,htmlMod,amount,pct}=ctx;
+    const {spec,plan,index,view=0,log=[],art,esc,htmlMod,amount,pct,cycle}=ctx;
     if (!plan || !spec.targets.length) return '';
-    const a=action(ctx);
+    const cycling=cycle?.active;
+    const a=cycling?null:action(ctx);
     const path=[];
     for (let x=a?.path;x;x=x.then) path.push(x);
-    const well=plan.reveal && (plan.ready || path.length)?wellStep(ctx,path):null;
-    const future=well?path.concat(well):path;
+    const well=!cycling && plan.reveal && (plan.ready || path.length)?wellStep(ctx,path):null;
+    const future=cycling && cycle.paused?[]:cycling?[{name:cycle.step.name,fee:cycle.step.fee,remove:cycle.loose.id,
+      add:cycle.miss?cycle.reset.mod.id:'17747',well:!cycle.miss}]:well?path.concat(well):path;
     const recorded=total(log.map(x=>x.fee)), example=total(future.map(x=>x.fee));
     const stats=[['Recorded spend',recorded]];
     if (a) stats.push([well?'Mean to reach Well':'Mean remaining cost',a.mean]);
-    if (future.length) stats.push([plan.ready?'One reveal':'Remaining in this example',example]);
+    if (future.length) stats.push([cycling?'Current step':plan.ready?'One reveal':'Remaining in this example',example]);
 
     function row(x,phase,number) {
       const logged=phase==='recorded', active=phase==='current';

@@ -15,14 +15,15 @@ const CraftRecovery = (() => {
       next.mods.push(row.add);
       if (row.fracture) next.fractures.push(row.add);
       if (row.crafted) next.crafted.push(row.add);
-      if (row.crafted && row.remove) next.usedPerfect=true;
+      if (row.desecrated) next.desecrated.push(row.add);
+      if (row.crafted && row.remove && !row.cycle) next.usedPerfect=true;
     }
     next.rarity=row.rarity;
     next.suggested=false;
     next.now=null;
     // A miss on an ordinary roll allows one new recovery decision. Once
     // a rescue has been tried, another needs an explicit opt-in.
-    next.repair=spec.repair!==false && !(row.remove && !row.crafted);
+    next.repair=spec.repair!==false && !(row.remove && !row.crafted && !row.cycle);
     return next;
   }
 

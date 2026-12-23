@@ -35,6 +35,8 @@ node Tests/CraftDouble.js
 node Tests/CraftStarters.js
 node Tests/CraftRecovery.js
 node Tests/CraftProgress.js
+node Tests/CraftWorkshop.js
+node Tests/CraftProjectiles.js
 ```
 
 Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for a preview with current trade league prices. Choose the last-prefix worked example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and reopen with an offline connection.

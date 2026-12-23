@@ -1,6 +1,6 @@
 # Crafting field notes
 
-These examples use the December 23, 2026 equipment snapshot. The ten workshop recordings suggest strategies to test. Their prices, sale estimates and small batches are historical examples. Use the current league and compare listings for the same base, sockets, quality and useful stats before paying for a roll.
+These examples use the December 23, 2026 equipment snapshot. The eleven workshop recordings suggest strategies to test. Their prices, sale estimates and small batches are historical examples. Use the current league and compare listings for the same base, sockets, quality and useful stats before paying for a roll.
 
 ## A one-hand sword with one prefix left
 
@@ -39,6 +39,33 @@ Suppose the five-mod sword sells now for 10 Exalted Orbs. A miss sells for 5, a 
 | 8 · Energy shield boots | With life and mana already on level 82 boots and suffixes full, a Greater Exalt has 13 equally weighted prefix tiers left. Three are movement speed. | The chance of 35% is 1/13 overall. The quoted 1/3 applies only after conditioning on a speed roll. A fractured low speed roll blocks the upgrade. |
 | 9 · Armour helmet | Level 81 allows natural T1 chaos resistance on a strength helmet. T1 fire, cold and lightning resistances each require 82. | If a useful life roll makes the helmet an upgrade, compare its value with the risk of locking a worse roll. |
 | 10 · Sword finish | [Perfect Essence of Battle](https://poe2db.tw/us/Essence) grants +2 attack skills on a one-hand sword and +3 on a two-hander. [Full suffixes already force suffix removal](https://mobalytics.gg/poe-2/guides/essences). Save Dextral Crystallisation for a case with room on that side. | Check for an existing skill-level group and an occupied crafted slot. If one of three removable suffixes is essential, the chance of losing it is 1/3 under uniform removal. |
+| 11 · [Projectile gloves](#projectile-gloves) | Start with +2 Projectile Skills for more control over the other suffixes. A strong damage prefix and useful suffix can instead start a budget craft. | Only cycle the last suffix after verifying all six affixes, two suffix fractures and the value of the upgrade. |
+
+## Projectile gloves
+
+Try item level 82 **Blacksteel Gauntlets** with [Kolr’s Hunt](https://poe2db.tw/us/Gloves) socketed. The +2 to Level of all Projectile Skills suffix unlocks at 65. T1 added attack damage, projectile speed and projectile damage need 75. Level 82 allows T1 elemental resistances. Aim for three useful prefixes and +2. Decide how much extra rarity and resistance are worth to you.
+
+### Premium route · get +2 first
+
+1. Compare Chaos rolls on a Rare with Perfect Augmentation and Annulment on a Magic base. Chaos can cost less per roll and remove a keeper. On these Magic gloves with just a prefix, Perfect Augmentation gives +2 an estimated **500/23,450** chance, about 1 in 47. A good Magic pair also gives you a resale option.
+2. Once you have +2, use Omen of Sinistral Annulment with an Orb of Annulment to clear an unwanted Magic prefix. With just +2 remaining, Perfect Augmentation has **3,000/9,200** weight for T1 flat physical or elemental damage to attacks, projectile speed or projectile damage.
+3. Upgrade with Greater Essence of Opulence for rarity. Use Dextral Exaltation with an Exalted Orb to try for resistance. Reroll values before fracturing. Check every eligible modifier before using a [Flux](https://poe2db.tw/us/Version_1.0.0) to change an element. With four eligible affixes, the lone prefix has a **1 in 4** chance under uniform fracturing. Reprice a miss.
+4. With that prefix fractured and all suffixes kept, try a Perfect Exalted Orb for the second prefix. Use a Rib for the last opening and Abyssal Echoes for another set of choices. To save a valuable second prefix after a miss, use Omen of Light with Annulment to clear just the desecration. Compare Runeforging for Runic Ward separately.
+
+### Budget route · build the prefixes first
+
+1. Start Magic with a T1 flat, projectile speed or projectile damage prefix and a useful suffix such as resistance, rarity or additional projectile chance. Add a suffix with [Essence of the Infinite](https://poe2db.tw/us/Essence_of_the_Infinite) or compatible Opulence. Add the third with Dextral Exaltation and a Greater Exalted Orb. Keep an early +2.
+2. With one prefix and three suffixes, place **two Incurable Hides** on the expendable suffixes before any fracture. Confirm four fracturable modifiers in game. A prefix fracture is ideal. If the useful suffix fractures, the workshop uses Dextral Necromancy and a Rib to replace one mark before reforging the other. Check which mark remains. If a mark fractures, pause and reprice. [No more marks can be applied after a fracture](https://poe2db.tw/us/Forgemarks).
+3. Reforge and check the actual fractures. With a locked prefix and two locked suffixes, use Chaos on a disposable roll, then try a Perfect Exalted Orb for another prefix. Further Chaos rolls can remove any unfractured keeper. If the prefix missed the fracture, even the original T1 is at risk. T2 speed and a T3 flat can be a good stopping point.
+
+### Cycle only the last suffix
+
+Fill the last suffix if needed. **Count three finished prefixes, two fractured suffixes and one disposable suffix.** Stop if a keeper blocks +2, a crafted slot is unavailable for the reset, or another affix is desecrated. Planner protection alone cannot isolate a roll.
+
+1. Activate **Omen of Dextral Necromancy**, use a **Preserved Rib** and reveal at the Well of Souls. Keep +2 and stop.
+2. On a miss, check that the disposable suffix holds the revealed mod. Replace it with the cheapest compatible **suffix** craft. Compare Perfect Essence of Grounding and Perfect Essence of Opulence, and check compatible alloys manually. With all six slots full, only the unfractured suffix can give way to a suffix craft. Confirm the swap before another Rib.
+
+The workshop used roughly 500 weight out of 90,000 per choice after blocking and budgeted for about 60 three-choice reveals. The Well’s actual weights and dependencies are unknown. **60 × 4 Chaos = 240 Chaos** was a conservative example for cycling alone. Price the omen, Rib and reset again in your league. Compare the projected spend with the finished value minus what the gloves would sell for now. Stop if the gain falls short or if buying comparable gloves costs less. Set a loss limit before starting.
 
 ## Before committing currency
 

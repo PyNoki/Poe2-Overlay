@@ -108,6 +108,10 @@ summary:hover{color:var(--paper)}
 .metrics small{display:block}
 .metrics b{font-size:clamp(16px,1.55vw,24px);font-weight:600;display:block;line-height:1.6;overflow-wrap:anywhere}
 .summary{display:flex;gap:6px 16px;flex-wrap:wrap;line-height:1.7;color:#b8c8c8}
+.cycleCosts{margin-top:12px;border-block:1px solid var(--line);padding:10px 0;gap:6px 24px}
+.cycleCosts b{color:var(--paper);margin-left:4px}
+.cycleCosts span:last-child b{color:var(--gold)}
+.cycleRoll .field{margin-bottom:12px}
 .track{height:7px;display:flex;overflow:hidden;border-radius:4px;background:#495359;margin:16px 0 5px}
 .track span{background:var(--mint)}
 .track span+span{background:var(--gold)}

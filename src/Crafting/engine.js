@@ -23,6 +23,15 @@ const Crafter = (() => {
     const existing=spec.mods.find(id=>(spec.desecrated?.includes(id) || source.get(id)?.abyss) && meets(source.get(id),target));
     return existing?null:target;
   }
+  // Kolr's Hunt rolls were observed at the Well on gloves. Only include
+  // the active Marksman tiers, without assuming this for every socket.
+  function wellMods(pool) {
+    if (!pool.nativeMods) return pool.mods;
+    const ids=new Set(pool.nativeMods.map(m=>m.id));
+    const hunt=pool.augments.find(a=>a.name==="Kolr's Hunt");
+    for (const m of hunt?.mods || []) ids.add(m.id);
+    return pool.mods.filter(m=>ids.has(m.id));
+  }
   function wellOptions(pool,spec,target,held,prices) {
     const type=boneType(pool), side=sides.indexOf(target.side), slots=caps(pool,spec.base,'Rare').slice();
     for (const m of held) slots[sides.indexOf(m.side)]--;
@@ -463,7 +472,7 @@ const Crafter = (() => {
     if (reveal) plan.reveal=reveal.id;
     return plan;
   }
-  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames,withAugments,essenceOnly,wellTarget,wellOptions};
+  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames,withAugments,essenceOnly,wellTarget,wellOptions,wellMods};
 })();
 if (typeof module!=='undefined') module.exports = Crafter;
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
