@@ -130,7 +130,8 @@ internal static class RitualTest
 
     private static void StashChecks()
     {
-        var grid = new StashGrid { Cells = new[] { new Rectangle(50,70,76,76), new Rectangle(127,70,76,76) } };
+        var grid = new StashGrid { Bounds = new Rectangle(16,53,801,801),
+            Cells = new[] { new Rectangle(50,70,76,76), new Rectangle(127,70,76,76) } };
         var pt = new Point(72,104);
         var empty = new ExpeditionResult[0];
         Check(new StashValue(empty).Total == 0, "Empty stash");
@@ -162,10 +163,50 @@ internal static class RitualTest
         Check(partial.Partial && partial.Total==13.5m && partial.Divines==.05m && partial.Quantity==12 &&
             partial.Stale==1 && partial.Verify==1 && partial.Missing==1, "Stale, missing or uncertain stash total");
         Rectangle area;
-        using (var img = StashOverlay.Render(new Size(1780,1200),new Rectangle(16,53,801,801),results, out area))
+        using (var frame = new Bitmap(1780,1200))
+        using (var img = StashOverlay.Render(frame.Size,grid.Bounds,results,out area,grid))
+        {
             Check(area.Right<=1780 && area.Bottom<=1200,"Stash overlay bounds");
+            using (var g = Graphics.FromImage(frame))
+                foreach (var cell in grid.Cells)
+                {
+                    g.FillRectangle(Brushes.Goldenrod,cell);
+                    g.FillEllipse(Brushes.MidnightBlue,Rectangle.Inflate(cell,-18,-18));
+                }
+            CheckStashVisibility(frame,grid,img,area,"Synthetic stash");
+        }
         Check(ExpeditionPricing.Expire(results, DateTime.UtcNow.AddMinutes(11)) &&
             !new StashValue(results).Total.HasValue, "Expired subtotal shown as zero");
+    }
+
+    private static void CheckStashVisibility(Bitmap frame, StashGrid grid, Bitmap layer, Rectangle area,
+        string label, Bitmap otherTab = null)
+    {
+        var tracking = StashVisibility.Create(frame,grid);
+        Check(tracking != null,label+" missing stash samples");
+        Rectangle bounds = tracking.Bounds;
+        using (var patch = new Bitmap(bounds.Width,bounds.Height,PixelFormat.Format24bppRgb))
+        {
+            Check(!tracking.Matches(patch),label+" prices survived a closed stash");
+            using (var g = Graphics.FromImage(patch))
+                g.DrawImageUnscaled(frame,-bounds.X,-bounds.Y);
+            Check(tracking.Matches(patch),label+" original stash disappeared");
+            using (var g = Graphics.FromImage(patch))
+                g.DrawImageUnscaled(layer,area.X-bounds.X,area.Y-bounds.Y);
+            Check(tracking.Matches(patch),label+" price badges hid the stash");
+            using (var g = Graphics.FromImage(patch))
+            {
+                if (otherTab != null)
+                {
+                    g.Clear(Color.Black);
+                    g.DrawImageUnscaled(otherTab,-bounds.X,-bounds.Y);
+                }
+                else
+                    foreach (var cell in grid.Cells)
+                        g.FillRectangle(Brushes.Crimson,cell.X-bounds.X,cell.Y-bounds.Y,cell.Width,cell.Height);
+            }
+            Check(!tracking.Matches(patch),label+" prices survived a tab change");
+        }
     }
 
     private static void StashScreenshot(Bitmap source)
@@ -206,11 +247,11 @@ internal static class RitualTest
         }
     }
 
-    private static void TabScreenshot(Bitmap source, string kind)
+    private static void TabScreenshot(Bitmap source, string kind, Bitmap otherTab)
     {
         Check(RitualGrid.Find(source)==null,kind+" mistaken for Ritual");
         Check(RitualGrid.FindVendorAsync(source).Result == null, kind + " mistaken for a vendor");
-        CheckTab(source, kind, "native", true);
+        CheckTab(source, kind, "native", true, otherTab);
         foreach (double scale in new[] { 1.0, .75, .8, 1.25, 1.3 })
         {
             int w=(int)Math.Round(source.Width*scale), h=(int)Math.Round(source.Height*scale);
@@ -227,7 +268,7 @@ internal static class RitualTest
         }
     }
 
-    private static void CheckTab(Bitmap frame, string kind, string sample, bool native)
+    private static void CheckTab(Bitmap frame, string kind, string sample, bool native, Bitmap otherTab = null)
     {
         string label = kind+" "+sample;
         var grid = StashGrid.FindAnyAsync(frame).GetAwaiter().GetResult();
@@ -318,7 +359,10 @@ internal static class RitualTest
         }
         Rectangle area;
         using (var layer=StashOverlay.Render(new Size(frame.Width+1100,frame.Height),grid.Bounds,results,out area,grid))
+        {
             Check(area.Contains(grid.Bounds),label+" clipped stash");
+            CheckStashVisibility(frame,grid,layer,area,label,otherTab);
+        }
         ExpeditionPricing.Expire(results,DateTime.UtcNow.AddMinutes(11));
         var expired=new StashValue(results);
         Check(expired.Priced.All(r=>r.Source=="Exchange unit") && expired.Stale>0 &&
@@ -687,9 +731,14 @@ internal static class RitualTest
             else if (args.Length > 0 && args[0] == "--tabs")
             {
                 Check(args.Length==4, "Usage: --tabs currency.png essence.png gems.png");
-                using (var source = new Bitmap(args[1])) TabScreenshot(source,"Currency");
-                using (var source = new Bitmap(args[2])) TabScreenshot(source,"Essence");
-                using (var source = new Bitmap(args[3])) TabScreenshot(source,"Gem");
+                using (var currency = new Bitmap(args[1]))
+                using (var essence = new Bitmap(args[2]))
+                using (var gems = new Bitmap(args[3]))
+                {
+                    TabScreenshot(currency,"Currency",essence);
+                    TabScreenshot(essence,"Essence",gems);
+                    TabScreenshot(gems,"Gem",currency);
+                }
             }
             else if (args.Length == 2 && args[0] == "--ground")
             {

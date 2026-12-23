@@ -15,7 +15,8 @@ internal static class StashOverlay
     private static readonly Color Amber = Color.FromArgb(255, 167, 82);
     private static readonly Color Lilac = Color.FromArgb(219, 186, 255);
 
-    internal static Bitmap Render(Size client, Rectangle grid, ExpeditionResult[] rows, out Rectangle frame, StashGrid stash = null)
+    internal static Bitmap Render(Size client, Rectangle grid, ExpeditionResult[] rows, out Rectangle frame,
+        StashGrid stash = null, string verifyKey = "Ctrl+C")
     {
         var value = new StashValue(rows);
         string kind = stash == null ? "Runes" : stash.Kind;
@@ -47,7 +48,7 @@ internal static class StashOverlay
             {
                 if (gems && r.Total.HasValue && !r.Stale) continue;
                 bool check = r.Row.Ritual.Verify;
-                string label = check ? "Ctrl+C" : r.Stale ? "STALE" : r.Total.HasValue ? RitualOverlay.Format(r,true) : "No price";
+                string label = check ? verifyKey : r.Stale ? "STALE" : r.Total.HasValue ? RitualOverlay.Format(r,true) : "No price";
                 bool best = r.Best && !r.Stale;
                 bool top = value.Priced.Take(3).Contains(r);
                 Color tone = check ? Lilac : r.Stale ? Amber : best ? Ice : top ? Gold : Quiet;
@@ -78,7 +79,7 @@ internal static class StashOverlay
             }
             g.TranslateTransform(card.X,card.Y);
             g.ScaleTransform(scale,scale);
-            DrawCard(g,value,highlights,kind,width,height);
+            DrawCard(g,value,highlights,kind,width,height,verifyKey);
         }
         return layer;
     }
@@ -102,7 +103,7 @@ internal static class StashOverlay
         }
     }
 
-    private static void DrawCard(Graphics g, StashValue v, ExpeditionResult[] highlights, string kind, int w, int h)
+    private static void DrawCard(Graphics g, StashValue v, ExpeditionResult[] highlights, string kind, int w, int h, string verifyKey)
     {
         bool gems = kind == "Gem";
         Rectangle box = new Rectangle(0,0,w,h);
@@ -147,6 +148,6 @@ internal static class StashOverlay
             v.Verify>0 ? v.Verify+" to verify" : null, v.Missing>0 ? v.Missing+" unpriced" : null }.Where(s=>s!=null));
         string note = gems ? "Visible groups only" : kind == "Runes" ? "Upgrade slot excluded" : "Crafting slot excluded";
         RitualOverlay.Text(g,v.Partial ? excluded : note,18,h-39,235,31,12,false,v.Partial?Amber:Quiet);
-        RitualOverlay.Text(g,"Hover + Ctrl+C",250,h-39,119,31,12,false,Quiet,true);
+        RitualOverlay.Text(g,"Hover + " + verifyKey,250,h-39,119,31,12,false,Quiet,true);
     }
 }

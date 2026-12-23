@@ -76,7 +76,10 @@ internal sealed class ExpeditionPricing
         {
             MarketLeague trade = MarketLeague.Pick(await scout.GetLeagues(token).ConfigureAwait(false), "");
             if (trade == null)
+            {
+                DebugLog.Write("Market", "Automatic league selection failed. No current trade league.");
                 throw new IOException("No current trade league was found.");
+            }
             league = trade.Value;
         }
         token.ThrowIfCancellationRequested();
@@ -85,8 +88,10 @@ internal sealed class ExpeditionPricing
         {
             var feed = await scout.ItemsAsync(league, true, token).ConfigureAwait(false);
             snapshot.AddScout(feed.Data, feed.Stamp);
+            DebugLog.Write("Market", "Scout supplied " + feed.Data.Length + " rows, " +
+                (feed.Stamp.FreshAt(DateTime.UtcNow) ? "fresh." : "stale."));
         }
-        catch (IOException) { /* The exchange can still value items if Scout is unavailable. */ }
+        catch (IOException) { DebugLog.Write("Market", "Scout unavailable. Trying exchange prices."); }
         token.ThrowIfCancellationRequested();
 
         // Prefer the dedicated charm listings even when Scout has a price.
@@ -97,6 +102,9 @@ internal sealed class ExpeditionPricing
                 ((r.Row.Ritual != null && r.Row.Ritual.IsCharm) || !snapshot.HasFresh(r.PriceName)))
             .Select(r => r.Row.Ritual != null ? r.Row.Ritual.Fallback() : ExchangeCategory(r.PriceName))
             .Where(c => c != null).Distinct().OrderByDescending(c => c == "UniqueCharms").ToArray();
+        if (categories.Length > 0)
+            DebugLog.Write("Market", "Exchange categories=" + categories.Length +
+                (categories.Contains("Currency") ? " including currency." : " excluding currency."));
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             timeout.CancelAfter(5000);
@@ -114,6 +122,8 @@ internal sealed class ExpeditionPricing
                 }
                 catch (OperationCanceledException) { token.ThrowIfCancellationRequested(); }
             }
+            if (timeout.IsCancellationRequested && !token.IsCancellationRequested)
+                DebugLog.Write("Market", "Exchange lookup timed out after 5 seconds. Prices may be incomplete.");
         }
         return snapshot;
     }
@@ -195,7 +205,10 @@ internal sealed class ExpeditionPricing
             !RitualItem.Upgraded(i.Type)).ToArray();
         var exalted = valid.Where(i => String.Equals(i.Text, "Exalted Orb", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (exalted.Length != 1 || exalted[0].CurrentPrice < 1e-9)
+        {
+            DebugLog.Write("Market", "Scout prices skipped. Missing or ambiguous currency conversion rate.");
             return;
+        }
         decimal divisor = (decimal)exalted[0].CurrentPrice;
         var divine = valid.Where(i => String.Equals(i.Text, "Divine Orb", StringComparison.OrdinalIgnoreCase)).ToArray();
         decimal? rate = divine.Length == 1 ? (decimal)divine[0].CurrentPrice / divisor : (decimal?)null;

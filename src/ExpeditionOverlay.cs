@@ -8,16 +8,18 @@ using System.Linq;
 
 internal sealed class ExpeditionOverlay : GameOverlay
 {
-    public ExpeditionOverlay() : base("PoE2 Expedition rewards") { }
+    internal string VerifyKey { get; set; }
+
+    public ExpeditionOverlay() : base("PoE2 Expedition rewards") { VerifyKey = "Ctrl+C"; }
 
     internal void Present(Rectangle client, ExpeditionResult[] rows, RitualGrid ritual = null, decimal minimum = 0,
         StashGrid stash = null, GroundLoot ground = null, string progress = null)
     {
         Rectangle frame;
         using (Bitmap image = ground != null ? GroundOverlay.Render(client.Size, ground, rows, out frame) :
-            stash != null ? StashOverlay.Render(client.Size, stash.Bounds, rows, out frame, stash) :
+            stash != null ? StashOverlay.Render(client.Size, stash.Bounds, rows, out frame, stash, VerifyKey) :
             ritual == null ? Render(client.Size, rows, out frame, progress) :
-            RitualOverlay.Render(client.Size, ritual.Bounds, rows, minimum, out frame, ritual.IsVendor))
+            RitualOverlay.Render(client.Size, ritual.Bounds, rows, minimum, out frame, ritual.IsVendor, VerifyKey))
         {
             frame.Offset(client.Location);
             PaintLayer(image, frame.Location, 255);

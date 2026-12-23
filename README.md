@@ -21,6 +21,8 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
 
+These are the default shortcuts. Open **Settings → Game shortcuts** to change the scan key or choose a separate key for verifying a hovered slot. To troubleshoot, repeat the issue with PoE2 focused, then open **[Debug Log](docs/Guide.md#debug-log) → Copy log** before exiting.
+
 Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. The **Sand timer** shows a large countdown next to the rings and turns red for the final five seconds. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
 
 See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallback shortcuts. Check results before trading. Text recognition can miss items and market estimates can be stale.
@@ -44,6 +46,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 
 - Screen captures are processed locally. Top-row buff tracking starts enabled and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings. Item checks use copied item text. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
+- **Debug Log** keeps the latest 400 events in memory. You choose whether to copy or save the text. It excludes screenshots, clipboard contents, chat messages, file paths and account names.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
 - The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials. When you choose to update, it checks the selected version, installer size and SHA-256 digest against GitHub's release data. The installer is unsigned.
 

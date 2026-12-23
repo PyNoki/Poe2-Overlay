@@ -32,7 +32,8 @@ internal sealed class ExpeditionPanel : UserControl
     private string scanKeys, scanState;
     private DateTime scan;
 
-    public event Action ShortcutChanged;
+    public event Action ShortcutSettingsRequested;
+    internal string VerifyKey = OverlayShortcuts.DefaultVerify;
 
     public ExpeditionPanel(ShopSettings settings, Func<bool> saveSettings)
     {
@@ -50,30 +51,16 @@ internal sealed class ExpeditionPanel : UserControl
         foreach (int height in new[] { 30, 28, 34, 0, 35, 26, 35 })
             layout.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
         layout.Controls.Add(leagueLabel, 0, 0);
-        var useF6 = new CheckBox
+        var keys = new LinkLabel
         {
-            Text = "Use F6 in PoE2", Anchor = AnchorStyles.Right, AutoSize = true, Checked = settings.ExpeditionF6
+            Text = "Game shortcuts", AutoSize = true, LinkColor = Accent, ActiveLinkColor = Ink,
+            Margin = new Padding(8, 5, 0, 0)
         };
-        useF6.CheckedChanged += delegate
-        {
-            if (settings.ExpeditionF6 == useF6.Checked)
-                return;
-            settings.ExpeditionF6 = useF6.Checked;
-            if (!saveSettings())
-            {
-                settings.ExpeditionF6 = !useF6.Checked;
-                useF6.Checked = settings.ExpeditionF6;
-                status.Text = "Could not save the shortcut setting.";
-                return;
-            }
-            SetShortcut(useF6.Checked ? "F6" : "Ctrl+Alt+F6");
-            if (ShortcutChanged != null)
-                ShortcutChanged();
-        };
+        keys.LinkClicked += delegate { if (ShortcutSettingsRequested != null) ShortcutSettingsRequested(); };
         var tradeGems = new CheckBox
         {
             Text = "Use Trade for gems", AutoSize = true, Checked = settings.ExpeditionTradeGems,
-            AccessibleDescription = "Allow official Trade lookups for gems missing prices in an F6 Expedition scan."
+            AccessibleDescription = "Allow official Trade lookups for gems missing prices in an Expedition scan."
         };
         tradeGems.CheckedChanged += delegate
         {
@@ -86,13 +73,13 @@ internal sealed class ExpeditionPanel : UserControl
                 status.Text = "Could not save the gem lookup setting.";
                 return;
             }
-            status.Text = tradeGems.Checked ? "F6 can check missing Expedition gem prices on PoE2 Trade." :
-                "F6 uses bulk prices only. Open trade still works when you need it.";
+            status.Text = tradeGems.Checked ? "Scans can check missing Expedition gem prices on PoE2 Trade." :
+                "Scans use bulk prices only. Open trade still works when you need it.";
         };
         var switches = new FlowLayoutPanel { AutoSize = true, WrapContents = false,
             Anchor = AnchorStyles.Right, Margin = Padding.Empty };
         switches.Controls.Add(tradeGems);
-        switches.Controls.Add(useF6);
+        switches.Controls.Add(keys);
         layout.Controls.Add(switches, 1, 0);
         layout.Controls.Add(shortcut, 0, 1);
         layout.SetColumnSpan(shortcut, 2);
@@ -140,7 +127,7 @@ internal sealed class ExpeditionPanel : UserControl
             }
         };
         Controls.Add(layout);
-        SetShortcut(settings.ExpeditionF6 ? "F6" : "Ctrl+Alt+F6");
+        SetShortcut(OverlayShortcuts.ScanLabel(settings));
         SetLeague(settings.League);
     }
 
@@ -214,7 +201,7 @@ internal sealed class ExpeditionPanel : UserControl
     private void RefreshShortcut()
     {
         shortcut.Text = scanKeys == "Unavailable"
-            ? "Shortcut unavailable. Free F6 or Ctrl+Alt+F6 in other apps, then refocus PoE2."
+            ? "Shortcut unavailable. Choose another key in Settings, then refocus PoE2."
             : String.IsNullOrEmpty(scanState) ? "Press " + scanKeys + " for vendors, Ritual, Runeshapes, stash or loot."
             : scanKeys + "   ·   " + scanState;
     }
@@ -316,7 +303,7 @@ internal sealed class ExpeditionPanel : UserControl
             bool unreadable = Unreadable(result);
             bool quoted = result.Total.HasValue || (result.UnitOnly && result.UnitPrice.HasValue);
             bool best = result.Best && result.Total.HasValue && !result.Stale;
-            string state = item != null && item.Verify ? "Ctrl+C" : unreadable ? "Text unclear" : result.Stale ? "STALE" :
+            string state = item != null && item.Verify ? VerifyKey : unreadable ? "Text unclear" : result.Stale ? "STALE" :
                 vendor && item != null && item.Unpriced ? "Inspect" :
                 !quoted ? result.Lookup ?? "No price" : result.UnitOnly ? "Per unit" :
                 result.Sellers == 1 ? "One ask" : result.Sellers > 1 ? "Listed"
@@ -366,11 +353,11 @@ internal sealed class ExpeditionPanel : UserControl
             Unreadable(result) ? "Unreadable reward" : result.Name;
         status.ForeColor = Muted;
         if (result == null)
-            status.Text = vendor ? "Keep the stock visible. Hover an item and press Ctrl+C to add it." :
+            status.Text = vendor ? "Keep the stock visible. Hover an item and press " + VerifyKey + " to add it." :
                 ground != null ? "No priced stacks. Gold is separate and gear needs inspection." :
                 "Prices reflect the last scan. Scan again to refresh them.";
         else if (item != null && item.Verify)
-            status.Text = "While the overlay is open, hover this item in PoE2 and press Ctrl+C.";
+            status.Text = "While the overlay is open, hover this item in PoE2 and press " + VerifyKey + ".";
         else if (Unreadable(result))
             status.Text = "The name or quantity was unclear after automatic checks. This row is excluded.";
         else if (result.Stale)

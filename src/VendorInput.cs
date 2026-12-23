@@ -54,9 +54,17 @@ internal sealed class VendorDismissal : IDisposable
             return;
         IntPtr module = GetModuleHandle(null);
         if (keyboardHook == IntPtr.Zero)
+        {
             keyboardHook = SetWindowsHookEx(WhKeyboardLowLevel, keyboardCallback, module, 0);
+            if (keyboardHook == IntPtr.Zero)
+                DebugLog.Write("Input", "Ctrl+C observation unavailable. Windows error " + Marshal.GetLastWin32Error() + ".");
+        }
         if (mouseHook == IntPtr.Zero)
+        {
             mouseHook = SetWindowsHookEx(WhMouseLowLevel, mouseCallback, module, 0);
+            if (mouseHook == IntPtr.Zero)
+                DebugLog.Write("Input", "Click and scroll dismissal unavailable. Windows error " + Marshal.GetLastWin32Error() + ".");
+        }
     }
 
     public void Stop()

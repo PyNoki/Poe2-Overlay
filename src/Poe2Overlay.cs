@@ -39,7 +39,7 @@ internal static class Program
 
 internal enum DeskTab
 {
-    Vendor, Price, Favorites, Seller, Infusions, Expedition, Settings,
+    Vendor, Price, Favorites, Seller, Infusions, Expedition, Settings, Diagnostics,
 #if LOOT_FILTER
     LootFilter
 #endif
@@ -78,6 +78,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     private bool keysRequested;
     private bool vendorKeyRegistered;
     private bool priceKeyRegistered;
+    private bool primaryScanKey;
     private bool scanKeyRegistered;
     private bool warnedAboutHotkey;
     private bool warnedAboutScanKey;
@@ -96,6 +97,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         catch (UnauthorizedAccessException) { }
         catch (InvalidOperationException) { }
         settings = loaded ?? ShopSettings.CreateDefault();
+        DebugLog.Write("Session", AppInfo.Name + " v" + AppInfo.Version + " started. Focus PoE2 to activate shortcuts.");
 
         desk = new DeskWindow(settings, SaveSettings);
         desk.Presets.CopyRequested += CopyFilter;
@@ -114,7 +116,13 @@ internal sealed partial class OverlayApp : ApplicationContext
             SaveSettings();
         };
         desk.ShortcutPressed += OnShortcut;
-        desk.Expedition.ShortcutChanged += delegate { warnedAboutExpeditionKey = false; SetExpeditionShortcut(keysRequested); };
+        desk.Settings.ShortcutsChanged += delegate
+        {
+            warnedAboutExpeditionKey = false;
+            if (vendorWindow != IntPtr.Zero) DismissVendor();
+            desk.Expedition.SetShortcut(OverlayShortcuts.ScanLabel(settings));
+            SetExpeditionShortcut(keysRequested);
+        };
         desk.Favorites.LeagueResolved += delegate { SyncExpeditionLeague(desk.Favorites.ResolvedLeague); };
         desk.Seller.WhisperSettingsChanged += ConfigureWhisperSound;
         desk.Infusions.LearnGloryRequested += LearnGlory;
@@ -124,7 +132,12 @@ internal sealed partial class OverlayApp : ApplicationContext
         button.OpenRequested += delegate { OpenManualPicker(game); };
         filters.Closed += OnPickerClosed;
         vendorDismissal = new VendorDismissal(OnVendorKeyDown, OnVendorPointerAction);
-        vendorLifetime.Tick += delegate { DismissVendor(); };
+        vendorLifetime.Tick += delegate
+        {
+            if (expeditionOverlay.Visible)
+                DebugLog.Write("Rewards", "Results expired after 15 seconds. Scan again to verify a slot.");
+            DismissVendor();
+        };
 
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Vendor filters…", null, delegate { ShowDesk(DeskTab.Vendor); });
@@ -138,6 +151,7 @@ internal sealed partial class OverlayApp : ApplicationContext
 #endif
         trayMenu.Items.Add(new ToolStripSeparator());
         var settingsMenu = trayMenu.Items.Add("Settings…", null, delegate { ShowDesk(DeskTab.Settings); });
+        trayMenu.Items.Add("Debug Log…", null, delegate { ShowDesk(DeskTab.Diagnostics); });
         trayMenu.Items.Add("Exit", null, delegate { ExitThread(); });
         tray = new NotifyIcon
         {
@@ -250,9 +264,9 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             bool inSameGame = active == vendorWindow &&
                 GameWindows.TryGetGameArea(active, out client) && client == vendorClient;
-            if (!inSameGame && !HasPickerFocus(active))
+            if (!inSameGame && (stashVisibility != null || !HasPickerFocus(active)))
             {
-                if (KeepOutlinesForCapture)
+                if (stashVisibility == null && KeepOutlinesForCapture)
                 {
                     if (filters.Visible)
                         filters.Close();
@@ -309,6 +323,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         if (keysRequested == enabled)
             return;
         keysRequested = enabled;
+        DebugLog.Write("Focus", enabled ? "PoE2 active." : "PoE2 lost focus. Game shortcuts paused.");
         SetExpeditionShortcut(enabled);
         if (!enabled)
         {
@@ -325,8 +340,12 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
         vendorKeyRegistered = desk.AddShortcut(VendorHotkey, Keys.V);
         priceKeyRegistered = desk.AddShortcut(PriceHotkey, Keys.P);
-        bool primaryScanKey = desk.AddShortcut(VendorScanHotkey, Keys.F5, 0);
+        primaryScanKey = desk.AddShortcut(VendorScanHotkey, Keys.F5, 0);
         scanKeyRegistered = primaryScanKey || desk.AddShortcut(VendorScanHotkey, Keys.F5);
+        DebugLog.Write("Shortcuts", "Vendor filters. " +
+            (primaryScanKey ? "F5 registered." : scanKeyRegistered ? "F5 unavailable. Use Ctrl+Alt+F5." :
+                "F5 and Ctrl+Alt+F5 unavailable.") +
+            " Copied item. Ctrl+Alt+P " + (priceKeyRegistered ? "registered." : "unavailable."));
         if (!primaryScanKey && !warnedAboutScanKey)
         {
             warnedAboutScanKey = true;
@@ -345,11 +364,30 @@ internal sealed partial class OverlayApp : ApplicationContext
 
     private async void OnShortcut(int id)
     {
+        string key = id == ExpeditionHotkey ? settings.ScanKey : id == AlternateExpeditionHotkey ? "Ctrl+Alt+" + settings.ScanKey :
+            id == VendorScanHotkey ? (primaryScanKey ? "F5" : "Ctrl+Alt+F5") : id == PriceHotkey ? "Ctrl+Alt+P" : null;
         Rectangle client;
         IntPtr active = GameWindows.Foreground;
         if (!GameWindows.TryGetGameArea(active, out client))
+        {
+            if (key != null) DebugLog.Write("Shortcut", key + " ignored. PoE2 is no longer active.");
             return;
+        }
         game = active;
+        if (id == VerifySlotHotkey)
+        {
+            if (verifyRegistered && active == vendorWindow && client == vendorClient)
+                TryConfirmSlot(true);
+            return;
+        }
+        if (key != null)
+        {
+            DebugLog.Write("Shortcut", key + " received. " +
+                (id == VendorScanHotkey ? "Vendor filters. Use " + OverlayShortcuts.ScanLabel(settings) + " for stash prices." :
+                id == PriceHotkey ? "Checking copied item." : "Stash and rewards."));
+            if (id != PriceHotkey)
+                GameWindows.LogDisplay(active, client);
+        }
         if (id == ExpeditionHotkey || id == AlternateExpeditionHotkey)
             await ScanExpedition(active, client);
         else if (id == VendorScanHotkey)
@@ -445,7 +483,10 @@ internal sealed partial class OverlayApp : ApplicationContext
     private async void ScanVendor(IntPtr source, Rectangle client)
     {
         if (scanning)
+        {
+            DebugLog.Write("Vendor", "A vendor scan is already running.");
             return;
+        }
 
         DismissVendor();
         int revision = BeginVendor(source, client);
@@ -454,14 +495,20 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             Rectangle visible = Rectangle.Intersect(client, Screen.FromHandle(source).Bounds);
             if (GameWindows.Foreground != source)
+            {
+                DebugLog.Write("Vendor", "Lost focus before capture.");
                 return;
+            }
 
             VendorPanel panel;
             Rectangle[] matches = new Rectangle[0];
             using (Bitmap frame = VendorScreenCapture.Capture(visible))
             {
                 if (GameWindows.Foreground != source)
+                {
+                    DebugLog.Write("Vendor", "Lost focus during capture.");
                     return;
+                }
                 panel = await VendorSearchDetector.FindAsync(frame);
                 if (revision == vendorRevision && panel != null && settings.ShowPurpleMatches)
                     matches = await Task.Run(() =>
@@ -471,10 +518,15 @@ internal sealed partial class OverlayApp : ApplicationContext
             Rectangle current;
             if (desk.IsDisposed || revision != vendorRevision || GameWindows.Foreground != source ||
                 !GameWindows.TryGetGameArea(source, out current) || current != client || filters.Visible)
+            {
+                DebugLog.Write("Vendor", "Scan cancelled or game window changed.");
                 return;
+            }
 
             if (panel != null)
             {
+                DebugLog.Write("Vendor", "Search field found." +
+                    (settings.ShowPurpleMatches ? " Matches detected " + matches.Length + "." : ""));
                 Rectangle field = panel.SearchField;
                 for (int i = 0; i < matches.Length; i++)
                     matches[i].Offset(visible.Location);
@@ -484,16 +536,19 @@ internal sealed partial class OverlayApp : ApplicationContext
             }
             else
             {
+                DebugLog.Write("Vendor", "No vendor search field detected. Opening presets.");
                 OpenPicker(null, true);
             }
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            DebugLog.Error("Vendor", "Vendor scan unavailable.", ex);
             if (!desk.IsDisposed)
                 Notify("Vendor scan unavailable. Use Ctrl+Alt+V to open presets.");
         }
-        catch (ArgumentOutOfRangeException)
+        catch (ArgumentOutOfRangeException ex)
         {
+            DebugLog.Error("Vendor", "Game window outside capture limits.", ex);
             if (!desk.IsDisposed)
                 Notify("The game window could not be scanned. Use Ctrl+Alt+V to open presets.");
         }
@@ -532,6 +587,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         if (scanMissed)
         {
             filters.Items.Add(new ToolStripMenuItem("Shop field not found · choose a preset to copy") { Enabled = false });
+            filters.Items.Add(new ToolStripMenuItem("Use " + OverlayShortcuts.ScanLabel(settings) + " for stash prices") { Enabled = false });
             filters.Items.Add(new ToolStripSeparator());
         }
         else if (matchCount.HasValue)
@@ -617,7 +673,9 @@ internal sealed partial class OverlayApp : ApplicationContext
 
     private void OnVendorKeyDown(Keys key)
     {
-        if (key == Keys.C && TryConfirmSlot())
+        if (key == Keys.C && TryConfirmSlot(false))
+            return;
+        if (rewardScanPending && key == verifyFunction && key != Keys.None && TryConfirmSlot(true))
             return;
         if (VendorDismissal.IsScreenshotShortcut(key))
         {
@@ -632,7 +690,8 @@ internal sealed partial class OverlayApp : ApplicationContext
             key == Keys.Menu || key == Keys.LMenu || key == Keys.RMenu ||
             key == Keys.ShiftKey || key == Keys.LShiftKey || key == Keys.RShiftKey ||
             key == Keys.LWin || key == Keys.RWin;
-        if (key == Keys.Escape || (!modifier && key != Keys.F5 && key != Keys.F6 && !filters.ContainsFocus))
+        bool shortcut = key == Keys.F5 || key == scanFunction || (verifyRegistered && key == verifyFunction);
+        if (key == Keys.Escape || (!modifier && !shortcut && !filters.ContainsFocus))
             ScheduleVendorDismissal();
     }
 
@@ -650,7 +709,11 @@ internal sealed partial class OverlayApp : ApplicationContext
         desk.BeginInvoke((Action)delegate
         {
             if (revision == vendorRevision)
+            {
+                if (expeditionOverlay.Visible || rewardScanPending)
+                    DebugLog.Write("Rewards", "Closing scan after keyboard, click or scroll input.");
                 DismissVendor();
+            }
         });
     }
 
@@ -711,7 +774,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         return false;
     }
 
-    private static bool TrySetClipboardText(string text)
+    internal static bool TrySetClipboardText(string text)
     {
         try
         {
@@ -873,6 +936,7 @@ internal sealed class DeskWindow : Form
         Favorites = new PriceFavoritesPanel(settings, saveSettings, Scout, Exchange);
         Seller = new TradeChatPanel(settings, saveSettings);
         Expedition = new ExpeditionPanel(settings, saveSettings);
+        Expedition.ShortcutSettingsRequested += delegate { SelectTab(DeskTab.Settings); };
         var vendorTab = new TabPage("Vendor filters");
         var priceTab = new TabPage("Price check");
         var favoritesTab = new TabPage("Price favorites");
@@ -896,6 +960,10 @@ internal sealed class DeskWindow : Form
         var settingsTab = new TabPage("Settings");
         settingsTab.Controls.Add(Settings);
         tabs.TabPages.Add(settingsTab);
+        var debugTab = new TabPage("Debug Log");
+        var debugPanel = new DebugLogPanel(settings);
+        debugTab.Controls.Add(debugPanel);
+        tabs.TabPages.Add(debugTab);
 #if LOOT_FILTER
         LootFilter = new FilterPanel { Dock = DockStyle.Fill };
         var lootFilterTab = new TabPage("Loot filter");
@@ -906,6 +974,10 @@ internal sealed class DeskWindow : Form
         Controls.Add(tabs);
         Controls.Add(toolbar);
         // A nested control's VisibleChanged is not reliable on a tab change.
+        tabs.Selected += delegate(object sender, TabControlEventArgs e)
+        {
+            if (e.TabPage == debugTab) debugPanel.RefreshLog();
+        };
         tabs.Deselected += delegate(object sender, TabControlEventArgs e)
         {
             if (e.TabPage == priceTab) Price.CancelLookup();
@@ -1109,6 +1181,21 @@ internal static class GameWindows
     private static uint verifiedProcess;
 
     public static IntPtr Foreground { get { return GetForegroundWindow(); } }
+
+    internal static void LogDisplay(IntPtr window, Rectangle client)
+    {
+        var monitor = Screen.FromHandle(window).Bounds;
+        uint dpi = 0;
+        try { dpi = GetDpiForWindow(window); }
+        catch (EntryPointNotFoundException) { }
+        DebugLog.Write("Display", "Game " + client.Width + "x" + client.Height +
+            ", monitor " + monitor.Width + "x" + monitor.Height +
+            (dpi == 0 ? "" : ", window DPI " + dpi) +
+            (monitor.Contains(client) ? "." : ". Part of the game is outside this monitor."));
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
 
     public static string FindClientLog()
     {

@@ -2,6 +2,31 @@
 
 [Installation and settings](../README.md) · [Ground loot](#ground-loot) · [Infusions](#infusion-rings) · [Price checks](#price-checks) · [Chat Seller](#chat-seller)
 
+## Game shortcuts
+
+Open **Settings → Game shortcuts**. This guide uses the default keys.
+
+- **Scan stash and rewards** changes the scan key and its Ctrl+Alt alternative together. For example, choosing **F8** enables **F8** and **Ctrl+Alt+F8**. Uncheck **Use F8 without Ctrl+Alt** to keep only the combination. **F5** stays assigned to vendor filters.
+- **Verify slot** defaults to **Ctrl+C**. To use a single key, choose a different function key, such as **F9**. While stash, vendor or Ritual prices are visible, hover a slot and press it once. The overlay sends one Ctrl+C to the focused game and looks for fresh item text. You can still use Ctrl+C directly. The extra key is released when the results close.
+- Both menus offer **F1** through **F11** except **F5**. Assign different keys for scanning and verifying. Use the **Rewards** tab to see which scan shortcuts Windows registered.
+
+## Debug Log
+
+1. Open your currency tab in PoE2. Move the cursor off the stacks, focus the game and press **F6** once. If nothing happens, try **Ctrl+Alt+F6**. Release the keys and wait for the prices to appear. A second scan press cancels or closes the first one.
+2. If a quantity needs checking, hover the item and press **Ctrl+C** or your verification key. Keep the pointer still. The overlay needs fresh English item text from PoE2.
+3. Open **Debug Log** in the app or from its tray menu. **Copy log** replaces the clipboard with the log. **Save as…** writes a text file. **Clear log** removes the events from memory. Reproduce the issue before copying, saving or exiting.
+
+| What the log shows | What to try |
+| --- | --- |
+| No PoE2 focus or shortcut received | Bring the game forward. Check the shortcut registration entries, try the Ctrl+Alt combination or set a different key. |
+| F5 received | Use the stash scan shortcut. F5 opens vendor filters. |
+| Capture failed or no supported stash detected | Use Windowed or Windowed Fullscreen. Keep the entire stash on one monitor and clear tooltips and search highlighting. |
+| Stash detected with uncertain stacks | Increase the UI size or verify individual stacks. |
+| Clipboard unchanged or unreadable | Release Alt, hover a stored item and try Ctrl+C again. Confirm that English item text is being copied. |
+| Market timeout or missing prices | Check your league, internet connection and whether the prices are stale. |
+
+The latest 400 events stay in memory until you exit. Entries include local timestamps, app version, shortcut status, game and monitor dimensions, recognition counts, price service responses and error codes. The overlay never uploads this log. Review the text before sharing. It excludes screenshots, item text, clipboard contents, chat messages, account names and file paths.
+
 ## Ground loot
 
 1. Choose the league in Poe2 Overlay. In PoE2, show item labels, close any open panels and stand still. Press **F6** once with the labels visible. The default fallback is **Ctrl+Alt+F6**.
@@ -24,7 +49,7 @@ Prices on items cover the whole stack. The card shows the three highest values, 
 
 On the **Gems** tab, group by level and keep at least two English **Level** headings visible. Each heading shows a subtotal for the complete rows in view under it, including rows that wrap. **Visible subtotal** covers only the scanned groups. It leaves out cut gems, hidden rows and groups whose heading is offscreen. Scroll and press **F6** again to replace the scan. Overlapping pages may contain the same gems.
 
-While prices are visible, hover a stored item and press **Ctrl+C** to check it or correct the quantity. Copied cut gems can be checked in trade. Open **Rewards** to review individual items, unit prices, sources and check times. Rescan after moving or upgrading items. Estimates can differ from actual sales.
+While prices are visible, hover a stored item and press **Ctrl+C** or your verification key to check it or correct the quantity. Copied cut gems can be checked in trade. Open **Rewards** to review individual items, unit prices, sources and check times. Closing or changing tabs clears the on-screen prices. The overlay also checks that the scanned slots are still visible, so a large obstruction can dismiss prices. Rescan after changing tabs, moving items or upgrading them. Estimates can differ from actual sales.
 
 ## Vendor prices
 
@@ -62,7 +87,7 @@ Only an F6 Expedition scan can start automatic requests to PoE2 Trade. Poe2 Over
 
 ## Reward controls and prices
 
-Click away from the reroll button, press Escape or the shortcut again, or switch windows to dismiss the overlay. The 15-second display period begins after pricing finishes. Rescan after a purchase. Poe2 Overlay registers **Ctrl+Alt+F6** separately so you can use it even when **F6** is available. If two tools react to F6, turn off **Use F6 in PoE2** in the **Rewards** tab to use **Ctrl+Alt+F6** instead.
+Click away from the reroll button, press Escape or the shortcut again, or switch windows to dismiss the overlay. The 15-second display period begins after pricing finishes. Rescan after a purchase. Poe2 Overlay registers **Ctrl+Alt+F6** separately so you can use it even when **F6** is available. If two tools react to F6, change your [game shortcuts](#game-shortcuts).
 
 ### Support gems and other rewards
 

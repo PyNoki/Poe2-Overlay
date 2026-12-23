@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,9 @@ internal sealed partial class OverlayApp
 {
     private const int ExpeditionHotkey = 9;
     private const int AlternateExpeditionHotkey = 10;
+    private const int VerifySlotHotkey = 11;
+    private Keys scanFunction, verifyFunction;
+    private bool verifyRegistered;
     private readonly RuneshapeMarket runeshapeMarket = new RuneshapeMarket();
     private string runeshapeProgress;
     private readonly ExpeditionOverlay expeditionOverlay = new ExpeditionOverlay();
@@ -25,6 +29,9 @@ internal sealed partial class OverlayApp
     private StashGrid stashGrid;
     private GroundLoot groundLoot;
     private int groundMisses;
+    private StashVisibility stashVisibility;
+    private int stashMisses;
+    private bool checkStash;
     private RitualReroll ritualReroll;
     private bool refreshingReroll;
     private string rewardLeague;
@@ -35,33 +42,52 @@ internal sealed partial class OverlayApp
 
     private void SetExpeditionShortcut(bool enabled)
     {
-        if (expeditionRegistered)
-        {
-            desk.RemoveShortcut(ExpeditionHotkey);
-            expeditionRegistered = false;
-        }
-        if (alternateExpeditionRegistered)
-        {
-            desk.RemoveShortcut(AlternateExpeditionHotkey);
-            alternateExpeditionRegistered = false;
-        }
+        if (expeditionRegistered) desk.RemoveShortcut(ExpeditionHotkey);
+        if (alternateExpeditionRegistered) desk.RemoveShortcut(AlternateExpeditionHotkey);
+        expeditionRegistered = alternateExpeditionRegistered = false;
+        scanFunction = OverlayShortcuts.FunctionKey(settings.ScanKey);
+        verifyFunction = OverlayShortcuts.FunctionKey(settings.VerifyKey);
         if (!enabled)
             return;
 
-        // An overlay may consume plain F6 even after Windows registers it.
-        // Keep a separately registered shortcut available while PoE2 has focus.
-        expeditionRegistered = settings.ExpeditionF6 && desk.AddShortcut(ExpeditionHotkey, Keys.F6, 0);
-        alternateExpeditionRegistered = desk.AddShortcut(AlternateExpeditionHotkey, Keys.F6);
+        // Other overlays can consume a function key even after Windows registers it.
+        string primary = settings.ScanKey;
+        string alternate = "Ctrl+Alt+" + primary;
+        expeditionRegistered = settings.ExpeditionF6 && desk.AddShortcut(ExpeditionHotkey, scanFunction, 0);
+        alternateExpeditionRegistered = desk.AddShortcut(AlternateExpeditionHotkey, scanFunction);
+        DebugLog.Write("Shortcuts", "Stash and rewards. " + primary +
+            (!settings.ExpeditionF6 ? " disabled in Settings" : expeditionRegistered ? " registered" : " unavailable") +
+            ", " + alternate + (alternateExpeditionRegistered ? " registered." : " unavailable.") +
+            (alternateExpeditionRegistered ? " Try " + alternate + " if needed." :
+                expeditionRegistered ? "" : " Choose another scan key in Settings."));
         desk.Expedition.SetShortcut(expeditionRegistered ?
-            (alternateExpeditionRegistered ? "F6 or Ctrl+Alt+F6" : "F6") :
-            alternateExpeditionRegistered ? "Ctrl+Alt+F6" : "Unavailable");
+            (alternateExpeditionRegistered ? primary + " or " + alternate : primary) :
+            alternateExpeditionRegistered ? alternate : "Unavailable");
         if (!warnedAboutExpeditionKey && !expeditionRegistered && (settings.ExpeditionF6 || !alternateExpeditionRegistered))
         {
             warnedAboutExpeditionKey = true;
             Notify(alternateExpeditionRegistered
-                ? "F6 is in use. Press Ctrl+Alt+F6 for vendors, loot, rewards and stash value."
-                : "Rewards need F6 or Ctrl+Alt+F6. Free a shortcut and refocus PoE2.");
+                ? primary + " is in use. Press " + alternate + " for vendors, loot, rewards and stash value."
+                : "No scan shortcut available. Choose another key in Settings.");
         }
+    }
+
+    // The extra key is reserved only while the game has a verifiable grid open.
+    private void SetVerifyShortcut(bool enabled)
+    {
+        if (!enabled && verifyRegistered)
+        {
+            desk.RemoveShortcut(VerifySlotHotkey);
+            verifyRegistered = false;
+        }
+        if (enabled && !verifyRegistered && verifyFunction != Keys.None)
+        {
+            verifyRegistered = desk.AddShortcut(VerifySlotHotkey, verifyFunction, 0);
+            DebugLog.Write("Verify", settings.VerifyKey +
+                (verifyRegistered ? " registered for the visible grid." : " unavailable. Use Ctrl+C."));
+        }
+        expeditionOverlay.VerifyKey = verifyRegistered ? settings.VerifyKey : OverlayShortcuts.DefaultVerify;
+        if (enabled) desk.Expedition.VerifyKey = expeditionOverlay.VerifyKey;
     }
 
     private void SyncExpeditionLeague(string league)
@@ -73,6 +99,17 @@ internal sealed partial class OverlayApp
 
     private void RefreshExpeditionAge()
     {
+        // The input hooks can miss a tab change. Check the same slots twice
+        // before hiding the overlay so a transient animation can pass.
+        if (stashVisibility != null)
+        {
+            checkStash = !checkStash;
+            if (checkStash)
+            {
+                stashMisses = StashStillVisible() ? 0 : stashMisses + 1;
+                if (stashMisses >= 2) DismissChangedStash();
+            }
+        }
         if (groundLoot != null && expeditionOverlay.Visible)
         {
             groundMisses = GroundStillVisible() ? 0 : groundMisses + 1;
@@ -80,6 +117,27 @@ internal sealed partial class OverlayApp
         }
         if (desk.Expedition.RefreshAge() && expeditionRows != null && expeditionOverlay.Visible)
             expeditionOverlay.Present(expeditionArea, expeditionRows, ritualGrid, settings.RitualHighlightEx, stashGrid, groundLoot, runeshapeProgress);
+    }
+
+    private void DismissChangedStash()
+    {
+        DebugLog.Write("Rewards", "Stash changed, closed or obscured. Clearing prices.");
+        DismissVendor();
+    }
+
+    private bool StashStillVisible()
+    {
+        if (stashVisibility == null) return true;
+        Rectangle area = stashVisibility.Bounds;
+        area.Offset(vendorClient.Location);
+        try
+        {
+            using (var patch = VendorScreenCapture.Capture(area))
+                return stashVisibility.Matches(patch);
+        }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (ExternalException) { return false; }
     }
 
     private bool GroundStillVisible()
@@ -98,6 +156,12 @@ internal sealed partial class OverlayApp
 
     private void DismissExpedition()
     {
+        if (stashGrid != null || ritualGrid != null)
+            HideClipboardNotice();
+        SetVerifyShortcut(false);
+        stashVisibility = null;
+        checkStash = false;
+        stashMisses = 0;
         if (rewardScanPending && !desk.IsDisposed)
             desk.Expedition.ShowScanState("Scan cancelled");
         rewardScanPending = false;
@@ -121,57 +185,113 @@ internal sealed partial class OverlayApp
             expeditionOverlay.Hide();
     }
 
-    // Observe an explicit player copy. No keys are sent, and an existing
-    // clipboard item must never be associated with a newly hovered slot.
-    private bool TryConfirmSlot()
+    // A physical Ctrl+C is observed before PoE2 copies. Never apply an old clipboard item.
+    private bool TryConfirmSlot(bool sendCopy)
     {
-        if ((ritualGrid == null && stashGrid == null) || expeditionRows == null || !expeditionOverlay.Visible ||
-            GameWindows.Foreground != vendorWindow || !VendorDismissal.IsKeyDown(Keys.ControlKey) ||
-            VendorDismissal.IsKeyDown(Keys.Menu))
+        if (GameWindows.Foreground != vendorWindow || (!sendCopy && !VendorDismissal.IsKeyDown(Keys.ControlKey)))
             return false;
+        if (!rewardScanPending && ritualGrid == null && stashGrid == null)
+            return false;
+        IntPtr source = vendorWindow;
+        Rectangle client = vendorClient;
+        int revision = vendorRevision;
+        string key = sendCopy ? settings.VerifyKey : "Ctrl+C";
         Point pointer = Cursor.Position;
         pointer.Offset(-expeditionArea.Left, -expeditionArea.Top);
-        if (stashGrid != null ? !stashGrid.Cells.Any(cell => cell.Contains(pointer)) : !ritualGrid.Bounds.Contains(pointer))
-            return false;
+        bool ready = !rewardScanPending && expeditionRows != null && expeditionOverlay.Visible;
+        string hint = VerificationHint(ready, VendorDismissal.IsKeyDown(Keys.Menu),
+            ready && (stashGrid != null ? stashGrid.Cells.Any(cell => cell.Contains(pointer)) :
+                ritualGrid != null && ritualGrid.Bounds.Contains(pointer)));
+        if (hint != null)
+        {
+            desk.BeginInvoke((Action)delegate
+            {
+                if (!StillInExpedition(revision, source, client)) return;
+                DebugLog.Write("Verify", key + " received. " + hint);
+                if (!rewardScanPending) RestartVendorLifetime();
+                ExpeditionNotice(source, client, hint);
+            });
+            return true;
+        }
         uint sequence = GetClipboardSequenceNumber();
         int id = ++verificationRevision;
-        int revision = vendorRevision;
-        desk.BeginInvoke((Action)(async delegate { await ConfirmSlotCopy(pointer, sequence, id, revision); }));
+        desk.BeginInvoke((Action)(async delegate
+        {
+            if (id != verificationRevision || !StillInExpedition(revision, source, client)) return;
+            DebugLog.Write("Verify", key + " received over a scanned slot.");
+            RestartVendorLifetime();
+            if (sequence == 0)
+            {
+                DebugLog.Write("Verify", "Could not establish clipboard state.");
+                ExpeditionNotice(source, client, "Clipboard unavailable. Try Ctrl+C again.");
+                return;
+            }
+            if (sendCopy)
+            {
+                Point target = new Point(pointer.X + expeditionArea.Left, pointer.Y + expeditionArea.Top);
+                if (!StashStillVisible())
+                {
+                    DismissChangedStash();
+                    return;
+                }
+                bool copied = await SellerChatSubmit.CopyItemAsync(source, () => id == verificationRevision &&
+                    StillInExpedition(revision, source, client) && expeditionOverlay.Visible &&
+                    Cursor.Position == target, sequence);
+                if (!copied)
+                {
+                    DebugLog.Write("Verify", "Copy interrupted. Check focus, modifiers and pointer position.");
+                    if (id == verificationRevision && StillInExpedition(revision, source, client))
+                        ExpeditionNotice(source, client, "Keep the pointer still and try Ctrl+C.");
+                    return;
+                }
+            }
+            await ConfirmSlotCopy(pointer, sequence, id, revision);
+        }));
         return true;
+    }
+
+    internal static string VerificationHint(bool ready, bool altHeld, bool onSlot)
+    {
+        if (!ready) return "Wait for prices, then hover a slot and retry.";
+        if (altHeld) return "Release Alt, then press Ctrl+C over the item.";
+        return onSlot ? null : "Move the pointer over a scanned slot and retry.";
     }
 
     private async Task ConfirmSlotCopy(Point pointer, uint sequence, int id, int revision)
     {
         IntPtr source = vendorWindow;
         Rectangle client = vendorClient;
-        if (id != verificationRevision || !StillInExpedition(revision, source, client))
-            return;
-        RestartVendorLifetime();
         Poe2ClipboardItem copy = null;
-        for (int i = 0; i < 14; i++)
+        string failure = "Clipboard unchanged. Hover an item and try Ctrl+C.";
+        for (int i = 0; i < 24; i++)
         {
             await Task.Delay(42);
             if (id != verificationRevision || !StillInExpedition(revision, source, client))
                 return;
-            if (GetClipboardSequenceNumber() == sequence)
+            uint current = GetClipboardSequenceNumber();
+            if (current == sequence || current == 0)
                 continue;
             try
             {
-                if (Poe2ClipboardItem.TryParse(Clipboard.GetText(), out copy))
+                string text = Clipboard.GetText();
+                if (GetClipboardSequenceNumber() == current && Poe2ClipboardItem.TryParse(text, out copy))
                     break;
+                failure = "No readable English item text. Try Ctrl+C again.";
             }
-            catch (ExternalException) { }
+            catch (ExternalException) { failure = "Clipboard busy. Try Ctrl+C again."; }
         }
         if (copy == null)
         {
-            ExpeditionNotice(source, expeditionArea, "No new item text. Hover the item and press Ctrl+C.");
+            DebugLog.Write("Verify", failure);
+            ExpeditionNotice(source, expeditionArea, failure);
             return;
         }
         var rows = stashGrid != null ? StashReader.ApplyCopy(stashGrid, expeditionRows, pointer, copy) :
             RitualItem.ApplyCopy(ritualGrid.Bounds, expeditionRows, pointer, copy, ritualGrid.RowCount);
         if (rows == null)
         {
-            if (stashGrid != null) ExpeditionNotice(source, expeditionArea, "Hover a stored item and press Ctrl+C.");
+            DebugLog.Write("Verify", "Copied item not supported in this slot.");
+            ExpeditionNotice(source, expeditionArea, "Hover a supported item and press Ctrl+C.");
             return;
         }
         var checkedItem = rows.First(r => r.Bounds.Contains(pointer)).Ritual;
@@ -181,17 +301,23 @@ internal sealed partial class OverlayApp
         expeditionRequest = request;
         try
         {
+            DebugLog.Write("Rewards", "Checking prices after Ctrl+C verification.");
             var pricing = await ExpeditionPricing.LoadAsync(rewardLeague, rows,
                 desk.Scout, desk.Exchange, request.Token);
             if (id != verificationRevision || !StillInExpedition(revision, source, client))
                 return;
+            if (!StashStillVisible())
+            {
+                DismissChangedStash();
+                return;
+            }
             ShowRewardPrices(pricing);
             ExpeditionNotice(source, expeditionArea, "Checked " + checkedItem.Slot + "   " + checkedItem.Name);
         }
-        catch (OperationCanceledException) { }
-        catch (IOException) { if (id == verificationRevision) DismissVendor(); }
-        catch (ExternalException) { if (id == verificationRevision) DismissVendor(); }
-        catch (InvalidOperationException) { if (id == verificationRevision) DismissVendor(); }
+        catch (OperationCanceledException) { DebugLog.Write("Rewards", "Verification cancelled."); }
+        catch (IOException ex) { VerificationFailed(id, ex); }
+        catch (ExternalException ex) { VerificationFailed(id, ex); }
+        catch (InvalidOperationException ex) { VerificationFailed(id, ex); }
         finally
         {
             if (expeditionRequest == request) expeditionRequest = null;
@@ -199,14 +325,45 @@ internal sealed partial class OverlayApp
         }
     }
 
+    private void VerificationFailed(int id, Exception ex)
+    {
+        DebugLog.Error("Rewards", "Could not display verified prices.", ex);
+        if (id == verificationRevision) DismissVendor();
+    }
+
+    private static void LogRewardPrices(ExpeditionResult[] rows)
+    {
+        int priced = rows.Count(r => !r.Stale && (r.Total.HasValue || (r.UnitOnly && r.UnitPrice.HasValue)));
+        int stale = rows.Count(r => r.Stale);
+        int verify = rows.Count(r => r.Row.Ritual != null && r.Row.Ritual.Verify);
+        DebugLog.Write("Rewards", "Displayed " + rows.Length + " rows. " + priced + " priced, " + stale +
+            " stale, " + (rows.Length - priced - stale - verify) + " unpriced, " + verify + " for Ctrl+C verification.");
+    }
+
+    private static void LogStashRead(StashGrid stash, ExpeditionRow[] rows)
+    {
+        string kind = stash.Kind == "Currency" || stash.Kind == "Essence" || stash.Kind == "Gem" ||
+            stash.Kind == "Runes" ? stash.Kind : "Other";
+        var slot = stash.Cells.FirstOrDefault();
+        int uncertain = rows.Count(r => r.Ritual.Verify);
+        int unreadable = rows.Count(r => r.Ritual.Quantity <= 0);
+        DebugLog.Write("Rewards", kind + " stash detected. " + stash.Cells.Length + " slots" +
+            (slot.IsEmpty ? "" : ", first slot " + slot.Width + "x" + slot.Height + " px") +
+            ". " + rows.Length + " stacks, " + uncertain + " uncertain, " + unreadable + " with unreadable quantity.");
+        if (unreadable > 0)
+            DebugLog.Write("Rewards", "Move tooltips away or increase UI scale and rescan. Hover a stack and press Ctrl+C to verify it.");
+    }
+
     private void ShowRewardPrices(ExpeditionPricing prices)
     {
         HideClipboardNotice();
         rewardLeague = prices.League;
         expeditionRows = prices.Evaluate();
+        SetVerifyShortcut(stashGrid != null || ritualGrid != null);
         desk.Expedition.SetResults(rewardLeague, expeditionRows, stashGrid, groundLoot,
             ritualGrid != null && ritualGrid.IsVendor);
         expeditionOverlay.Present(expeditionArea, expeditionRows, ritualGrid, settings.RitualHighlightEx, stashGrid, groundLoot);
+        LogRewardPrices(expeditionRows);
         RestartVendorLifetime();
     }
 
@@ -257,6 +414,7 @@ internal sealed partial class OverlayApp
         DismissVendor();
         if (closing)
         {
+            DebugLog.Write("Rewards", cancelling ? "Shortcut cancelled the scan." : "Shortcut closed the results.");
             if (cancelling)
                 ExpeditionNotice(source, client, "Scan cancelled");
             return;
@@ -272,6 +430,10 @@ internal sealed partial class OverlayApp
         expeditionRequest = request;
         refreshingReroll = reroll != null;
         var visible = Rectangle.Intersect(client, Screen.FromHandle(source).Bounds);
+        var elapsed = Stopwatch.StartNew();
+        string stage = "screen capture";
+        bool completed = false;
+        Exception error = null;
         string failure = null;
         try
         {
@@ -291,12 +453,17 @@ internal sealed partial class OverlayApp
                     return;
                 // The Tribute header and the last grid columns can extend past
                 // the left panel crop. Rerolls need the same coordinates as F6.
+                stage = "screen capture";
                 using (Bitmap screen = VendorScreenCapture.Capture(visible))
                 {
+                    if (attempt == 0)
+                        DebugLog.Write("Rewards", (reroll == null ? "Captured " : "Ritual refresh captured ") +
+                            screen.Width + "x" + screen.Height + ".");
                     if (!StillInExpedition(revision, source, client))
                         return;
                     if (reroll == null)
                         ExpeditionNotice(source, visible, "Reading items…");
+                    stage = "Ritual detection";
                     board = await Task.Run(() => RitualGrid.Find(screen));
                     if (!StillInExpedition(revision, source, client))
                         return;
@@ -307,22 +474,32 @@ internal sealed partial class OverlayApp
                             Math.Min(visible.Width, visible.Height * 11 / 10 + 20), visible.Height));
                         using (Bitmap frame = screen.Clone(new Rectangle(Point.Empty, region.Size),screen.PixelFormat))
                         {
+                            stage = "stash detection and gem OCR";
                             stash = await StashGrid.FindAnyAsync(frame);
                             if (!StillInExpedition(revision, source, client)) return;
                             if (stash == null)
                             {
+                                DebugLog.Write("Rewards", "No supported stash detected. Checking other panels.");
+                                stage = "vendor detection";
                                 board = await RitualGrid.FindVendorAsync(screen);
                                 if (!StillInExpedition(revision, source, client)) return;
                             }
                             if (stash != null)
+                            {
+                                stashVisibility = StashVisibility.Create(frame, stash);
+                                stage = "stash stack recognition";
                                 rows = await Task.Run(() => StashReader.Read(frame, stash));
+                                LogStashRead(stash, rows);
+                            }
                             else if (board == null)
                             {
+                                stage = "Runeshape OCR";
                                 bool rechecking = false;
                                 rows = await ExpeditionReader.ReadPageAsync(frame, async delegate
                                 {
                                     rechecking = true;
                                     if (!StillInExpedition(revision, source, client)) throw new OperationCanceledException();
+                                    DebugLog.Write("Rewards", "Unclear reward text. Retrying OCR.");
                                     ExpeditionNotice(source, visible, "Rechecking reward text…");
                                     await Task.Delay(260, request.Token);
                                     if (!StillInExpedition(revision, source, client)) throw new OperationCanceledException();
@@ -341,12 +518,16 @@ internal sealed partial class OverlayApp
                         if (board == null && stash == null && rows.Length == 0 && StillInExpedition(revision, source, client))
                         {
                             HideClipboardNotice();
+                            stage = "ground loot OCR";
                             ground = await GroundLoot.ReadAsync(screen, request.Token);
                             if (ground != null) rows = ground.Items;
                         }
                     }
                     if (board != null)
+                    {
+                        stage = board.IsVendor ? "vendor item recognition" : "Ritual item recognition";
                         rows = await Task.Run(() => RitualItem.Read(screen, board));
+                    }
                 }
                 if (reroll == null || reroll.Ready(rows))
                     break;
@@ -386,13 +567,23 @@ internal sealed partial class OverlayApp
             bool empty = rows.Length == 0 ||
                 (board != null && rows.All(r => r.Ritual.Verify || r.Ritual.Unpriced)) ||
                 (board == null && stash == null && ground == null && rows.All(r => r.Text.Length == 0));
+            DebugLog.Write("Rewards", "Finished " + stage + " after " + elapsed.ElapsedMilliseconds + " ms." +
+                (stash == null ? " " + rows.Length + " rows." : "") +
+                (empty ? " No items to price." : " Checking market prices."));
+            stage = "market pricing";
             var prices = empty ? new ExpeditionPricing(desk.Expedition.League, rows) :
                 await ExpeditionPricing.LoadAsync(desk.Expedition.League, rows,
                     desk.Scout, desk.Exchange, request.Token);
             if (!StillInExpedition(revision, source, client))
                 return;
+            stage = "displaying prices";
             stashGrid = stash;
             groundLoot = ground;
+            if (!StashStillVisible())
+            {
+                failure = "Stash changed or closed. Open the tab and scan again.";
+                return;
+            }
             if (ground != null && !GroundStillVisible())
             {
                 failure = "The drops moved. Scan again with the loot labels visible.";
@@ -409,6 +600,8 @@ internal sealed partial class OverlayApp
                     vendorLifetime.Stop();
                     rewardLeague = prices.League;
                     expeditionRows = results;
+                    stage = "gem trade lookup";
+                    DebugLog.Write("Rewards", settings.ExpeditionTradeGems ? "Checking gem listings." : "Gem trade checks disabled.");
                     try
                     {
                         await runeshapeMarket.CheckAsync(prices, results, delegate(string progress)
@@ -422,6 +615,11 @@ internal sealed partial class OverlayApp
                             if (progress == null)
                                 desk.Expedition.SetResults(rewardLeague, results);
                             expeditionOverlay.Present(expeditionArea, results, null, 0, null, null, progress);
+                            if (progress == null)
+                            {
+                                LogRewardPrices(results);
+                                completed = true;
+                            }
                         }, request.Token, settings.ExpeditionTradeGems);
                     }
                     finally
@@ -432,14 +630,27 @@ internal sealed partial class OverlayApp
                 }
             }
             ShowRewardPrices(prices);
+            completed = true;
         }
         catch (OperationCanceledException) { }
-        catch (IOException) { failure = "League data unavailable. Check your league and try again."; }
-        catch (ArgumentException) { failure = "Keep the rewards panel fully visible on one monitor."; }
-        catch (InvalidOperationException) { failure = "Reward scan unavailable. Check windowed mode and English OCR."; }
-        catch (ExternalException) { failure = "Windows could not display reward prices."; }
+        catch (IOException ex) { error = ex; failure = "League data unavailable. Check your league and try again."; }
+        catch (ArgumentException ex) { error = ex; failure = "Keep the rewards panel fully visible on one monitor."; }
+        catch (InvalidOperationException ex) { error = ex; failure = "Reward scan unavailable. Check windowed mode and English OCR."; }
+        catch (ExternalException ex) { error = ex; failure = "Windows could not display reward prices."; }
         finally
         {
+            string duration = " after " + elapsed.ElapsedMilliseconds + " ms.";
+            if (error != null)
+                DebugLog.Error("Rewards", "Failed during " + stage + duration + " " + failure, error);
+            else if (failure != null)
+                DebugLog.Write("Rewards", "Scan stopped" + duration + " " + failure);
+            else if (completed)
+                DebugLog.Write("Rewards", "Scan completed" + duration);
+            else if (request.IsCancellationRequested)
+                DebugLog.Write("Rewards", "Cancelled during " + stage + duration);
+            else
+                DebugLog.Write("Rewards", "Interrupted during " + stage + duration +
+                    " Keep PoE2 focused and its window stationary.");
             if (revision == vendorRevision && !desk.IsDisposed)
             {
                 expeditionRequest = null;

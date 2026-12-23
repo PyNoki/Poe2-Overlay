@@ -64,10 +64,21 @@ internal sealed class PriceFavoritesMarket
         if (failed)
             snapshot = previous == null ? null : previous.LastGood ?? previous;
         if (snapshot == null || snapshot.Data == null)
+        {
+            if (feed == Currency)
+                DebugLog.Write("Market", "Exchange currency prices unavailable. No cached prices.");
             return null;
+        }
         decimal? ex = ConvertPrice(1m, snapshot.Data.core, "exalted");
         decimal? div = ConvertPrice(1m, snapshot.Data.core, "divine");
-        return new MarketSnapshot<Dictionary<string, decimal>>(RewardPrices(snapshot.Data, uniques),
+        var prices = RewardPrices(snapshot.Data, uniques);
+        if (feed == Currency)
+        {
+            string state = failed ? "cached after failed refresh" :
+                snapshot.Stamp.FreshAt(DateTime.UtcNow) ? "fresh" : "stale";
+            DebugLog.Write("Market", "Exchange currency prices=" + prices.Count + " (" + state + ").");
+        }
+        return new MarketSnapshot<Dictionary<string, decimal>>(prices,
             failed ? snapshot.Stamp.FailedRefresh() : snapshot.Stamp, div > 0 ? ex / div : null);
     }
 
@@ -257,9 +268,10 @@ internal sealed class PriceFavoritesMarket
                     return previous;
             }
 
+            string source = feed == Currency ? "Exchange currency" : "Exchange";
             try
             {
-                FeedSnapshot snapshot = Download(url, previous, cancellationToken);
+                FeedSnapshot snapshot = Download(url, previous, cancellationToken, source);
                 lock (cacheLock)
                 {
                     if (!snapshot.CanStore)
@@ -281,6 +293,7 @@ internal sealed class PriceFavoritesMarket
                     using (response)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        DebugLog.Error("Market", source + " HTTP " + (int)response.StatusCode, ex);
                         if ((int)response.StatusCode == 429)
                         {
                             FeedSnapshot limited = FeedSnapshot.Failed("The price source asked Poe2 Overlay to wait before refreshing.");
@@ -294,18 +307,21 @@ internal sealed class PriceFavoritesMarket
                     }
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                if (response == null)
+                    DebugLog.Error("Market", source + " request failed. " + ex.Status, ex);
                 return FeedSnapshot.Failed("The price source could not be reached.");
             }
             catch (ObjectDisposedException) { cancellationToken.ThrowIfCancellationRequested(); throw; }
-            catch (IOException)
+            catch (IOException ex)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                DebugLog.Error("Market", source + " response could not be read.", ex);
                 return FeedSnapshot.Failed("The price source returned unreadable data.");
             }
         }, cancellationToken);
     }
 
-    private static FeedSnapshot Download(string url, FeedSnapshot previous, CancellationToken cancellationToken)
+    private static FeedSnapshot Download(string url, FeedSnapshot previous, CancellationToken cancellationToken, string source)
     {
         var request = (HttpWebRequest)WebRequest.Create(url);
         request.UserAgent = AppInfo.UserAgent;
@@ -320,6 +336,7 @@ internal sealed class PriceFavoritesMarket
         using (cancellationToken.Register(request.Abort))
         using (HttpWebResponse response = GetResponse(request))
         {
+            DebugLog.Write("Market", source + " HTTP " + (int)response.StatusCode);
             DateTime now = DateTime.UtcNow;
             string cacheControl = response.Headers[HttpResponseHeader.CacheControl] ?? "";
             bool canStore = !HasCacheDirective(cacheControl, "no-store");

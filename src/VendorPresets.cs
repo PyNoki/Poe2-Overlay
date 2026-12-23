@@ -28,7 +28,9 @@ public sealed class ShopSettings
     public bool PriceFavoritesInitialized { get; set; }
     public TradeChatSettings ChatSeller { get; set; }
     public InfusionSettings Infusions { get; set; }
-    public bool ExpeditionF6 { get; set; }
+    public bool ExpeditionF6 { get; set; } // Keep the original XML name for the unmodified scan key.
+    public string ScanKey { get; set; }
+    public string VerifyKey { get; set; }
     public bool ExpeditionTradeGems { get; set; }
     public decimal RitualHighlightEx { get; set; }
     public List<ExpeditionPrice> ExpeditionPrices { get; set; }
@@ -42,6 +44,8 @@ public sealed class ShopSettings
         ChatSeller = new TradeChatSettings();
         Infusions = new InfusionSettings();
         ExpeditionF6 = true;
+        ScanKey = OverlayShortcuts.DefaultScan;
+        VerifyKey = OverlayShortcuts.DefaultVerify;
         ExpeditionTradeGems = true;
         RitualHighlightEx = 5m;
         ExpeditionPrices = new List<ExpeditionPrice>();
@@ -68,6 +72,7 @@ public sealed class ShopSettings
         using (FileStream file = File.OpenRead(path))
         {
             var settings = (ShopSettings)Serializer.Deserialize(file);
+            OverlayShortcuts.Normalize(settings);
             settings.InitializePriceFavorites();
             return settings;
         }

@@ -11,10 +11,13 @@ internal static class SellerChatSubmit
     private const ushort LeftControl = 0xA2;
     private const ushort V = 0x56;
     private const ushort A = 0x41;
+    private const ushort C = 0x43;
     private const int OpenChatMilliseconds = 70;
     private const int ControlLeadMilliseconds = 15;
     private const int ReleaseTimeoutMilliseconds = 1000;
     private static readonly int[] HeldKeys = { Enter, Backspace, A, V, 0x11, 0x10, 0x12, 0x1B, 0x5B, 0x5C };
+    private static readonly int[] CopyConflicts = { C, (int)Keys.ShiftKey, (int)Keys.Menu,
+        (int)Keys.LWin, (int)Keys.RWin, (int)Keys.RControlKey };
     private static readonly int InputSize = Marshal.SizeOf(typeof(Input));
 
     internal static async Task<string> PasteDraftAsync(string text, Func<bool> targetStillFocused)
@@ -70,10 +73,24 @@ internal static class SellerChatSubmit
         return null;
     }
 
+    internal static async Task<bool> CopyItemAsync(IntPtr window, Func<bool> targetStillFocused, uint sequence)
+    {
+        if (sequence == 0 || !IsFocused(window, targetStillFocused))
+            return false;
+        IntPtr layout = WindowKeyboardLayout(window);
+        if (layout == IntPtr.Zero)
+            return false;
+        uint control = MapVirtualKeyEx(LeftControl, 4, layout);
+        uint copy = MapVirtualKeyEx(C, 4, layout);
+        return control != 0 && copy != 0 &&
+            await ControlShortcutAsync(window, targetStillFocused, control, copy, sequence, copyItem: true);
+    }
+
     private static async Task<bool> ControlShortcutAsync(IntPtr window, Func<bool> focused,
-        uint control, uint key, uint sequence)
+        uint control, uint key, uint sequence, bool copyItem = false)
     {
         if (!IsFocused(window, focused) || GetClipboardSequenceNumber() != sequence ||
+            (copyItem && (AnyKeyHeld(CopyConflicts) || (GetAsyncKeyState(LeftControl) & 0x8000) != 0)) ||
             !SendKey(control, false))
             return false;
         bool released;
@@ -81,7 +98,9 @@ internal static class SellerChatSubmit
         {
             // PoE2 needs to see Ctrl before the letter, even when chat is busy.
             await Task.Delay(ControlLeadMilliseconds);
-            if (!IsFocused(window, focused) || GetClipboardSequenceNumber() != sequence || !TapKey(key))
+            if (!IsFocused(window, focused) || GetClipboardSequenceNumber() != sequence ||
+                (copyItem && (AnyKeyHeld(CopyConflicts) || (GetAsyncKeyState(LeftControl) & 0x8000) == 0)) ||
+                !TapKey(key))
                 return false;
             await Task.Delay(ControlLeadMilliseconds);
         }
@@ -89,7 +108,8 @@ internal static class SellerChatSubmit
         {
             released = SendKey(control, true);
         }
-        return released && IsFocused(window, focused) && GetClipboardSequenceNumber() == sequence;
+        // Copy expects a fresh clipboard value. The slot reader checks it after the shortcut.
+        return released && IsFocused(window, focused) && (copyItem || GetClipboardSequenceNumber() == sequence);
     }
 
     internal static async Task<string> PressEnterAsync(Func<bool> targetStillFocused)
@@ -150,9 +170,9 @@ internal static class SellerChatSubmit
         return window != IntPtr.Zero && targetStillFocused() && GetForegroundWindow() == window;
     }
 
-    private static bool AnyKeyHeld()
+    private static bool AnyKeyHeld(int[] keys = null)
     {
-        foreach (int key in HeldKeys)
+        foreach (int key in keys ?? HeldKeys)
         {
             if ((GetAsyncKeyState(key) & 0x8000) != 0)
                 return true;

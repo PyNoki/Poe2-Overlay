@@ -2,6 +2,10 @@
 
 Run `.\Tests\RunTests.ps1` from the root directory for the automated suite. The screenshot examples below use your own local captures. These images are optional and are excluded from the repository.
 
+The settings tests cover shortcut conflicts, saved preferences, log retention, exception privacy and verification guards. The stash tests compare the original grid to the same grid with badges, a closed panel and a changed tab. The optional `--tabs` replay checks the same behavior on real panels.
+
+For a live smoke test, set the scan key to F8 and verify key to F9. Try both F8 and Ctrl+Alt+F8 in separate scans. Wait for prices, hover a stack and press F9 once, then test native Ctrl+C. Change tabs during pricing and after results appear. Close the stash and confirm the badges and summary disappear. Check **Debug Log** for the registered keys, scan results and verification events. Restore your preferred keys afterward.
+
 The offline update tests simulate GitHub responses, corrupt downloads, cancellations and installer launches. The Windows release workflow separately runs the installer on a clean runner. It checks that setup waits for the overlay to exit, reopens it on a user-initiated update and preserves the settings file.
 
 For an offline Ritual check, run `.\Build.ps1 -RitualTest` and then `.\Tests\RitualTest.exe`. Pass a game screenshot as the first argument to print recognized positions, quantities and names. The build embeds `Ritual.idx`, which stores matching data and labels without prices or source images. To update the index, compile `Tools\BuildRitualIndex.cs` with `src\RitualIcons.cs` and references to System.Drawing and System.Web.Extensions. Its arguments are the Scout Items JSON file, the folder of PNG references named by item ID and the output index path.

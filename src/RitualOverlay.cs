@@ -17,7 +17,7 @@ internal static class RitualOverlay
     private static readonly Color Parchment = Color.FromArgb(255, 241, 209);
 
     internal static Bitmap Render(Size client, Rectangle grid, ExpeditionResult[] rows, decimal minimum,
-        out Rectangle frame, bool vendor = false)
+        out Rectangle frame, bool vendor = false, string verifyKey = "Ctrl+C")
     {
         float scale = Math.Max(.62f, Math.Min(2.5f, grid.Width / 792f));
         int gap = (int)Math.Ceiling(9 * scale);
@@ -68,7 +68,7 @@ internal static class RitualOverlay
                     }
                     Corners(g, rect, tone, 10 * scale, 3 * scale);
                 }
-                string text = result.Stale ? "STALE" : result.Checking ? "…" : verify ? "Ctrl+C" :
+                string text = result.Stale ? "STALE" : result.Checking ? "…" : verify ? verifyKey :
                     result.Total.HasValue ? Format(result, true) : vendor && result.Row.Ritual.Unpriced ? "Inspect" : "No price";
                 Font use = text.Length > 6 || !result.Total.HasValue ? small : label;
                 float w = Math.Min(bounds.Width - 4 * scale, Math.Max(38 * scale, g.MeasureString(text, use).Width + 8 * scale));
@@ -85,13 +85,13 @@ internal static class RitualOverlay
                 }
             }
             if (!card.IsEmpty)
-                Card(g, card, rows, highlights, fresh.Length, scale, vendor);
+                Card(g, card, rows, highlights, fresh.Length, scale, vendor, verifyKey);
         }
         return image;
     }
 
     private static void Card(Graphics g, Rectangle card, ExpeditionResult[] all, ExpeditionResult[] choices,
-        int priced, float scale, bool vendor)
+        int priced, float scale, bool vendor, string verifyKey)
     {
         var state = g.Save();
         g.TranslateTransform(card.X, card.Y);
@@ -155,13 +155,13 @@ internal static class RitualOverlay
         {
             Text(g, vendor && all.Length == 0 ? "No stock detected" :
                 priced == 0 ? "No fresh prices" : "One priced reward", 18, 47, 315, 40, 20, true, Parchment);
-            Text(g, vendor ? "Hover an item and copy it to check." : "Check individual rewards before choosing.",
+            Text(g, vendor ? "Hover an item and press " + verifyKey + " to check." : "Check individual rewards before choosing.",
                 18, 85, 315, 31, 14, false, Quiet);
         }
         string notice = stale > 0 ? stale + " stale" : verify > 0 ? verify + " to verify" :
             priced < all.Length ? (all.Length - priced) + " unpriced" : vendor ? "Cost excluded" : "Stack values";
         Text(g, notice, 18, h - 37, 115, 30, 13, false, stale > 0 ? Amber : verify > 0 ? Lilac : Quiet);
-        Text(g, "Hover + Ctrl+C to verify", 134, h - 37, 200, 30, 13, false, Quiet, true);
+        Text(g, "Hover + " + verifyKey + " to verify", 134, h - 37, 200, 30, 13, false, Quiet, true);
         g.Restore(state);
     }
 

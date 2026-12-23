@@ -28,12 +28,24 @@ internal sealed class SettingsPanel : UserControl
     {
         Name = "UpdateProgress", AccessibleName = "Download progress", Dock = DockStyle.Top, Height = 8, Visible = false
     };
+    private readonly ComboBox scanKey = KeyPicker("ScanKey", "Scan stash and rewards");
+    private readonly ComboBox verifyKey = KeyPicker("VerifyKey", "Verify scanned slot");
+    private readonly CheckBox plainScan = new CheckBox
+    {
+        Name = "PlainScanKey", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(14, 3, 3, 3)
+    };
+    private readonly Label shortcutHint = new Label
+    {
+        Name = "ShortcutHint", AutoSize = true, Margin = new Padding(3, 4, 3, 6)
+    };
+    private bool refreshingShortcuts;
     private CancellationTokenSource pending;
     private Version available;
     private bool automaticCheck;
     private bool installing;
     public event Action<Version, bool> UpdateAvailable;
     public event Action UpdateStarted;
+    public event Action ShortcutsChanged;
 
     public SettingsPanel(ShopSettings settings, Func<bool> save, Func<CancellationToken, Task<Version>> check,
         Func<Version, IProgress<int>, CancellationToken, Task<UpdatePackage>> download = null, Action<UpdatePackage> install = null)
@@ -81,19 +93,110 @@ internal sealed class SettingsPanel : UserControl
         layout.Controls.Add(actions);
         var hint = new Label
         {
-            AutoSize = true, Margin = new Padding(3, 6, 3, 12), ForeColor = Color.FromArgb(76, 93, 112),
+            AutoSize = true, Margin = new Padding(3, 6, 3, 6), ForeColor = Color.FromArgb(76, 93, 112),
             Text = "Update now downloads and verifies the installer. The overlay closes for setup, then reopens here with your settings."
         };
         layout.Controls.Add(hint);
+        layout.Controls.Add(Heading("Game shortcuts"));
+        layout.Controls.Add(ShortcutControls());
+        layout.Controls.Add(shortcutHint);
         layout.Controls.Add(Heading("Window and preferences"));
-        layout.Controls.Add(Preference("CloseToTray", "Keep running in the system tray when I close the window",
+        var window = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
+        window.Controls.Add(Preference("CloseToTray", "Keep running in the system tray when I close the window",
             () => settings.CloseToTray, value => settings.CloseToTray = value, null));
-        layout.Controls.Add(Link("Open settings folder", AppInfo.DataDirectory));
+        window.Controls.Add(Link("Open settings folder", AppInfo.DataDirectory));
+        layout.Controls.Add(window);
         Resize += delegate
         {
-            hint.MaximumSize = status.MaximumSize = new Size(Math.Max(150, ClientSize.Width - 60), 0);
+            hint.MaximumSize = status.MaximumSize = shortcutHint.MaximumSize = new Size(Math.Max(150, ClientSize.Width - 60), 0);
         };
         timer.Tick += async delegate { await CheckAsync(true); };
+    }
+
+    private static ComboBox KeyPicker(string name, string description)
+    {
+        return new ComboBox
+        {
+            Name = name, AccessibleName = description, DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 90, Anchor = AnchorStyles.Left, MaxDropDownItems = 11
+        };
+    }
+
+    private FlowLayoutPanel ShortcutControls()
+    {
+        var row = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
+        row.Controls.Add(new Label { Text = "Scan stash and rewards", AutoSize = true, Anchor = AnchorStyles.Left });
+        row.Controls.Add(scanKey);
+        row.Controls.Add(new Label
+        {
+            Text = "Verify slot", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(14, 3, 3, 3)
+        });
+        row.Controls.Add(verifyKey);
+        row.Controls.Add(plainScan);
+        foreach (Keys key in OverlayShortcuts.FunctionKeys)
+            scanKey.Items.Add(key.ToString());
+        ShowShortcuts();
+        scanKey.SelectedIndexChanged += ChangeShortcut;
+        verifyKey.SelectedIndexChanged += ChangeShortcut;
+        plainScan.CheckedChanged += ChangeShortcut;
+        return row;
+    }
+
+    private void ShowShortcuts(string warning = null)
+    {
+        refreshingShortcuts = true;
+        try
+        {
+            scanKey.SelectedItem = settings.ScanKey;
+            if (verifyKey.Items.Count == 0 || verifyKey.Items.Contains(settings.ScanKey))
+            {
+                verifyKey.Items.Clear();
+                verifyKey.Items.Add(OverlayShortcuts.DefaultVerify);
+                foreach (string key in scanKey.Items)
+                    if (key != settings.ScanKey) verifyKey.Items.Add(key);
+            }
+            verifyKey.SelectedItem = settings.VerifyKey;
+            plainScan.Text = "Use " + settings.ScanKey + " without Ctrl+Alt";
+            plainScan.Checked = settings.ExpeditionF6;
+            shortcutHint.ForeColor = warning == null ? Color.FromArgb(76, 93, 112) : Color.Firebrick;
+            string verify = settings.VerifyKey == OverlayShortcuts.DefaultVerify ? "An optional verify key" : settings.VerifyKey;
+            shortcutHint.Text = warning ?? ("Ctrl+Alt+" + settings.ScanKey + " scans with either setting. F5 is for vendor filters." +
+                Environment.NewLine + verify + " sends Ctrl+C once, only over a scanned slot. Ctrl+C still works directly.");
+        }
+        finally { refreshingShortcuts = false; }
+    }
+
+    private void ChangeShortcut(object sender, EventArgs e)
+    {
+        if (refreshingShortcuts) return;
+        string scan = (string)scanKey.SelectedItem;
+        string verify = (string)verifyKey.SelectedItem;
+        if (scan == null || verify == null)
+        {
+            ShowShortcuts();
+            return;
+        }
+        if (scan == verify)
+        {
+            ShowShortcuts(scan + " already verifies a slot. Change Verify slot first to use " + scan + " for scanning.");
+            return;
+        }
+        string previousScan = settings.ScanKey, previousVerify = settings.VerifyKey;
+        bool previousPlain = settings.ExpeditionF6;
+        if (scan == previousScan && verify == previousVerify && plainScan.Checked == previousPlain) return;
+        settings.ScanKey = scan;
+        settings.VerifyKey = verify;
+        settings.ExpeditionF6 = plainScan.Checked;
+        if (!save())
+        {
+            settings.ScanKey = previousScan;
+            settings.VerifyKey = previousVerify;
+            settings.ExpeditionF6 = previousPlain;
+            ShowShortcuts("Could not save shortcuts. Your previous keys are still in use.");
+            return;
+        }
+        ShowShortcuts();
+        if (ShortcutsChanged != null) ShortcutsChanged();
     }
 
     private static Label Heading(string text)

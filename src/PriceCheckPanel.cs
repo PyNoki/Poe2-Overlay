@@ -310,16 +310,21 @@ internal sealed class PriceCheckPanel : UserControl
         {
             if (!Poe2ClipboardItem.TryParse(Clipboard.GetText(TextDataFormat.UnicodeText), out parsed))
             {
+                DebugLog.Write("Price check", "No recognizable copied item. Hover an item and press Ctrl+C first.");
                 ClearItem("No PoE2 item found. Hover an item and press Ctrl+C before reading it here.");
                 return;
             }
         }
-        catch (ExternalException)
+        catch (ExternalException ex)
         {
+            DebugLog.Error("Price check", "Clipboard read failed.", ex);
             ClearItem("The clipboard is busy. Try Read copied item again.");
             return;
         }
         item = parsed;
+        DebugLog.Write("Price check", item.HasMarketEstimate
+            ? "Copied item recognized. Checking league and price."
+            : "Copied item recognized. This item requires manual trade comparison.");
         tradeLeague = null;
         openTrade.Enabled = true;
         copyTerm.Enabled = true;
@@ -454,6 +459,7 @@ internal sealed class PriceCheckPanel : UserControl
             MarketLeague league = MarketLeague.Pick(refreshedLeagues, chosenLeague);
             if (league == null)
             {
+                DebugLog.Write("Price check", "No matching trade league. Available leagues=" + refreshedLeagues.Length);
                 if (checkedItem.HasMarketEstimate)
                     price.Text = "Choose a listed trade league";
                 status.Text = "POE2 Scout could not find this league.";
@@ -468,6 +474,7 @@ internal sealed class PriceCheckPanel : UserControl
                 return;
             if (estimate.Item == null)
             {
+                DebugLog.Write("Price check", "No single exact price match.");
                 price.Text = "No exact estimate";
                 status.Text = estimate.Message;
                 return;
@@ -480,9 +487,11 @@ internal sealed class PriceCheckPanel : UserControl
                 price.Text += "  |  " + FormatPrice(estimate.Item.CurrentPrice * checkedItem.StackCount) + " for stack";
             status.Text = "POE2 Scout estimate for " + league.Value + "." +
                 (checkedItem.IsUnique ? " Compare rolls and sockets before trading." : "");
+            DebugLog.Write("Price check", "Estimate displayed.");
         }
         catch (OperationCanceledException)
         {
+            DebugLog.Write("Price check", "Lookup cancelled.");
             if (lookup == request && IsCurrentRequest(checkedItem, chosenLeague))
             {
                 price.Text = "Lookup cancelled";
@@ -491,6 +500,7 @@ internal sealed class PriceCheckPanel : UserControl
         }
         catch (IOException)
         {
+            DebugLog.Write("Price check", "Scout lookup unavailable.");
             if (IsCurrentRequest(checkedItem, chosenLeague) && checkedItem.HasMarketEstimate)
             {
                 price.Text = "Market estimate unavailable";

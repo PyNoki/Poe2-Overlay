@@ -186,7 +186,10 @@ internal sealed class ScoutMarket
                     {
                         CacheEntry last;
                         if (cache.TryGetValue(marketUrl, out last))
+                        {
+                            DebugLog.Write("Market", "Scout refresh failed. Using stale cached prices.");
                             return new MarketSnapshot<MarketItem[]>((MarketItem[])last.Data, last.Stamp.FailedRefresh());
+                        }
                     }
                 }
                 throw;
@@ -244,17 +247,28 @@ internal sealed class ScoutMarket
     {
         // Abort may surface as a transport error, including during a stream read.
         // A deliberate cancellation must not become a failed or stale quote.
-        try { return ReadSnapshot<T>(url, token, expedition); }
-        catch (IOException) { token.ThrowIfCancellationRequested(); throw; }
+        string source = url == Api ? "Scout leagues" : "Scout items";
+        try { return ReadSnapshot<T>(url, token, expedition, source); }
+        catch (IOException ex)
+        {
+            token.ThrowIfCancellationRequested();
+            DebugLog.Error("Market", source + " response could not be read.", ex);
+            throw;
+        }
         catch (ObjectDisposedException) { token.ThrowIfCancellationRequested(); throw; }
         catch (WebException ex)
         {
-            token.ThrowIfCancellationRequested();
+            using (var response = ex.Response as HttpWebResponse)
+            {
+                token.ThrowIfCancellationRequested();
+                DebugLog.Error("Market", source +
+                    (response == null ? " request failed. " + ex.Status : " HTTP " + (int)response.StatusCode), ex);
+            }
             throw new IOException("POE2 Scout could not complete the download.", ex);
         }
     }
 
-    private MarketSnapshot<T> ReadSnapshot<T>(string url, CancellationToken token, bool expedition) where T : class
+    private MarketSnapshot<T> ReadSnapshot<T>(string url, CancellationToken token, bool expedition, string source) where T : class
     {
         lock (cacheLock)
         {
@@ -278,6 +292,7 @@ internal sealed class ScoutMarket
             using (token.Register(request.Abort))
             using (HttpWebResponse response = GetResponse(request))
             {
+                DebugLog.Write("Market", source + " HTTP " + (int)response.StatusCode);
                 now = DateTime.UtcNow;
                 bool unchanged = response.StatusCode == HttpStatusCode.NotModified && previous != null;
                 string etag = response.Headers[HttpResponseHeader.ETag];
@@ -333,9 +348,7 @@ internal sealed class ScoutMarket
             var response = ex.Response as HttpWebResponse;
             if (response != null && response.StatusCode == HttpStatusCode.NotModified)
                 return response;
-            if (response != null)
-                response.Dispose();
-            throw new IOException("POE2 Scout could not be reached.", ex);
+            throw; // Get logs the request failure and disposes the response.
         }
     }
 

@@ -17,17 +17,94 @@ internal static class SettingsTest
         string path = Path.Combine(root, "profile", "settings.xml");
         var fresh = ShopSettings.LoadProfile(path, root);
         Check(fresh.CheckForUpdates && fresh.CloseToTray && fresh.Presets.Count > 0, "First run");
-        const string xml = "<ShopSettings><League>Example</League><ShowGameButton>true</ShowGameButton></ShopSettings>";
+        Check(fresh.ScanKey == "F6" && fresh.VerifyKey == "Ctrl+C" &&
+            OverlayShortcuts.ScanLabel(fresh) == "F6 or Ctrl+Alt+F6", "Default game shortcuts");
+        const string xml = "<ShopSettings><League>Example</League><ShowGameButton>true</ShowGameButton>" +
+            "<ExpeditionF6>false</ExpeditionF6></ShopSettings>";
         File.WriteAllText(legacy, xml);
         var migrated = ShopSettings.LoadProfile(path, root);
         Check(migrated.CheckForUpdates && migrated.CloseToTray && migrated.ShowGameButton &&
             migrated.League == "Example" && File.ReadAllText(path) == xml, "Legacy migration");
+        Check(!migrated.ExpeditionF6 && migrated.ScanKey == "F6" && migrated.VerifyKey == "Ctrl+C" &&
+            OverlayShortcuts.ScanLabel(migrated) == "Ctrl+Alt+F6", "Legacy profile re-enabled plain F6");
         migrated.CheckForUpdates = migrated.CloseToTray = false;
         migrated.League = "New";
+        migrated.ScanKey = "F11";
+        migrated.VerifyKey = "F1";
         migrated.Save(path);
         var saved = ShopSettings.LoadProfile(path, root);
         Check(!saved.CheckForUpdates && !saved.CloseToTray && saved.League == "New" &&
             File.ReadAllText(legacy) == xml, "New settings take priority and preserve original");
+        Check(!saved.ExpeditionF6 && saved.ScanKey == "F11" && saved.VerifyKey == "F1" &&
+            OverlayShortcuts.ScanLabel(saved) == "Ctrl+Alt+F11", "Shortcut round trip");
+    }
+
+    private static void InvalidShortcuts(string root)
+    {
+        foreach (string invalid in new[] { null, "", "F5", "F12", "112", "Ctrl+C", "Alt+F1", "F1, F2", "A" })
+            Check(OverlayShortcuts.FunctionKey(invalid) == Keys.None, "Accepted invalid function key " + invalid);
+        string path = Path.Combine(root, "shortcuts.xml");
+        const string format = "<ShopSettings><ScanKey>{0}</ScanKey><VerifyKey>{1}</VerifyKey></ShopSettings>";
+        File.WriteAllText(path, String.Format(format, "F5", "Alt+F1"));
+        var invalidKeys = ShopSettings.Load(path);
+        Check(invalidKeys.ScanKey == "F6" && invalidKeys.VerifyKey == "Ctrl+C", "Invalid profile shortcuts");
+        File.WriteAllText(path, String.Format(format, " f9 ", "F9"));
+        var duplicate = ShopSettings.Load(path);
+        Check(duplicate.ScanKey == "F9" && duplicate.VerifyKey == "Ctrl+C", "Duplicate after normalization");
+        File.WriteAllText(path, String.Format(format, "F12", "F6"));
+        var fallback = ShopSettings.Load(path);
+        Check(fallback.ScanKey == "F6" && fallback.VerifyKey == "Ctrl+C", "Collision with fallback scan key");
+    }
+
+    private static void Shortcuts()
+    {
+        var settings = ShopSettings.CreateDefault();
+        int saves = 0, changes = 0;
+        bool canSave = true;
+        using (var panel = new SettingsPanel(settings, () => { saves++; return canSave; },
+            token => Task.FromResult<Version>(null)))
+        {
+            panel.ShortcutsChanged += delegate { changes++; };
+            var scan = (ComboBox)panel.Controls.Find("ScanKey", true)[0];
+            var verify = (ComboBox)panel.Controls.Find("VerifyKey", true)[0];
+            var plain = (CheckBox)panel.Controls.Find("PlainScanKey", true)[0];
+            var hint = panel.Controls.Find("ShortcutHint", true)[0];
+            Check(saves == 0 && (string)scan.SelectedItem == "F6" && (string)verify.SelectedItem == "Ctrl+C" &&
+                plain.Checked && hint.Text.Contains("Ctrl+Alt+F6") && hint.Text.Contains("F5"), "Initial shortcut controls");
+            Check(scan.DropDownStyle == ComboBoxStyle.DropDownList && verify.DropDownStyle == ComboBoxStyle.DropDownList &&
+                scan.Items.Count == 10 && verify.Items.Count == 10, "Shortcut pickers must only allow supported choices");
+            foreach (Keys key in new[] { Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F6, Keys.F7, Keys.F8, Keys.F9, Keys.F10, Keys.F11 })
+                Check(OverlayShortcuts.FunctionKey(key.ToString()) == key && scan.Items.Contains(key.ToString()) &&
+                    verify.Items.Contains(key.ToString()) == (key != Keys.F6), "Shortcut choice " + key);
+
+            scan.SelectedItem = "F8";
+            Check(settings.ScanKey == "F8" && plain.Text.Contains("F8") && verify.Items.Contains("F6") &&
+                !verify.Items.Contains("F8") && OverlayShortcuts.ScanLabel(settings) == "F8 or Ctrl+Alt+F8",
+                "Scan change did not update verification choices and hints");
+            verify.SelectedItem = "F6";
+            Check(settings.VerifyKey == "F6" && hint.Text.Contains("F6") && hint.Text.Contains("Ctrl+C") &&
+                hint.Text.Contains("scanned slot"), "Verification hint");
+            scan.SelectedItem = "F6";
+            Check(saves == 2 && changes == 2 && settings.ScanKey == "F8" && (string)scan.SelectedItem == "F8" &&
+                settings.VerifyKey == "F6" && hint.Text.Contains("already"), "Shortcut conflict was silently accepted");
+            plain.Checked = false;
+            Check(!settings.ExpeditionF6 && !verify.Items.Contains("F8") && hint.Text.Contains("Ctrl+Alt+F8") &&
+                OverlayShortcuts.ScanLabel(settings) == "Ctrl+Alt+F8" && saves == 3 && changes == 3,
+                "Disabling the plain key must keep the alternate scan shortcut");
+
+            canSave = false;
+            scan.SelectedItem = "F9";
+            verify.SelectedItem = "F10";
+            plain.Checked = true;
+            Check(saves == 6 && changes == 3 && hint.Text.Contains("Could not save") &&
+                settings.ScanKey == "F8" && settings.VerifyKey == "F6" && !settings.ExpeditionF6 &&
+                (string)scan.SelectedItem == "F8" && (string)verify.SelectedItem == "F6" && !plain.Checked &&
+                !verify.Items.Contains("F8") && verify.Items.Contains("F9"), "Failed shortcut saves must roll back");
+            canSave = true;
+            verify.SelectedItem = "Ctrl+C";
+            Check(settings.VerifyKey == "Ctrl+C" && saves == 7 && changes == 4 &&
+                hint.Text.Contains("Ctrl+Alt+F8"), "Returning to native verification after a failed save");
+        }
     }
 
     private static void Updates()
@@ -204,11 +281,14 @@ internal static class SettingsTest
         try
         {
             Profile(root);
+            DebugLogTest.Run();
+            InvalidShortcuts(root);
+            Shortcuts();
             Updates();
             Cancellation();
             UpdateButton(root);
             CancelOnDispose(root);
-            Console.WriteLine("PASS  Preferences, migration, update notices, opt-out, download, cancellation and install handoff.");
+            Console.WriteLine("PASS  Preferences, migration, shortcuts, update notices, opt-out, download, cancellation and install handoff.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
