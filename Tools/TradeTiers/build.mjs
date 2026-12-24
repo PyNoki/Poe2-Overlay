@@ -12,7 +12,7 @@ const data = JSON.parse(await read('../../src/Resources/CraftData.json'));
 // entire record, preserving pool-specific ranks, hybrid lines and sources.
 const rows = [], seen = new Map();
 function record(m, source = 'Explicit') {
-  assert(m && m.text && m.family && m.tier > 0 && m.side);
+  assert(m && m.text && m.family && m.tier > 0 && ['prefix','suffix'].includes(m.side));
   const entry = [m.family, m.tier, m.text, m.name, m.level, m.groups, m.side, source];
   const key = JSON.stringify(entry);
   if (!seen.has(key)) seen.set(key, rows.push(entry) - 1);
@@ -33,8 +33,8 @@ const header = [
   '// ==UserScript==',
   '// @name         PoE2 Trade Tiers',
   '// @namespace    https://github.com/PyNoki/Poe2-Overlay',
-  '// @version      1.1.0',
-  '// @description  Set affix tiers for one stat, a group or all groups in English PoE2 trade filters. All tier data is included.',
+  '// @version      1.2.0',
+  '// @description  See prefix, suffix or both and set tiers for one stat, a group or all groups in English PoE2 trade filters. All tier data is included.',
   '// @match        https://pathofexile2.com/trade/*',
   '// @match        https://www.pathofexile2.com/trade/*',
   '// @match        https://pathofexile.com/trade2/*',

@@ -84,6 +84,7 @@ async function check() {
   const assert=(v,msg)=>{ if (!v) throw Error(msg); };
   const click=sel=>document.querySelector(sel).click();
   const open=id=>click('#'+id+' .p2tt-open');
+  const side=id=>el(id).querySelector('.p2tt-side')?.textContent;
   const choose=n=>click('.p2tt-choice:nth-child('+n+')');
   const values=id=>[...el(id).querySelectorAll('.minmax')].map(i=>i.dataset.committed||'').join('/');
   const bulk=cls=>el('countRows').querySelector('.p2tt-'+cls);
@@ -96,6 +97,7 @@ async function check() {
   const damages=()=>['fire','cold','lightning'].map(values).join(' ');
   await frame();
   assert(document.querySelectorAll('.p2tt-open').length===4&&!el('total').querySelector('.p2tt-slot'),'COUNT header');
+  assert(side('fire')==='P'&&side('local')==='S','affix side before choosing gear');
   // Adding a stat mutates the second bar without an input/change event.
   open('fire');click('.p2tt-group');choose(1);
   await frame();
@@ -153,6 +155,7 @@ async function check() {
   el('category').textContent='One-Handed Sword';
   await frame();
   assert(document.querySelectorAll('.p2tt-open').length===6,'all six rows keep a picker');
+  assert(!side('speed')&&side('local')==='S','other gear preview has no misleading badge');
   open('speed');
   assert(document.querySelector('.p2tt-warning')?.textContent.includes('Attack Speed (Local)'),'global speed mismatch');
   assert(document.querySelector('.p2tt-choice b').textContent==='14 – 16','keep global values separate');
@@ -232,7 +235,27 @@ async function check() {
   await frame();
   assert(el('secondCold').querySelectorAll('.p2tt-open').length===1,'full panel remount');
   assert(document.querySelectorAll('.p2tt-bulk').length===2,'no duplicate group controls');
-  result.textContent='PASS · Bulk T1, other tiers, gear selection, all groups, manual edits, Undo, COUNT and weight, dynamic filters, scope and remount.';
+  el('base').textContent='';
+  el('category').textContent='Ring';
+  row('stats','rarity','#% increased Rarity of Items found');
+  row('countRows','projectile','# to Level of all Projectile Skills');
+  await frame();
+  assert(side('rarity')==='B'&&!side('projectile'),'ring rarity rolls on both sides');
+  open('rarity');click('.p2tt-group');choose(1);
+  await frame();
+  assert(side('rarity')==='B','choosing a range does not restrict the affix side');
+  el('category').textContent='Gloves';
+  row('stats','flatCold','Adds # to # Cold Damage to Attacks');
+  row('stats','flatFire','Adds # to # Fire Damage to Attacks');
+  row('stats','percentProjectile','#% increased Projectile Damage');
+  await frame();
+  assert(['projectile','rarity','flatCold','flatFire','percentProjectile'].map(side).join('')==='SSPPP','glove affix badges');
+  assert(el('projectile').querySelector('.p2tt-side').title.includes("Kolr's Hunt"),'augment requirement');
+  assert(el('rarity').querySelector('.p2tt-open').getAttribute('aria-label').includes('Suffix'),'accessible side');
+  el('flatCold').querySelector('.filter-title span').textContent='#% increased Attack Speed';
+  await frame();
+  assert(side('flatCold')==='S'&&el('flatCold').querySelectorAll('.p2tt-side').length===1,'recycled row gets one updated badge');
+  result.textContent='PASS · Affix badges, bulk T1, other tiers, gear selection, all groups, manual edits, Undo, COUNT and weight, dynamic filters, scope and remount.';
 }
 if(location.hash==='#test')check().catch(error=>{el('report').textContent='FAIL '+error.stack;throw error;});
 </script>

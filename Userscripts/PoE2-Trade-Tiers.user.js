@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         PoE2 Trade Tiers
 // @namespace    https://github.com/PyNoki/Poe2-Overlay
-// @version      1.1.0
-// @description  Set affix tiers for one stat, a group or all groups in English PoE2 trade filters. All tier data is included.
+// @version      1.2.0
+// @description  See prefix, suffix or both and set tiers for one stat, a group or all groups in English PoE2 trade filters. All tier data is included.
 // @match        https://pathofexile2.com/trade/*
 // @match        https://www.pathofexile2.com/trade/*
 // @match        https://pathofexile.com/trade2/*
@@ -232,6 +232,10 @@ const style=document.createElement('style');
 style.id='p2tt-style';
 style.textContent=`
 .p2tt-slot{display:table-cell!important;width:1%!important;padding-left:3px;white-space:nowrap;vertical-align:middle}
+.p2tt-slot>.p2tt-side,.p2tt-slot>.p2tt-open{vertical-align:middle}
+.p2tt-slot>.p2tt-side{display:inline-block;box-sizing:border-box;width:22px;margin-right:4px;text-align:center;font:700 12px/20px "Segoe UI",sans-serif;border:1px solid #396775;border-radius:3px;background:#10262e;color:#9fe6fa;cursor:help}
+.p2tt-slot>.p2tt-side[data-side=S]{background:#251d35;border-color:#615081;color:#dcc2ff}
+.p2tt-slot>.p2tt-side[data-side=B]{background:#302613;border-color:#846933;color:#ffda86}
 .p2tt-slot>.p2tt-open{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:60px;height:30px;margin:0;padding:0 7px;background:#1e2124;border:1px solid #655638;border-radius:2px;cursor:pointer;color:#eed19a;font:600 12px/1 "Segoe UI",sans-serif}
 .p2tt-open:after{content:"";border:4px solid transparent;border-bottom:0;border-top-color:currentColor}
 .p2tt-slot>.p2tt-open[data-picked]{color:#a7e1ca;border-color:#41695f;background:#132d27}
@@ -341,6 +345,20 @@ function display(lo,hi) {
 }
 const values=s=>[s.min.value,s.max.value];
 const same=(a,b)=>a.every((v,i)=>v===b[i] || (v!==''&&b[i]!==''&&+v===+b[i]));
+// A tier selection sets numeric bounds. Both affix sides can still match.
+function affixBadge(groups) {
+  const prefix=groups.some(g=>g.side==='prefix');
+  const suffix=groups.some(g=>g.side==='suffix');
+  const code=prefix&&suffix?'B':prefix?'P':'S';
+  const el=node('span','p2tt-side',code);
+  el.dataset.side=code;
+  el.setAttribute('aria-hidden','true');
+  el.title={P:'Prefix',S:'Suffix',B:'Both · Can roll as a prefix or a suffix'}[code];
+  const source=groups[0].source;
+  if (source.startsWith('Augment: ') && groups.every(g=>g.source===source))
+    el.title+=' · Requires '+source.slice('Augment: '.length);
+  return el;
+}
 function badge(s) {
   const value=values(s);
   const match=s.last && same(s.last.value,value)?s.last:null;
@@ -353,7 +371,7 @@ function badge(s) {
   if (s.btn.textContent!==text) s.btn.textContent=text;
   s.btn.toggleAttribute('data-picked',!!caption);
   s.btn.toggleAttribute('data-preview',s.disabled);
-  s.btn.setAttribute('aria-label','Choose tier for '+s.label+(caption?', '+caption:''));
+  s.btn.setAttribute('aria-label','Choose tier for '+s.label+(s.side?', '+s.side.title:'')+(caption?', '+caption:''));
   s.btn.title=s.disabled?'Preview tiers. Enable this filter to apply a range.':
     s.warning||s.label+' · '+(match?.description||'Fill Min and Max');
 }
@@ -402,6 +420,11 @@ function refresh() {
       btn.setAttribute('aria-expanded','false');
       s.btn=btn;
       const slot=s.slot=node('span',slotClass);
+      // Other-equipment previews have no valid affix on the selected base.
+      if (!warning) {
+        s.side=affixBadge(groups);
+        slot.append(s.side);
+      }
       slot.append(btn);
       const first=[...body.children].find(el=>el===s.min || el.contains(s.min));
       if (!first) continue;
