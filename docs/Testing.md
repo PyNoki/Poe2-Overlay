@@ -37,6 +37,8 @@ node Tests/CraftRecovery.js
 node Tests/CraftProgress.js
 node Tests/CraftWorkshop.js
 node Tests/CraftProjectiles.js
+node Tests/CraftAmulet.js
+node Tests/CraftCycles.js
 ```
 
 Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for a preview with current trade league prices. Choose the last-prefix worked example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and reopen with an offline connection.
@@ -48,6 +50,12 @@ For Wrapped Sandals compare white, single and paired starts. Check that switchin
 Type part of a base, affix name and tier in the corresponding selectors. Check arrow keys, Enter and Escape. Start the six-target boots example on white. Press **Ctrl+V** with a matching movement roll, then repeat the paste. Expect one charge. Send the next roll via the overlay with **Profit** open in the visible dashboard. Verify the same six goals, two recorded steps and a revised estimate. Reload, select **Continue craft**, then undo just the second roll.
 
 In the six-modifier Altar Robe fixture in `Tests/CraftTest.js`, confirm +44 Spirit imports as T5 Marchioness’ and the crafted and fractured flags stay separate. Select Spirit under **Well of Souls finish**. Check that the example reserves a prefix and skips the directional omen with three suffixes. Try a miss and reset, a hit, then undo. Check that Well-only modifiers never appear in an ordinary orb’s roll table.
+
+Check the three **amulet** examples under **Worked examples**. The Magic +3 starter should offer guidance on adding life and filling two suffixes. On the unmarked Rare, verify that the two Auric Gold marks are placed before reforging. The prepared example should use Sinistral Necromancy and a Preserved Collarbone. With **45+ Spirit** enabled, try T2 rolls of 44 and 45. Only 45 should complete the Spirit target. Undo and try T1. Check that an ordinary tier-only target still accepts 44.
+
+Compare the amulet prefix cycle with the glove suffix cycle. The gloves should use Dextral Necromancy and a Preserved Rib. Try a custom Rare in another supported pool from `Tests/CraftCycles.js`. Remove a fracture, protect the disposable affix or introduce a conflicting group. Each should prevent the cycle. Restore both fractures, record a miss and a compatible reset as separate steps, then undo the reset. The revealed miss and the cost of that reveal should remain.
+
+Use manual currency prices and change the number of cycles. Verify the budget equals the count times the sum of the omen, bone and reset costs. The timeline should include only actual recorded charges. Check the per-step limit and the comparison with **Finished** minus **Sell now**. A missing quote must never count as a free reset.
 
 Paste a copied English rare item in Master Crafter and choose **Plan a copy**. Check that the white base starts empty and its first roll is Transmutation. The copied tiers belong in **Target modifiers**. Switch to blue and paste a Magic starter of the same base. Verify the target stays intact. Change a tier and check the route. For a new custom craft, select level 75 Titan Mitts and search for projectile skills. Only Kolr’s Hunt should unlock the projectile skill tier. Check Divine costs with live and manual rates. Try the Price check handoff, invalid clipboard text and ordinary paste in a vendor editor.
 

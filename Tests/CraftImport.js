@@ -17,7 +17,7 @@ const advanced=read(('\uFEFF'+sword.replace('Item Level','Physical Damage: 80-16
   '--------\nFractured Item\n--------\nNote: ~b/o 2 divine').replace(/\n/g,'\r\n'));
 assert.deepEqual(advanced,{
   base:'Shortsword',pool:'One Hand Swords',level:82,rarity:'Rare',mods:['617','625','943'],
-  augments:[],fractures:['617'],crafted:[],desecrated:[],lines:[],warnings:[]
+  augments:[],rolls:{617:177,943:4},fractures:['617'],crafted:[],desecrated:[],lines:[],warnings:[]
 });
 
 const plain=read('Item Class: One-Handed Swords\nRarity: Magic\nMerciless Charred Shortsword of the Titan\n'+
@@ -46,6 +46,52 @@ assert.deepEqual(read('Item Class: Body Armours\nRarity: Rare\nAmber Shell\nChai
 const spirit='{ Desecrated Prefix Modifier "Marchioness" (Tier: 5) }\n+44(43-46) to Spirit';
 const amulet='Item Class: Amulets\nRarity: Rare\nDoom Bond\nStellar Amulet\n--------\nItem Level: 82\n--------\n';
 const armour='Item Class: Body Armours\nRarity: Rare\nAmber Shell\nChain Mail\n--------\nItem Level: 83\n--------\n';
+// A 44 and a 45 both occupy T2. Preserve the actual roll on a fresh
+// target, a starting item, and the item pasted back after a reveal.
+for (const n of [43,44,45,46,47,50]) {
+  const id=n<47?'1210':'1211', line='+'+n+' to Spirit (desecrated)';
+  for (const parseItem of [read,target]) {
+    const copy=parseItem(amulet+'+10 to Spirit (implicit)\n--------\n'+line);
+    assert.deepEqual(copy.rolls,{[id]:n});
+    assert.deepEqual(copy.desecrated,[id]);
+  }
+}
+assert.deepEqual(read(amulet+spirit.replace('44(43-46)','44(42-45)')).rolls,{});
+
+// Alloys and perfect essences use the same crafted slot. Preserve both
+// fractures and the projectile suffix when importing a reset in progress.
+const runic='9(6-10)% increased maximum Runic Ward';
+const reset=read(amulet+'+150 to maximum Life (fractured)\n8% increased maximum Life (fractured)\n'+
+  '+3 to Level of all Projectile Skills\n+32 to Dexterity\n+44% to Fire Resistance\n'+
+  '{ Crafted Prefix Modifier "Verisium" }\n'+runic+' (crafted)');
+assert.deepEqual(reset.lines,[]);
+assert.deepEqual(reset.mods,['86','93','951','16','43','16652']);
+assert.deepEqual(reset.fractures,['86','93']);
+assert.deepEqual(reset.crafted,['16652']);
+assert.deepEqual(reset.desecrated,[]);
+assert.equal(reset.rolls['16652'],9);
+assert.deepEqual(read(amulet+runic).crafted,['16652']);
+assert.deepEqual(read(amulet+runic+' (alloy)').crafted,['16652']);
+assert.deepEqual(read(amulet+runic+' (desecrated)').mods,[]);
+assert.deepEqual(read(amulet+runic+' (essence)').mods,[]);
+assert.deepEqual(read(amulet+'+44 to Spirit (alloy)').mods,[]);
+assert.deepEqual(read(ring+runic).mods,[]);
+assert.deepEqual(read(ring+'+40 to maximum Runic Ward').crafted,['16650']);
+const sovereign=read(amulet+'26% increased Explicit Resistance Modifier magnitudes');
+assert.deepEqual(sovereign.crafted,['16684']);
+assert.ok(sovereign.warnings.some(w=>w.includes('resistances')));
+assert.deepEqual(read(amulet+'26% increased Global Armour, Evasion and Energy Shield').crafted,['15044']);
+assert.match(read(amulet.replace('82','12')+runic).issues[0],/item level 13/);
+assert.ok(target(amulet+runic).warnings.some(w=>w.includes('Runic Alloy')));
+
+// Check the whole alloy table against the importer's plain item syntax.
+for (const pool of data.pools) for (const {name,mod} of pool.cycleReplacements) {
+  const line=mod.text.replace(/\((\d+)-\d+\)/g,'$1')+' (crafted)';
+  const copy=read('Rarity: Rare\nDoom Bond\n'+pool.bases[0]+'\n--------\nItem Level: 82\n--------\n'+line);
+  assert.deepEqual(copy.crafted,[mod.id],name+' on '+pool.name);
+  assert.deepEqual(copy.lines,[]);
+}
+
 for (const item of [amulet,armour]) {
   const goal=target(item+spirit);
   assert.deepEqual(goal.mods,['1210']);

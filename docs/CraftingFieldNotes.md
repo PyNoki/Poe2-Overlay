@@ -1,6 +1,6 @@
 # Crafting field notes
 
-These examples use the December 23, 2026 equipment snapshot. The eleven workshop recordings suggest strategies to test. Their prices, sale estimates and small batches are historical examples. Use the current league and compare listings for the same base, sockets, quality and useful stats before paying for a roll.
+These examples use the December 23, 2026 equipment snapshot. The twelve workshop recordings suggest strategies to test. Their prices, sale estimates and small batches are historical examples. Use the current league and compare listings for the same base, sockets, quality and useful stats before paying for a roll.
 
 ## A one-hand sword with one prefix left
 
@@ -40,6 +40,13 @@ Suppose the five-mod sword sells now for 10 Exalted Orbs. A miss sells for 5, a 
 | 9 · Armour helmet | Level 81 allows natural T1 chaos resistance on a strength helmet. T1 fire, cold and lightning resistances each require 82. | If a useful life roll makes the helmet an upgrade, compare its value with the risk of locking a worse roll. |
 | 10 · Sword finish | [Perfect Essence of Battle](https://poe2db.tw/us/Essence) grants +2 attack skills on a one-hand sword and +3 on a two-hander. [Full suffixes already force suffix removal](https://mobalytics.gg/poe-2/guides/essences). Save Dextral Crystallisation for a case with room on that side. | Check for an existing skill-level group and an occupied crafted slot. If one of three removable suffixes is essential, the chance of losing it is 1/3 under uniform removal. |
 | 11 · [Projectile gloves](#projectile-gloves) | Start with +2 Projectile Skills for more control over the other suffixes. A strong damage prefix and useful suffix can instead start a budget craft. | Only cycle the last suffix after verifying all six affixes, two suffix fractures and the value of the upgrade. |
+| 12 · [Spirit amulet](#spirit-amulet) | Keep a natural +3 Projectile Skills suffix and two useful suffixes. Chase 45+ Spirit on the prefix side. | T2 includes 43 and 44. Check the number before stopping, and rule out permanent blockers before paying for another roll. |
+
+## When one modifier matters on a side
+
+This method can work on either side of eligible Rare gear. Finish the side you want to keep. On the other side, accept random fractures in every slot except the one you want to reroll. If the target has an open slot, try a matching bone there first. Verify the actual affix limits, especially on jewellery.
+
+For a full-item cycle, **every slot must be occupied and exactly one modifier on the target side must be removable**. Check that the Well can offer the target on this base at this level, that no keeper blocks its group, and that a compatible same-side reset can use a crafted slot. The reset must leave a removable roll. Use Sinistral Necromancy for a prefix or Dextral Necromancy for a suffix. If another line holds the desecration, a required roll would be lost or the reset cannot be verified, stop. Planner locks do not change the game's removal rules.
 
 ## Projectile gloves
 
@@ -66,6 +73,29 @@ Fill the last suffix if needed. **Count three finished prefixes, two fractured s
 2. On a miss, check that the disposable suffix holds the revealed mod. Replace it with the cheapest compatible **suffix** craft. Compare Perfect Essence of Grounding and Perfect Essence of Opulence, and check compatible alloys manually. With all six slots full, only the unfractured suffix can give way to a suffix craft. Confirm the swap before another Rib.
 
 The workshop used roughly 500 weight out of 90,000 per choice after blocking and budgeted for about 60 three-choice reveals. The Well’s actual weights and dependencies are unknown. **60 × 4 Chaos = 240 Chaos** was a conservative example for cycling alone. Price the omen, Rib and reset again in your league. Compare the projected spend with the finished value minus what the gloves would sell for now. Stop if the gain falls short or if buying comparable gloves costs less. Set a loss limit before starting.
+
+## Spirit amulet
+
+**Check the value first.** The target here is an explicit **+45 or more to Spirit**. T2 spans 43–46 and T1 spans 47–50. A 45 or 46 qualifies. A 43 or 44 misses. Check implicit Spirit separately if the build only needs a total.
+
+### Buy the suffixes or roll them
+
+- **Buy.** Look for an uncorrupted, unfractured [amulet](https://poe2db.tw/us/Amulets) with three prefix and three suffix slots. Natural +3 Projectile Skills needs item level 75. Match the other two suffixes to the build, such as Intelligence and resistance. Exclude crafted or desecrated suffixes. A +4 setup that depends on a permanent quality craft uses the slot needed for resets.
+- **Roll.** Start with natural +3 on a Magic base or a Rare with both other suffixes open. On Magic, a compatible Greater Essence of the Body upgrades to Rare and adds crafted life. Plan to replace this prefix before cycling. For attributes, apply an [Adaptive Catalyst](https://poe2db.tw/us/Adaptive_Catalyst). For a particular resistance, check the corresponding elemental catalyst. The workshop combines [Catalysing, Greater and Dextral Exaltation](https://poe2db.tw/us/Omen) with a Greater or Perfect Exalted Orb to roll both suffixes. Check the combination in game. It spends the catalyst quality and the desired rolls can still miss.
+
+### Prepare one removable prefix
+
+1. Once all three suffixes are filled, check for Spirit. With a free prefix, no Spirit blocker and no existing desecration, try a **Preserved Collarbone** at the Well before paying for fractures. The workshop skipped Abyssal Echoes here. Stop on 45+.
+2. On an unfractured base, choose two disposable prefixes. Replace any crafted life that would tie up the crafted slot. If you can leave flat Mana as the third prefix while reforging, it blocks the flat Mana family. Percentage Mana is separate. Apply **both [Auric Gold](https://poe2db.tw/us/Forgemarks) marks before reforging**. The two results are random and permanent. Check them before continuing. A low fractured Spirit roll blocks the upgrade.
+3. Count three finished suffixes, two fractured prefixes and one disposable prefix. If the third prefix is still open, use the Collarbone there first. If it already holds a desecrated miss, reset it before another reveal.
+
+### Cycle the prefix and compare prices
+
+On a full amulet, use **Omen of Sinistral Necromancy** with a **Preserved Collarbone**, then reveal. Keep 45+ Spirit. On a miss, replace the desecrated prefix with the cheapest compatible [Runic Alloy](https://poe2db.tw/us/Runic_Alloy), [Sovereign Alloy](https://poe2db.tw/us/Sovereign_Alloy) or [Perfect Essence of Enhancement](https://poe2db.tw/us/Perfect_Essence_of_Enhancement). Verify that the crafted prefix is the only removable prefix before repeating. **Avoid Essence of the Breach.** Its [fractured quality modifier](https://poe2db.tw/us/Fractured_Modifiers) locks the slot.
+
+The recording estimated **20–25 reveals for T2 or better**. A 45+ requirement can take longer. Actual Well odds are unknown. Multiply today’s cost of a reset, omen and Collarbone by 20 and 25 to compare two budgets. At the recording’s illustrative 0.5 Divine per cycle, that is 10–12.5 Divines for retries alone. Include the base, two marks, initial reveal and catalysts when pricing from scratch. For an amulet you already own, compare remaining spend with the gain over selling it now.
+
+Reapply attribute quality if useful. Compare several recent listings with the same base, +3 skills, at least 45 Spirit, useful resistances and total attributes. Use a specific attribute minimum if the build requires it. Check a Gold Amulet’s rarity premium separately. Discount stale listings and compare buying the finished item before spending again.
 
 ## Before committing currency
 

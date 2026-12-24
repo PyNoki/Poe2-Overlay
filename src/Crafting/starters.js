@@ -24,7 +24,7 @@ const CraftStarters = (() => {
     if (targets.every(Boolean)) result.minLevel=Math.max(...targets.map(m=>m.level));
     // A fresh base has no item-specific locks, fractures or crafted slots
     // in use. Compare by chance even if the live item has a resale value.
-    const start={...spec,rarity:'Normal',mods:[],desecrated:[],fractures:[],crafted:[],
+    const start={...spec,rarity:'Normal',mods:[],rolls:{},desecrated:[],fractures:[],crafted:[],
       protected:[],usedPerfect:false,now:null,win:null,miss:null};
     const error=C.check(active,start);
     if (error) return {...result,error};

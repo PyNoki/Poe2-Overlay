@@ -105,7 +105,7 @@ const CraftProgress = (() => {
       const held=spec.mods.map(id=>index.get(id));
       const hits=spec.targets.filter(id=>{
         const t=index.get(id);
-        return held.some(m=>C.meets(m,t) && (!t.abyss && id!==spec.well || m.abyss || spec.desecrated.includes(m.id)));
+        return held.some(m=>C.matches(spec,m,t));
       }).length;
       const last=log.at(-1);
       const reached=hits+' / '+spec.targets.length+' targets';

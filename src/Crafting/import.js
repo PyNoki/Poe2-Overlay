@@ -7,8 +7,7 @@ const CraftImport = (() => {
   // Some copies omit the possessive apostrophe in names ending in s.
   const affixName = text => norm(text).replace(/s'$/,'s');
   const divider = line => /^-{3,}$/.test(line);
-  const all = pool => [...new Map([...pool.mods,...(pool.replacements || []).map(r=>r.mod),
-    ...(pool.desecrated || [])].map(m=>[m.id,m])).values()];
+  const engine = typeof Crafter!=='undefined' ? Crafter : require('./engine.js');
 
   function baseOf(title, rarity, data) {
     const name = norm(title).replace(/^(superior|exceptional) /,'');
@@ -22,7 +21,7 @@ const CraftImport = (() => {
           const before = name.slice(0,start).trim(), after = name.slice(start+key.length).trim();
           // A Magic title can name an augment-only affix. It identifies the
           // base, but only a separate rune line can unlock that affix pool.
-          const possible=[...all(pool),...(pool.augments || []).flatMap(a=>a.mods)];
+          const possible=[...engine.allMods(pool),...(pool.augments || []).flatMap(a=>a.mods)];
           const known = (part,side) => !part || possible.some(m=>m.side===side && affixName(m.name)===affixName(part));
           if (known(before,'prefix') && known(after,'suffix'))
             matches.push({pool,base,titleNames:{prefix:affixName(before),suffix:affixName(after)}});
@@ -63,14 +62,14 @@ const CraftImport = (() => {
     // Only accept known source labels. Read tags outside the quoted name,
     // so names such as "of the Essence" never count as an extra marker.
     const plain=full.replace(/"[^"]*"/g,'');
-    if (!/^\{\s*(?:(?:fractured|desecrated|crafted|essence|explicit|prefix|suffix)\s+)+(?:modifier\b|(?=[(}]))/.test(plain)
+    if (!/^\{\s*(?:(?:fractured|desecrated|crafted|essence|alloy|explicit|prefix|suffix)\s+)+(?:modifier\b|(?=[(}]))/.test(plain)
         || !/\}$/.test(plain)) return null;
     const side=plain.match(/\b(prefix|suffix)\b/)?.[1];
     const name=full.match(/"([^"]+)"/)?.[1];
     const tier=plain.match(/\btier\s*:?\s*(\d+)\b/)?.[1] || plain.match(/\(\s*t(\d+)\s*\)/)?.[1];
     if ((!side && !name) || (/\btier\b/.test(plain) && !tier) || +tier===0) return null;
     return {side,name:name && affixName(name),tier:tier ? +tier : null,
-      flags:plain.match(/\b(desecrated|crafted|fractured|essence)\b/g) || []};
+      flags:plain.match(/\b(desecrated|crafted|fractured|essence|alloy)\b/g) || []};
   }
   function readRow(line) {
     const flags=[];
@@ -78,7 +77,7 @@ const CraftImport = (() => {
     // Advanced text can append a source annotation, an unscalable-value
     // annotation, or both. Keep the full original line for diagnostics.
     while (true) {
-      const suffix=text.match(/\s*(?:\((desecrated|crafted|fractured|essence|augmented|unscalable value)\)|- (unscalable value|desecrated|crafted|fractured|essence))$/);
+      const suffix=text.match(/\s*(?:\((desecrated|crafted|fractured|essence|alloy|augmented|unscalable value)\)|- (unscalable value|desecrated|crafted|fractured|essence|alloy))$/);
       if (!suffix) break;
       const flag=suffix[1] || suffix[2];
       if (flag!=='augmented' && flag!=='unscalable value') flags.push(flag);
@@ -123,7 +122,8 @@ const CraftImport = (() => {
       function pair(part,bits) {
         if (part===stats.length) {
           const markers=[...(header?.flags || []),...rows.flatMap((r,i)=>bits & (1<<i) ? r.flags : [])];
-          const crafted=markers.includes('crafted') || markers.includes('essence');
+          if ((markers.includes('alloy') && !mod.alloy) || (markers.includes('essence') && mod.alloy)) return;
+          const crafted=markers.includes('crafted') || markers.includes('essence') || mod.alloy;
           if (crafted && (mod.abyss || markers.includes('desecrated'))) return;
           if (markers.includes('desecrated') && !mod.abyss && mod.weight===0) return;
           const choice = {mod,bits};
@@ -228,15 +228,14 @@ const CraftImport = (() => {
     const warnings=new Set();
     const details=input.slice(pos+1).filter(s=>!/^note:/i.test(s));
     const {names:augments,consumed}=readAugments([...input.slice(split+1,pos),...details],pool,warnings);
-    const active=augments.length ? (typeof Crafter!=='undefined' ? Crafter : require('./engine.js')).withAugments(pool,augments) : pool;
-    const catalog=all(active).map(mod=>({mod,stats:mod.text.split('\n').map(s=>stat(s,true))}));
+    const active=augments.length ? engine.withAugments(pool,augments) : pool;
+    const catalog=engine.allMods(active).map(mod=>({mod,stats:mod.text.split('\n').map(s=>stat(s,true))}));
     const eligible=catalog.filter(c=>c.mod.level<=level);
     const patterns=new Set(catalog.flatMap(c=>c.stats.map(s=>s.pattern)));
     const issues=[];
-    const result={pool:pool.name,base,level,rarity,augments,mods:[],fractures:[],crafted:[],desecrated:[],warnings:[],lines:[]};
+    const result={pool:pool.name,base,level,rarity,augments,mods:[],rolls:{},fractures:[],crafted:[],desecrated:[],warnings:[],lines:[]};
     if (target) {
       result.flags=flags;
-      result.rolls={};
       if (flags.length) warnings.add('This item is marked “'+flags.join(', ')+'” and cannot be modified. Use its affixes as targets on a separate modifiable base.');
     }
     const blocks=[];
@@ -281,7 +280,7 @@ const CraftImport = (() => {
         const marks=new Set([...(meta?.flags || []),...parts.flatMap(r=>r.flags)]);
         if (result.mods.includes(mod.id)) continue;
         result.mods.push(mod.id);
-        if (target && parts.length===1 && parts[0].stat.numbers.length===1) {
+        if (parts.length===1 && parts[0].stat.numbers.length===1) {
           const n=parts[0].stat.numbers[0];
           if (Number.isFinite(n.roll)) result.rolls[mod.id]=n.roll;
         }
@@ -293,8 +292,9 @@ const CraftImport = (() => {
         } else if (marks.has('crafted') || marks.has('essence') || mod.weight===0) {
           result.crafted.push(mod.id);
           if (target) {
-            const source=pool.replacements?.find(r=>r.mod.id===mod.id);
-            warnings.add(mod.weight===0 && source ? 'Use '+source.name+' for '+mod.text.replace(/\n/g,' and ')+'.'
+            const source=engine.resets(pool).find(r=>r.mod.id===mod.id);
+            warnings.add(mod.alloy ? source.name+' is supported for resets only.'
+              : mod.weight===0 && source ? 'Use '+source.name+' for '+mod.text.replace(/\n/g,' and ')+'.'
               : mod.name+' was crafted on the copy. Only its tier is a target.');
           }
         }
@@ -311,6 +311,8 @@ const CraftImport = (() => {
     if (rarity==='Normal' && result.mods.length) return {error:'Normal gear cannot have explicit affixes. Verify this copy.'};
     if (issues.length) result.issues=issues;
     if (!target && result.crafted.length) warnings.add('The starting item already has a crafted modifier.');
+    if (result.mods.includes('16684'))
+      warnings.add('Sovereign Alloy increases displayed resistances. Check the underlying tiers before removing it.');
     if (!result.desecrated.length && input.some(s=>/^desecrated(?: item)?$/i.test(s)))
       warnings.add('The item is marked desecrated. Use Ctrl+Alt+C to identify the affected modifier.');
     const fractured=input.some(s=>/^fractured(?: item)?$/i.test(s));

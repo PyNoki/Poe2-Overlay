@@ -9,10 +9,12 @@ const CraftRecovery = (() => {
     for (const key of flags) next[key]??=[];
     if (row.remove) {
       next.mods=next.mods.filter(id=>id!==row.remove);
+      if (next.rolls) delete next.rolls[row.remove];
       for (const key of flags) next[key]=next[key].filter(id=>id!==row.remove);
     }
     if (row.add) {
       next.mods.push(row.add);
+      if (Number.isFinite(row.roll)) (next.rolls??={})[row.add]=row.roll;
       if (row.fracture) next.fractures.push(row.add);
       if (row.crafted) next.crafted.push(row.add);
       if (row.desecrated) next.desecrated.push(row.add);
@@ -42,8 +44,7 @@ const CraftRecovery = (() => {
     const index=new Map(C.allMods(active).map(m=>[m.id,m]));
     const held=spec.mods.map(id=>index.get(id));
     const goals=spec.targets.map(id=>index.get(id));
-    const matches=(m,t)=>C.meets(m,t) && (!(t.abyss || t.id===spec.well) ||
-      m.abyss || spec.desecrated?.includes(m.id));
+    const matches=(m,t)=>C.matches(spec,m,t);
     const need=goals.filter(t=>!held.some(m=>matches(m,t)));
     const label=m=>m.weight?'T'+m.tier+' '+m.name:m.text.replace(/\n/g,' and ');
     const sides=['prefix','suffix'], caps=C.caps(pool,spec.base,'Rare');

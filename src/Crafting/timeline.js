@@ -21,9 +21,10 @@ const CraftTimeline = (() => {
     const available=(action(ctx)?.rows || []).filter(r=>r.p>0 && r.add).map(r=>index.get(r.add)).filter(Boolean);
     let met=0;
     const list=wanted.map(t=>{
-      const well=t.abyss || t.id===spec.well;
-      const match=held.find(h=>C.meets(h,t) && (!well || abyss(h)));
+      const well=t.abyss || t.id===spec.well || C.spiritCutoff(spec,t);
+      const match=held.find(h=>C.matches(spec,h,t));
       const info=[t.side,well?'Well of Souls':C.essenceOnly(t)?'Perfect Essence':t.name];
+      if (C.spiritCutoff(spec,t)) info.push('Need 45+ Spirit'+(spec.rolls?.['1210']?' · Rolled '+spec.rolls['1210']:''));
       let state='open',status='Needed',reason='',possible=false;
       if (match) {
         state='hit';status='Met';met++;
@@ -31,7 +32,7 @@ const CraftTimeline = (() => {
       } else if (cycle?.active) {
         possible=!cycle.paused && !cycle.miss;
         status=cycle.paused?'Paused':cycle.miss?'Reset first':'Reveal';
-        info.push('Suffix cycle');
+        info.push(cycle.side==='prefix'?'Prefix cycle':'Suffix cycle');
       } else {
         const blocker=held.find(h=>C.prevents(h,t)) || (well && held.find(abyss));
         if (blocker) {
@@ -94,7 +95,7 @@ const CraftTimeline = (() => {
     for (let x=a?.path;x;x=x.then) path.push(x);
     const well=!cycling && plan.reveal && (plan.ready || path.length)?wellStep(ctx,path):null;
     const future=cycling && cycle.paused?[]:cycling?[{name:cycle.step.name,fee:cycle.step.fee,remove:cycle.loose.id,
-      add:cycle.miss?cycle.reset.mod.id:'17747',well:!cycle.miss}]:well?path.concat(well):path;
+      add:cycle.miss?cycle.reset.mod.id:cycle.goal.id,well:!cycle.miss}]:well?path.concat(well):path;
     const recorded=total(log.map(x=>x.fee)), example=total(future.map(x=>x.fee));
     const stats=[['Recorded spend',recorded]];
     if (a) stats.push([well?'Mean to reach Well':'Mean remaining cost',a.mean]);

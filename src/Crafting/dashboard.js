@@ -8,7 +8,7 @@
   const data = JSON.parse($('catalog').textContent), market = JSON.parse($('snapshot').textContent);
   const poolOf = name => data.pools.find(p=>p.name===name);
   const table = (headers,rows) => `<div class="scroll"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  const htmlMod = m => `<span class="tier ${m.side}">${m.abyss?'Abyss':m.weight?'T'+m.tier:'Ess.'}</span> ${esc(m.text).replace('\n',' · ')}`;
+  const htmlMod = m => `<span class="tier ${m.side}">${m.abyss?'Abyss':m.weight?'T'+m.tier:m.alloy?'Alloy':'Ess.'}</span> ${esc(m.text).replace('\n',' · ')}`;
   const positive=x=>Number.isFinite(x) && x>0;
   const freshQuote=q=>positive(q?.price) && Date.parse(q.until)>Date.now() && Date.parse(q.at)<Date.now()+60000;
   const divineRate=()=>{
@@ -65,7 +65,15 @@
       ['17727','43'],['17727','464','473','17747'],{augments:["Kolr's Hunt"]}],
     ['Gloves · +2 Projectile Skills · budget cycle','Gloves (STR/DEX)','Blacksteel Gauntlets','Rare',
       ['17727','465','474','43','17','1035'],['17727','464','473','17747'],
-      {augments:["Kolr's Hunt"],fractures:['17727','43','17'],cycle:true}]
+      {augments:["Kolr's Hunt"],fractures:['17727','43','17'],cycle:true}],
+    ['Amulet · +3 Projectile Skills · Magic starter','Amulets','Lapis Amulet','Magic',
+      ['951'],['951','13','62','1210'],{spirit45:true}],
+    ['Amulet · +3 Projectile Skills · block with Mana','Amulets','Gold Amulet','Rare',
+      ['951','22','40','86','150','106'],['951','22','40','1210'],{spirit45:true}],
+    ['Amulet · +3 Projectile Skills · 45+ Spirit cycle','Amulets','Gold Amulet','Rare',
+      ['951','22','40','86','157','106'],['951','22','40','1210'],{fractures:['86','157'],spirit45:true,cycle:true}],
+    ['Sword · block two suffixes for attack speed','One Hand Swords','Imperial Sword','Rare',
+      ['617','502','624','7','16','1047'],['617','502','624','1051']]
   ];
   const fields=['now','win','miss','limit'];
   // Saved crafts, roll history and the solver always use ex. Retain exact
@@ -123,12 +131,13 @@
     resumeBanner();
     spec=structuredClone(item);
     spec.augments??=[];
+    spec.rolls??={};
     spec.desecrated??=[];
     spec.protected??=[];
     spec.protect??=true;
     if (spec.suggested) {
       // Older saved copies may contain an unconfirmed example starter.
-      spec.mods=[];spec.suggested=false;
+      spec.mods=[];spec.rolls={};spec.suggested=false;
       for (const key of flags) spec[key]=[];
     }
     screen=pane || (spec.rarity==='Normal' && !log.length?'start':'play');
@@ -185,7 +194,7 @@
     // Shopping suggestions never become held modifiers without confirmation.
     screen=$('rarity').value==='Magic'?'play':'start';
     activeCraft=false;editing=true;
-    spec.mods=[];spec.suggested=false;
+    spec.mods=[];spec.rolls={};spec.suggested=false;
     for (const key of flags) spec[key]=[];
     spec.usedPerfect=false;
     spec.cycle=false;
@@ -246,6 +255,7 @@
       (x.weight || x.id===m.id) && x.level<=spec.level).sort((a,b)=>a.tier-b.tier);
   }
   function tierMenu(m,kind,pick=null) {
+    if (m.alloy) return `<span class="tier ${m.side}">Alloy</span>`;
     if (m.abyss) return `<span class="tier abyss" title="Well of Souls">Abyss</span>`;
     if (!m.weight) return `<span class="tier ${m.side}" title="Perfect essence">Ess.</span>`;
     const label=kind==='mods'?'Current':'Target';
@@ -269,10 +279,14 @@
     }
     if (source?.fractures?.includes(m.id)) notes.push('Fractured on copy');
     if (Crafter.essenceOnly(m) || source?.crafted?.includes(m.id)) {
-      const methods=[...pool.essences.filter(x=>x.id===m.id),...pool.replacements.filter(x=>x.mod.id===m.id)];
+      const methods=[...pool.essences.filter(x=>x.id===m.id),...Crafter.resets(pool).filter(x=>x.mod.id===m.id)];
       notes.push(methods.length?methods.map(x=>x.name).join(' / '):'Crafted on the copy · natural tier available');
     }
     return notes.map(n=>`<small class="abyssText">${esc(n)}</small>`).join('');
+  }
+  function spiritInput(id,roll) {
+    return `<label class="field">Actual Spirit<select id="${id}"><option value="">Select the roll…</option>
+      ${[43,44,45,46].map(n=>`<option value="${n}" ${n===roll?'selected':''}>+${n}</option>`).join('')}</select></label>`;
   }
   function renderSource(goals) {
     const exclusive=goals.find(m=>m.abyss);
@@ -294,9 +308,19 @@
       copied?`Use the regular crafting route for the stat, or select ${esc(copied.name)} here to reproduce the desecration.`:
         'Choose a natural modifier to seek at the Well instead of rolling it with orbs.';
     area.innerHTML=copied || spec.well?list+`<p>${note}</p>`:`<details><summary>Optional desecration</summary>${list}<p>${note}</p></details>`;
+    if (spec.pool==='Amulets' && spec.targets.includes('1210')) {
+      area.innerHTML+=`<label><input type="checkbox" id="spirit45" ${spec.spirit45?'checked':''}> 45+ Spirit</label>
+        <small>Seek Spirit at the Well unless already met. T2 includes 43 and 44.</small>`;
+      $('spirit45').onchange=()=>{
+        spec.spirit45=$('spirit45').checked;
+        if (spec.spirit45 && spec.well!=='1210') spec.well=null;
+        edited();
+      };
+    }
     $('well').value=spec.well||'';
     $('well').onchange=()=>{
       spec.well=$('well').value||null;
+      if (spec.well && spec.well!=='1210') spec.spirit45=false;
       if (spec.suggested && spec.mods.includes(spec.well)) {
         clearFlags(spec.well);spec.mods=[];spec.suggested=false;
       }
@@ -305,6 +329,7 @@
   }
   function renderItem() {
     if (!spec.targets.includes(spec.well)) spec.well=null;
+    if (!spec.targets.includes('1210') || spec.targets.some(id=>index.get(id)?.abyss)) spec.spirit45=false;
     const occupied=spec.mods.map(k=>index.get(k)), goals=spec.targets.map(k=>index.get(k));
     const slots=Crafter.caps(pool,spec.base,spec.rarity), max=Crafter.caps(pool,spec.base,'Rare');
     const blue=spec.rarity==='Magic', white=spec.rarity==='Normal';
@@ -329,7 +354,7 @@
       const current=kind==='mods';
       $(kind).innerHTML=spec[kind].map(id=>{
         const m=index.get(id), isWell=m.abyss || (current?spec.desecrated.includes(id):id===spec.well);
-        const met=!current&&occupied.some(x=>Crafter.meets(x,m)&&(!isWell||x.abyss||spec.desecrated.includes(x.id)));
+        const met=!current&&occupied.some(x=>Crafter.matches(spec,x,m));
         const required=spec.targets.includes(id);
         const covered=spec.targets.some(t=>Crafter.sameGroup(m,index.get(t)));
         const labels={fractures:'Fractured',crafted:'Crafted',desecrated:'Desecrated',protected:'Protect'};
@@ -342,8 +367,9 @@
           <div><button class="text" data-edit="${id}">${esc(m.text).replace('\n',' · ')}</button>
             <small>${met?'<span class="mint">✓ Met · </span>':''}${m.side} · ${esc(m.name)} · <span class="${m.level>spec.level?'red':''}">lvl ${m.level}</span></small>
             ${sourceNote(m,current)}
+            ${current && Crafter.spiritCutoff(spec,m)?spiritInput('heldSpirit',spec.rolls[id]):''}
             ${current?`<div class="flags">${toggles}
-              <label title="Include this tier as a target"><input type="checkbox" data-keep="${id}" ${required?'checked':''} ${covered&&!required?'disabled':''}> Keep tier</label></div>`:''}</div>
+              ${m.alloy?'Reset craft':`<label title="Include this tier as a target"><input type="checkbox" data-keep="${id}" ${required?'checked':''} ${covered&&!required?'disabled':''}> Keep tier</label>`}</div>`:''}</div>
           <button class="delete" aria-label="Remove ${esc(m.name)}" data-delete="${id}">×</button>
         </div>`;
       }).join('') || `<p>${current?'No starter modifiers entered.':spec.base?'Add the modifiers you want on the finished item.':'Choose a base to see its modifiers.'}</p>`;
@@ -353,6 +379,7 @@
         spec[kind][spec[kind].indexOf(old)]=next;
         if (!current && spec.well===old) spec.well=next;
         if (current) {
+          delete spec.rolls[old];
           spec.suggested=false;
           for (const key of flags) spec[key]=spec[key].map(id=>id===old?next:id);
           resetValue();
@@ -379,6 +406,10 @@
         }
       };
     }
+    if ($('heldSpirit')) $('heldSpirit').onchange=()=>{
+      spec.rolls['1210']=Number($('heldSpirit').value);
+      resetValue();edited();
+    };
     renderSource(goals);
     $('review').innerHTML=draft?`<div class="${draft.lines.length?'notice':'copyNote'}"><strong>${draft.lines.length?'Not included in your target':draft.starter?'About this starter':'About your copy'}</strong>
       ${[...draft.warnings,...(draft.issues||[])].map(t=>`<div>${esc(t)}</div>`).join('')}
@@ -395,14 +426,16 @@
     if ($('undo')) $('undo').onclick=()=>load(log.pop().before,'',null,'play');
   }
   function clearFlags(id) {
+    delete spec.rolls[id];
     for (const key of flags) spec[key]=spec[key].filter(x=>x!==id);
   }
   function choose(kind,old) {
     const current=kind==='mods', held=spec[kind].filter(k=>k!==old).map(k=>index.get(k));
     const room=Crafter.caps(pool,spec.base,current?spec.rarity:'Rare');
-    const method=m=>m.abyss?'abyss':m.weight?'roll':'ess';
+    const method=m=>m.abyss?'abyss':m.weight?'roll':m.alloy?'alloy':'ess';
     const groups=new Map();
     for (const m of index.values()) {
+      if (!current && m.alloy) continue;
       if (m.level>spec.level || (!m.weight && current && spec.rarity!=='Rare')) continue;
       if (m.abyss && held.some(x=>x.abyss || (current?spec.desecrated.includes(x.id):x.id===spec.well))) continue;
       if (!current && Crafter.essenceOnly(m) && held.some(Crafter.essenceOnly)) continue;
@@ -414,7 +447,7 @@
     }
     const families=[...groups.values()].map(tiers=>tiers.sort((a,b)=>a.tier-b.tier));
     const special=families.some(tiers=>!tiers[0].weight);
-    const kinds=[['roll','Natural rolls'],['ess','Perfect essence only'],['abyss','Well of Souls only']]
+    const kinds=[['roll','Natural rolls'],['ess','Perfect essence only'],['alloy','Alloy reset'],['abyss','Well of Souls only']]
       .filter(([k])=>families.some(tiers=>method(tiers[0])===k));
     modal(current?'Starter modifier':'Target modifier',`<p>${esc(spec.base)} · iLvl ${spec.level} · ${esc(spec.augments.join(' + ')||'Base pool only')}. Select a tier or choose the best available.</p>
       <div class="line filters"><input id="find" type="search" placeholder="Search stats, names or tags…" aria-label="Modifier search"><select id="side"><option value="">Both sides</option><option>prefix</option><option>suffix</option></select></div>
@@ -426,7 +459,7 @@
       picks.clear();
       const words=$('find').value.trim().toLowerCase().split(/\s+/);
       $('choices').innerHTML=families.map((tiers,i)=>{
-        const first=tiers[0], essence=pool.replacements.find(e=>e.mod.id===first.id);
+        const first=tiers[0], essence=Crafter.resets(pool).find(e=>e.mod.id===first.id);
         if (special && $('modSource').value!==method(first)) return '';
         if ($('side').value && $('side').value!==first.side) return '';
         const source=first.lord || pool.augments?.find(a=>a.mods.some(x=>x.id===first.id))?.kind;
@@ -646,7 +679,7 @@
   function begin(mods,manual=false) {
     const blue=manual || !!mods.length;
     const run=()=>{
-      const start={...spec,mods,rarity:blue?'Magic':'Normal',usedPerfect:false,suggested:false,cycle:false,
+      const start={...spec,mods,rolls:{},rarity:blue?'Magic':'Normal',usedPerfect:false,suggested:false,cycle:false,
         repair:log.length?true:spec.repair};
       for (const key of flags) start[key]=[];
       if (spec.mods.length || blue || log.length) {start.now=null;start.miss=null;}
@@ -674,7 +707,7 @@
     // copy before syncing a change that cannot be matched to one known step.
     for (const flag of ['crafted','desecrated'])
       if (spec[flag].some(id=>item.mods.includes(id) && !item[flag].includes(id))) return null;
-    const next={...spec,rarity:item.rarity,mods:item.mods,fractures:item.fractures,crafted:item.crafted,
+    const next={...spec,rarity:item.rarity,mods:item.mods,rolls:item.rolls||{},fractures:item.fractures,crafted:item.crafted,
       desecrated:item.desecrated,protected:spec.protected.filter(id=>item.mods.includes(id)),now:null,miss:null};
     return Crafter.check(pool,next)?null:next;
   }
@@ -683,11 +716,14 @@
     const added=next?.mods.filter(id=>!spec.mods.includes(id)) || [];
     const lost=next?spec.mods.filter(id=>!next.mods.includes(id)):[];
     const fractured=next?.fractures.filter(id=>!spec.fractures.includes(id)) || [];
-    const markup=next && (added.length || lost.length || fractured.length || item.rarity!==spec.rarity)?`
+    const spirit=next && Crafter.spiritCutoff(spec,index.get('1210')) && item.mods.includes('1210') &&
+      item.rolls?.['1210']!==spec.rolls['1210']?'Spirit rolled '+item.rolls['1210']:'';
+    const markup=next && (added.length || lost.length || fractured.length || spirit || item.rarity!==spec.rarity)?`
       <div class="selection"><h3>Update the current item?</h3>
         ${lost.map(id=>`<p class="red">Lost ${htmlMod(index.get(id))}</p>`).join('')}
         ${added.map(id=>`<p>Added ${htmlMod(index.get(id))}</p>`).join('')}
         ${fractured.map(id=>`<p class="gold">Fractured ${htmlMod(index.get(id))}</p>`).join('')}
+        ${spirit?'<p>'+esc(spirit)+'</p>':''}
         <p>Keep all ${spec.targets.length} targets and earlier steps. This change will have an unknown cost. Check the modifiers before continuing.</p>
         <button id="syncRoll" class="full">Use these changes &amp; replan</button></div>`:'';
     $('matchResult').innerHTML=warning(error)+markup;
@@ -696,7 +732,7 @@
       close();
       activeCraft=true;
       const text=[...lost.map(id=>'Lost '+index.get(id).text),...added.map(id=>index.get(id).text),
-        ...fractured.map(id=>'Fractured '+index.get(id).text)].join(' · ');
+        ...fractured.map(id=>'Fractured '+index.get(id).text),spirit].filter(Boolean).join(' · ');
       log.push({before:structuredClone(spec),name:'Item updated',fee:null,text:text||item.rarity});
       load(next,'',null,'play');show('play',true);
     };
@@ -726,7 +762,8 @@
     }
     const item=CraftImport.parse(text,data);
     const same=isSameBase(item) && !item.lines.length && item.rarity===spec.rarity && sameMembers(item.mods,spec.mods);
-    if (same && ['fractures','desecrated','crafted'].every(k=>sameMembers(item[k],spec[k]))) {
+    const changedSpirit=same && spec.spirit45 && item.mods.includes('1210') && item.rolls?.['1210']!==spec.rolls['1210'];
+    if (same && !changedSpirit && ['fractures','desecrated','crafted'].every(k=>sameMembers(item[k],spec[k]))) {
       notice('Those modifiers are already recorded. No currency was added. For a reroll into the same tier, record it manually.');
       return;
     }
@@ -737,17 +774,21 @@
       const field=$('wonTier');
       if (extra && field && [...field.options].some(o=>o.value===extra) &&
           (!item.desecrated.length || item.desecrated.includes(extra))) {
-        show('play');field.value=extra;field.onchange();CraftSearch.sync();
+        show('play');field.value=extra;field.onchange();
+        if (Crafter.spiritCutoff(spec,index.get(extra)) && item.rolls?.[extra]) {
+          $('wellSpirit').value=String(item.rolls[extra]);$('wellSpirit').onchange();
+        }
+        CraftSearch.sync();
         $('wellCheck').textContent+=' Confirm the Well outcome and costs below.';
         $('wellCheck').scrollIntoView({block:'center'});return;
       }
     }
     const a=currentAction();
     const action=(cycle?.active || a?.p && (!plan.stop || view))?a:null;
-    if (quick && action && !same && !item.error && !item.issues?.length) {
+    if (quick && action && (!same || cycle?.active) && !item.error && !item.issues?.length) {
       const match=CraftProgress.identify(Crafter,CraftRecovery,pool,spec,action,item);
       if (match.i!=null) {
-        recordRow(match.i,a);
+        recordRow(match.i,a,item.rolls?.[a.rows[match.i].add]);
         return;
       }
     }
@@ -783,7 +824,7 @@
         <button class="primary full" id="confirmRoll">Record &amp; recalculate</button></div>`;
       $('confirmRoll').onclick=()=>{
         if (changed() || $('rollCopy').value!==copy) return stale();
-        close();recordRow(match.i,a);
+        close();recordRow(match.i,a,item.rolls?.[row.add]);
       };
     };
     if (text) $('matchRoll').onclick();
@@ -893,7 +934,7 @@
     const price=costs.some(x=>x==null)?null:costs.reduce((s,n)=>s+n,0);
     const retry=price==null || guide.resetFee==null?null:price+guide.resetFee;
     const limit=spec.limit!=null && (price==null || price>spec.limit);
-    const roll=target.abyss?target.text:`${target.name} (T${target.tier})${target.tier>1?' or better':''}`;
+    const roll=Crafter.spiritCutoff(spec,target)?'45+ Spirit':target.abyss?target.text:`${target.name} (T${target.tier})${target.tier>1?' or better':''}`;
     const action=guide.force?'Activate '+guide.force+' first. Both sides have space.':
       'The opposite side is full, so no directional omen is needed.';
     let economics='';
@@ -911,9 +952,9 @@
     const controls=ready?`<div class="rollForm"><h2>What did you choose?</h2>
       <label class="field">Revealed modifier<select id="wonTier">
         <option value="">Select the actual roll…</option>
-        <optgroup label="Meets the target">${menu(true)}</optgroup>
+        <optgroup label="Target tier or better">${menu(true)}</optgroup>
         <optgroup label="Other results">${menu(false)}</optgroup>
-      </select></label><p id="wellCheck"></p>
+      </select></label><div id="wellValue"></div><p id="wellCheck"></p>
       <div class="actions wrapActions"><button id="wonWell" disabled class="primary">Record &amp; recalculate</button>
       <button id="lostWell">Already removed a miss with Light + Annul</button></div></div>`:'';
     area.innerHTML=`<section><div class="eyebrow">${ready?'Base ready':'After the example steps'} · Well of Souls</div>
@@ -928,7 +969,7 @@
         <li>Start with ${esc(spec.base)} at Rare rarity, with an open ${target.side} and no desecrated modifier. A full item risks losing a modifier.</li>
         <li>${esc(action)} Apply the ${esc(selected.bone)}.${selected.bone.startsWith('Ancient')?' Its minimum modifier level is 40.':''}</li>
         <li>${spec.echoes?'Activate Omen of Abyssal Echoes before revealing. If the first set misses, reroll the choices once. ':''}At the Well of Souls, choose ${esc(roll)}. Keep the best matching option.</li>
-        <li>If none match, stop and compare the item’s value. To retry, select a result, then use <b>Omen of Light + Orb of Annulment</b> to remove only that desecrated modifier. Do not annul without Light.</li>
+        <li>Record a miss before spending again. With two fractured ${target.side}es, compare a same-side reset on the full item. To reopen the slot, use <b>Omen of Light + Orb of Annulment</b>. Do not annul without Light.</li>
       </ol>
       <div class="summary"><span>Attempt <b>${amount(price)}</b></span><span>Remove miss <b>${amount(guide.resetFee)}</b></span><span>Miss and reset <b>${amount(retry)}</b></span></div>
       ${limit?warning('Pause. This reveal is unpriced or above your step limit.'):''}
@@ -944,17 +985,29 @@
     const selectedMod=()=>offered.find(m=>m.id===$('wonTier').value);
     $('wonTier').onchange=()=>{
       const m=selectedMod();
-      $('wonWell').disabled=!m;
-      $('wellCheck').textContent=!m?'':Crafter.meets(m,target)?'Target hit.':'Record this before removing it to check your recovery options.';
+      const exact=Crafter.spiritCutoff(spec,m);
+      $('wellValue').innerHTML=exact?spiritInput('wellSpirit'):'';
+      const confirm=()=>{
+        const value=exact?Number($('wellSpirit').value):null;
+        $('wonWell').disabled=!m || (exact && !value);
+        $('wellCheck').textContent=!m?'':exact && !value?'Check the actual roll.':
+          Crafter.meets(m,target) && (!exact || value>=45)?'Target hit.':'Record this before removing it to check your recovery options.';
+      };
+      if (exact) $('wellSpirit').onchange=confirm;
+      confirm();
     };
     function record(kept) {
       const chosen=kept && selectedMod();
       if (kept && !chosen) return;
+      const exact=chosen && Crafter.spiritCutoff(spec,chosen);
+      const value=exact?Number($('wellSpirit').value):null;
+      if (exact && !value) return;
       activeCraft=true;
       const items=selected.items.concat(spec.echoes?['Omen of Abyssal Echoes']:[],kept?[]:guide.reset);
       log.push({before:structuredClone(spec),name:items.join(' + '),fee:kept?price:retry,
-        text:kept?chosen.text:'Miss removed · same open slot'});
+        text:kept?exact?'+'+value+' Spirit':chosen.text:'Miss removed · same open slot'});
       if (kept) {
+        if (exact) spec.rolls[chosen.id]=value;
         spec.mods.push(chosen.id);spec.desecrated=[chosen.id];
         spec.now=null;
       }
@@ -1012,7 +1065,7 @@
     if (spec.rarity!=='Rare' || view || plan.obstacle || plan.stop || !plan.actions?.length) return;
     const prices={...quoteMap(),...overrides,'Exalted Orb':1};
     const a=plan.actions[0], held=spec.mods.map(id=>index.get(id));
-    const need=spec.targets.map(id=>index.get(id)).filter(t=>!held.some(m=>Crafter.meets(m,t)));
+    const need=spec.targets.map(id=>index.get(id)).filter(t=>!held.some(m=>Crafter.matches(spec,m,t)));
     const block=CraftBlockers.analyze(Crafter,pool,spec,plan,prices);
     const pair=DoubleExalt.compare(Crafter,pool,spec,plan,prices);
     let body='';
@@ -1066,13 +1119,17 @@
     finally { finishRender(); }
   }
   function renderWorkshop() {
-    cycle=ProjectileCycle.inspect(context());
-    const ctx=context();
-    const active=cycle?.active;
-    $('workshop').innerHTML=active?'':cycle?ProjectileCycle.display(ctx):GloveWorkshop.advice(ctx);
+    cycle=CraftCycle.inspect(context());
+    const ctx=context(),active=cycle?.active;
+    const advice=active?'':AmuletWorkshop.advice(ctx) || GloveWorkshop.advice(ctx);
+    $('workshop').innerHTML=active?'':cycle?CraftCycle.display(ctx):advice || CraftCycle.preparation(ctx);
     if ($('gloveAction')) $('gloveAction').onclick=e=>selectAction(+e.currentTarget.dataset.choice);
     if ($('gloveFracture')) $('gloveFracture').onclick=()=>inspectRoll(null);
-    if (active) $('step').innerHTML=ProjectileCycle.display(ctx);
+    if ($('checkReforge')) $('checkReforge').onclick=()=>inspectRoll(null);
+    if ($('cycleBlocker')) $('cycleBlocker').onchange=()=>{
+      spec.cycleBlocker=$('cycleBlocker').value;renderPlan();
+    };
+    if (active) $('step').innerHTML=CraftCycle.display(ctx);
     if (!cycle?.step) return;
     $('toggleCycle').onclick=()=>{
       spec.cycle=!active;
@@ -1081,18 +1138,27 @@
     };
     if (!active) return;
     const {step,miss,options}=cycle;
-    const tier=$('cycleTier'), record=$('cycleRecord');
-    if (miss || cycle.paused) {
-      const select=$('cycleEssence');
-      select.value=options.some(o=>o.name===spec.cycleEssence)?spec.cycleEssence:'';
-      select.onchange=()=>{spec.cycleEssence=select.value;renderPlan();};
-    } else {
-      tier.onchange=()=>{record.disabled=tier.value==='';};
-    }
+    const tier=$('cycleTier'), record=$('cycleRecord'), select=$('cycleEssence');
+    select.value=options.some(o=>o.name===spec.cycleEssence)?spec.cycleEssence:'';
+    select.onchange=()=>{spec.cycleEssence=select.value;renderPlan();};
+    $('cycleTries').onchange=()=>{
+      const n=Number($('cycleTries').value);
+      spec.cycleTries=Number.isSafeInteger(n) && n>0?n:null;
+      renderPlan();
+    };
     if (!cycle.paused) {
+      const needsValue=()=>!miss && tier.value!=='' && Crafter.spiritCutoff(spec,index.get(step.rows[+tier.value]?.add));
+      if (!miss) tier.onchange=()=>{
+        const exact=needsValue();
+        $('cycleValue').innerHTML=exact?spiritInput('cycleSpirit'):'';
+        record.disabled=tier.value==='' || exact;
+        if (exact) $('cycleSpirit').onchange=()=>{record.disabled=!$('cycleSpirit').value;};
+      };
       record.onclick=()=>{
         if (step!==currentAction() || (!miss && tier.value==='')) return;
-        recordRow(miss?0:+tier.value,step);
+        const roll=needsValue()?Number($('cycleSpirit').value):undefined;
+        if (needsValue() && !roll) return;
+        recordRow(miss?0:+tier.value,step,roll);
       };
       $('cyclePaste').onclick=()=>inspectRoll(step);
     }
@@ -1101,15 +1167,8 @@
     $('branches').hidden=true;
     $('tactics').innerHTML=$('wellNow').innerHTML='';
     $('valuation').textContent='Enter Sell now and Finished for the cycle budget. Failed exit is only used in the regular plan.';
-    $('profitSummary').innerHTML=ProjectileCycle.comparison(ctx);
-    $('result').innerHTML=`<section><div class="eyebrow">+2 Projectile Skills · Budget route</div>
-      <h2>Suffix cycle costs</h2>
-      <p>Each retry needs Omen of Dextral Necromancy, a Preserved Rib and a compatible suffix reset. Verify all six affixes and both fractured suffixes after each swap.</p>
-      ${table(['Reset','One reset','60 cycles'],options.map(o=>`<tr><td>${esc(o.name)}</td><td>${amount(o.fee)}</td>
-        <td>${amount(o.fee==null || cycle.revealFee==null?null:60*(o.fee+cycle.revealFee))}</td></tr>`).join(''))}
-      <p>Check other compatible suffix essences and alloys manually. Prices use fresh quotes or your overrides.</p>
-      ${ProjectileCycle.comparison(ctx)}
-      <p>The recording estimated roughly 500 weight in 90,000 per choice, then allowed 60 reveals with three choices each. Choices can block each other. This scenario stays separate from the solver’s odds and profit ranking.</p></section>`;
+    $('profitSummary').innerHTML=CraftCycle.comparison(ctx);
+    $('result').innerHTML=CraftCycle.analysis(ctx,table);
   }
   function updatePlan() {
     busyPlan=false;
@@ -1261,11 +1320,12 @@
   $('status').onchange=renderRolls;
   $('filter').oninput=renderRolls;
   $('alternatives').onclick=e=>{if (e.target.dataset.action!=null) selectAction(+e.target.dataset.action);};
-  function recordRow(i,a=currentAction()) {
-    const r=a?.rows[i];
-    if (!r) return;
+  function recordRow(i,a=currentAction(),roll) {
+    if (!a?.rows[i]) return;
+    const r={...a.rows[i],roll};
     activeCraft=true;
-    const text=[r.remove?'Lost '+index.get(r.remove).text:'',r.add?index.get(r.add).text:''].filter(Boolean).join(' · ');
+    const exact=Crafter.spiritCutoff(spec,index.get(r.add)) && Number.isFinite(roll);
+    const text=[r.remove?'Lost '+index.get(r.remove).text:'',exact?'+'+roll+' Spirit':r.add?index.get(r.add).text:''].filter(Boolean).join(' · ');
     log.push({before:structuredClone(spec),name:a.name,fee:a.fee,text,stop:r.status==='Stop'});
     load(CraftRecovery.after(Crafter,pool,spec,r),'',null,'play');
     show('play',true);
@@ -1282,11 +1342,12 @@
       // require the new base to have all socket-bound modifiers it needs.
       const sockets=augments.length>spec.augments.length?augments:spec.augments;
       const keep=starter==='current'?spec.protected.filter(id=>mods.includes(id)):[];
-      load({...spec,base,level,rarity,mods,augments:sockets,fractures,crafted,desecrated:item.desecrated||[],
+      load({...spec,base,level,rarity,mods,rolls:item.rolls||{},augments:sockets,fractures,crafted,desecrated:item.desecrated||[],
         repair:true,usedPerfect:false,cycle:false,protected:keep,suggested:false,now:null,miss:null},'',draft?.lines.length?draft:review);
     } else {
       const origin={fractures,crafted,desecrated:item.desecrated||[],rolls:item.rolls};
-      load({...blank(name),base,level,augments,targets:mods,origin,copied:rarity!=='Normal',rare:rarity!=='Magic'},'',review);
+      const spirit45=name==='Amulets' && mods.includes('1210') && item.rolls?.['1210']>=45;
+      load({...blank(name),base,level,augments,targets:mods,origin,spirit45,copied:rarity!=='Normal',rare:rarity!=='Magic'},'',review);
     }
     $(lines.length?'review':'bench').scrollIntoView({block:lines.length?'center':'start'});
   }

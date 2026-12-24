@@ -5,7 +5,7 @@
 ## Master Crafter
 
 1. Choose your league in **Price check**. Hover the finished item in PoE2 and press **Ctrl+C** or **Ctrl+Alt+C** for advanced text. Open **Master Crafter** from the overlay or tray menu and press **Ctrl+V**. Choose **Plan a copy**. If you pasted into **Price check**, choose **Master Crafter** there to transfer the item.
-2. The browser opens with the copied base and its explicit modifier tiers as the target. You can also paste directly into the page. Plain text can merge stats, so check hybrids and resolve any unmatched lines. Use the tier dropdown on each modifier to adjust the lowest tier you’ll accept. T2 accepts T1 or T2. The planner aims for all the selected tiers together. It does not reproduce exact numeric rolls, implicits, fractures or corruption. A mirrored or corrupted item can serve as a template.
+2. The browser opens with the copied base and its explicit modifier tiers as the target. You can also paste directly into the page. Plain text can merge stats, so check hybrids and resolve any unmatched lines. Use the tier dropdown on each modifier to adjust the lowest tier you’ll accept. T2 accepts T1 or T2. The planner aims for all the selected tiers together. It leaves exact numbers, implicits, fractures and corruption out of the target. Amulets have an optional [45+ Spirit check](#spirit-amulets). A mirrored or corrupted item can serve as a template.
 3. For a manual build, use **Clear → Custom craft** in the overlay or **New custom craft** in the browser. Select the equipment, base and item level. Choose **Add target modifier** to search the eligible families and pick a tier. The separate **Perfect essence only** list appears when the base has supported special finishes. Worked examples are optional.
 4. Open **Starting base**. Check the base name and item level. Compare the white base with a blue item that already has one target or a legal prefix and suffix pair. The planner evaluates those target combinations and highlights the best completion odds. These are conditional on already owning the item. Purchase cost and the chance of finding it are separate. **White base prices**, when available, compares other bases from the same modifier pool. Check implicit and defensive stats before switching.
    - With a blank item choose **Use blank base**.
@@ -19,7 +19,7 @@
 
 The planner maximizes the chance of completion or expected profit over the supported actions. Profit is the weighted value of finishes and failed exits, less expected remaining currency costs and the price you could get now. The chance to beat selling accounts for each branch's actual cost. Break-even is the net sale required **for the displayed strategy**. Changing prices can make a different route preferable. Costs already paid are tracked separately. A maximum per step does not limit total spending.
 
-The model uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens, removal of a confirmed temporary desecration and one blocked-start recovery. It compares using one Perfect Essence early or late. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Avoid using it for legacy or altered mod pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption, catalysts, multiple marks or recombination. Tier estimates cannot predict values within the range or guarantee a sale. No action spends currency or interacts with the game.
+The regular plan uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens, removal of a confirmed temporary desecration and one blocked-start recovery. It compares using one Perfect Essence early or late. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Legacy or altered modifier pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption and recombination are outside the plan. The workshop offers separate guidance on catalysts, multiple marks and repeated reveals. Their outcomes have no calculated probabilities. No action spends currency or interacts with the game.
 
 ### Protecting a craft in progress
 
@@ -48,15 +48,36 @@ Open **Crafting guide** at the top of the dashboard. Try these worked examples t
 - **Robe · temporary Life blocker** shows the next Perfect Exalt going from 1,000 / 18,000 to 1,000 / 12,000 for flat T1 Energy Shield if you reveal pure Life. With no spending limits or sale values, the chance across the modeled route changes from 10.74% to 11.95%, including a possible reset of the blocker. The setup comparison assumes that family appears on the first reveal. Never use those numbers as the chance of finding Life.
 - **Sword · keep a blocker until the Well** starts with a revealed Dexterity suffix. It keeps suffixes full for the next Exalt. On a hybrid hit, remove Dexterity with Light and Annulment before the final suffix desecration. A miss can save you the cleanup cost if you stop.
 
+### Cycling one prefix or suffix
+
+Use this when a Rare item needs just one more stat and you can accept the other two rolls on that side. In **Progression**, paste the actual item with **Ctrl+Alt+C** in game and **Ctrl+V** in the dashboard. Include all your must-keep rolls in the targets. Check the fracture, crafted and desecrated flags against the item.
+
+1. **Check the slots.** The cycle needs three prefixes and three suffixes. Finish the opposite side first. On the target side, two affixes must be fractured in game and the third must be disposable. If that slot is still open, consider [one ordinary Well reveal](#desecrated-targets-and-the-well-of-souls) first.
+2. **Prepare the fractures.** Search for **block two suffixes** in Worked examples to practise on a sword. If the item has no fractures, choose the disposable modifier to leave in place as a blocker. Apply both Forgemarks to the other two rolls before reforging. The new modifiers are random and permanent. Paste the result and recheck the groups. An existing fracture prevents adding marks. A low fractured tier in the target group can end the craft.
+3. **Review the cycle.** Check that the target can appear at the Well. A retained desecration, protected disposable roll, occupied crafted slot or missing compatible reset can block cycling. The method assumes a forced addition on a full item can replace only the remaining unfractured modifier on that side.
+4. **Record one step at a time.** Activate Omen of Sinistral Necromancy for a prefix or Dextral Necromancy for a suffix. Use the displayed Preserved bone and record the chosen modifier at the Well. Stop on a hit. If the disposable roll is already a desecrated miss, reset it first with a compatible Perfect Essence or alloy on the same side. Record the reset separately. **Use regular plan** returns to the ordinary route.
+
+Set the number of cycles to compare. A cycle budget includes one omen, bone and reset per attempt. A hit saves the last reset. Under **Profit**, compare that budget with **Finished** minus **Sell now**. Check **Currency prices** for missing quotes. The per-step cap applies separately to the reveal and reset. The timeline charges only recorded steps. Add the base, marks and other setup costs separately if starting from scratch.
+
+The glove recording allowed 60 attempts for +2. The amulet recording estimated 20–25 for T2 Spirit or better. These counts illustrate spending at current prices. Well odds are unknown, and a minimum of 45 Spirit can take longer. Choose a total loss limit and compare buying the finished item.
+
+### Spirit amulets
+
+Search **Worked examples** for **amulet**. The three examples start at different points in the [Spirit workshop](CraftingFieldNotes.md#spirit-amulet).
+
+- **Magic starter.** Keep natural +3 Projectile Skills. Compare Greater Essence of the Body with a Regal upgrade. The workshop prices a manual double suffix roll with catalysts and omens. Check both results before continuing.
+- **Rare before marking.** Verify +3 and the two useful natural suffixes. Two Auric Gold marks replace unwanted prefixes. Leaving flat Mana in place blocks that family while reforging. Include any expendable crafted life among the rolls you replace.
+- **Prepared cycle.** Check the two fractured prefixes. Compare the available prefix resets. A Preserved Collarbone with Sinistral Necromancy is the reveal step.
+
+For your own amulet, select T2 Spirit and enable the **45+ Spirit** option. Confirm the actual T2 roll on your current item or paste it. A 43 or 44 misses. A 45, 46 or any T1 roll (47–50) qualifies. This check uses the explicit prefix. A Solar Amulet’s implicit Spirit is separate. The regular plan reserves a Well opportunity for the cutoff. If you already have a natural hit, leave the optional Well source unset to accept it.
+
 ### +2 Projectile Skills gloves
 
 In **Custom craft → Worked examples**, search for **projectile**. Try **premium** to start with +2 and projectile speed, **budget starter** to start with speed and resistance, or **budget cycle** to practise the last suffix. All three examples use level 82 Blacksteel Gauntlets with Kolr’s Hunt. Selecting an example replaces the item shown in the dashboard.
 
 For your own gloves, select Kolr’s Hunt and target +2 Projectile Skills. Include the other rolls you need. Use **Paste current item** with a detailed copy from **Ctrl+Alt+C**. Check every fracture. The [workshop notes](CraftingFieldNotes.md#projectile-gloves) cover the manual Forgemark and Fracturing Orb steps. Paste the actual result to continue. An update outside the recorded steps has an unknown cost.
 
-**Review suffix cycle** appears in Progression when the Rare has three finished prefixes, two fractured suffixes, a disposable sixth roll and room for a compatible reset. Confirm that all three prefixes are worth keeping. Use the displayed omen and Rib for the reveal. Record the suffix you chose. After a miss, check the selected Perfect Essence and record the reset separately. The planner compares quoted Grounding and Opulence prices. Check other suffix essences and alloys manually. Choose **Use regular plan** to return to the ordinary route.
-
-Under **Profit**, enter **Sell now** and **Finished** for the current gloves. The cycle pauses if 60 retries would consume the added value or a step exceeds your cap. The recording’s 60-cycle budget allows a reset per reveal. The actual Well odds are unknown. The timeline charges only recorded actions. Compare buying similar finished gloves before spending.
+For the [suffix cycle](#cycling-one-prefix-or-suffix), confirm that all three prefixes are worth keeping. The reveal uses Omen of Dextral Necromancy and a Preserved Rib. Compare the quoted Perfect Essences of Grounding and Opulence with other compatible suffix resets. Keep +2 and stop when offered.
 
 ### Desecrated targets and the Well of Souls
 
@@ -68,7 +89,7 @@ The default route matches the stats. To reproduce the desecration, choose the st
 2. Check the [bone and omen rules](https://poe2db.tw/us/Desecrated_Modifiers). For Spirit on body armour use a Rib. If suffixes are full and a prefix is open, the bone already has to add a prefix. If both sides are open, use Omen of Sinistral Necromancy to force a prefix. Dextral forces a suffix.
 3. For one extra set of choices, activate Omen of Abyssal Echoes before revealing at the Well. Select the actual modifier you took, even if it missed. Compare selling against the cost of removing it with **Omen of Light + Orb of Annulment**. If you already removed a miss before recording the reveal, record the combined reset once.
 
-**Reach the Well** measures the chance of preparing that base. The reveal distribution is unknown. [Observed reveal data](https://craftgaz.com/guides/desecration/) is specific to the tested equipment and patch. The planner displays attempt and reset costs separately. Enter the prepared base’s sale value and finished value to see the break-even hit chance for repeated attempts. The regular plan excludes full-item desecration, special boss omens, Putrefaction and multi-desecration tricks. The projectile glove cycle is a separate full-item comparison.
+**Reach the Well** measures the chance of preparing that base. The reveal distribution is unknown. [Observed reveal data](https://craftgaz.com/guides/desecration/) is specific to the tested equipment and patch. The planner displays attempt and reset costs separately. Enter the prepared base’s sale value and finished value to see the break-even hit chance for repeated attempts. The regular plan excludes full-item desecration, special boss omens, Putrefaction and multi-desecration tricks. [Prefix and suffix cycles](#cycling-one-prefix-or-suffix) are separate full-item comparisons.
 
 ## Game shortcuts
 

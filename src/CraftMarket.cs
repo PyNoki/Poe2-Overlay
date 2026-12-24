@@ -80,10 +80,13 @@ internal sealed class CraftMarket
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             limit.CancelAfter(5000);
-            foreach (string category in new[] { "Currency", "Ritual", "Forgemarks", "Essences", "Abyss" })
+            foreach (string category in new[] { "Currency", "Ritual", "Forgemarks", "Essences", "Abyss", "Verisium", "Breach" })
             {
                 if (limit.IsCancellationRequested) break;
-                if (catalog[category].All(name => market.Price(name).HasValue)) continue;
+                var needed = catalog[category];
+                if (category == "Verisium") needed = needed.Where(name => name.EndsWith(" Alloy", StringComparison.Ordinal));
+                if (category == "Breach") needed = needed.Where(name => name == "Adaptive Catalyst");
+                if (needed.All(name => market.Price(name).HasValue)) continue;
                 try
                 {
                     var feed = await exchange.ExchangePricesAsync(category, market.League, limit.Token)

@@ -10,17 +10,24 @@ const Crafter = (() => {
   // Some spell-level prefixes change later spawn eligibility only in one direction.
   const prevents = (held,roll) => sameGroup(held,roll) || !!held.blocks?.includes(roll.family);
   const meets = (a,b) => a.family === b.family && a.tier <= b.tier;
-  const allMods = pool => [...new Map([...pool.mods, ...(pool.replacements || []).map(r => r.mod),
+  const resets = pool => [...(pool.replacements || []),...(pool.cycleReplacements || [])];
+  const allMods = pool => [...new Map([...pool.mods, ...resets(pool).map(r => r.mod),
     ...(pool.desecrated || [])].map(m => [m.id,m])).values()];
   const essenceOnly = m => m?.weight===0 && !m.abyss;
   const boneType = pool => /Amulet|Ring|Belt/.test(pool.name)?'Collarbone':
     /Armour|Mail|Helmet|Glove|Boot|Shield|Buckler|Targe|Foci/.test(pool.name)?'Rib':'Jawbone';
-  // A copied desecrated roll may have a perfectly ordinary natural family.
-  // Reserve the Well for exclusive affixes or when the player asks for that source.
+  // A tier is enough to forecast an ordinary action. To confirm an actual
+  // item, also check the requested source and the workshop's numeric cutoff.
+  const spiritCutoff=(spec,m)=>spec.spirit45 && spec.pool==='Amulets' && m?.id==='1210';
+  const matches=(spec,m,t)=>meets(m,t) &&
+    (!spiritCutoff(spec,t) || m.id!=='1210' || spec.rolls?.[m.id]>=45) &&
+    (!(t.abyss || t.id===spec.well) || m.abyss || spec.desecrated?.includes(m.id));
+  // Reserve a reveal for 45+ Spirit so natural T2 weights do not imply
+  // that every 43–46 roll pays the finished price. Keep a natural 45+ hit.
   function wellTarget(spec,source) {
-    const target=spec.targets.map(id=>source.get(id)).find(m=>m?.abyss || m?.id===spec.well);
+    const target=spec.targets.map(id=>source.get(id)).find(m=>m?.abyss || m?.id===spec.well || spiritCutoff(spec,m));
     if (!target) return null;
-    const existing=spec.mods.find(id=>(spec.desecrated?.includes(id) || source.get(id)?.abyss) && meets(source.get(id),target));
+    const existing=spec.mods.find(id=>matches(spec,source.get(id),target));
     return existing?null:target;
   }
   // Kolr's Hunt rolls were observed at the Well on gloves. Only include
@@ -75,10 +82,11 @@ const Crafter = (() => {
     const names = orbNames.flatMap(n => grades.map(g => g+n));
     names.push('Orb of Annulment','Omen of Whittling','Omen of Homogenising Exaltation','Omen of Homogenising Coronation');
     names.push('Omen of Light','Omen of Abyssal Echoes','Omen of Greater Exaltation',...['Gnawed','Preserved','Ancient'].map(g=>g+' '+boneType(pool)));
+    if (pool.name==='Amulets') names.push('Adaptive Catalyst','Omen of Catalysing Exaltation');
     for (const type of ['Exaltation','Annulment','Erasure','Crystallisation','Necromancy'])
       for (let i=0;i<2;i++) names.push(omen(i,type));
     return [...new Set([...names, ...marks(pool), ...(pool.essences || []).map(r => r.name),
-      ...(pool.replacements || []).map(r => r.name)])];
+      ...resets(pool).map(r => r.name)])];
   }
   function check(pool, spec) {
     if (!pool || /Flask|Charm|Tablet|Waystone/i.test(pool.name)) return 'Choose supported equipment.';
@@ -93,12 +101,17 @@ const Crafter = (() => {
       return 'Modified-slot jewellery is supported at Rare rarity only. Verify the actual affix limits first.';
     const source = new Map(allMods(pool).map(m => [m.id, m]));
     const desecrated=spec.mods.filter(id=>source.get(id)?.abyss || spec.desecrated?.includes(id));
-    if (desecrated.length>1 || spec.targets.filter(id=>source.get(id)?.abyss || id===spec.well).length>1)
+    if (desecrated.length>1 || spec.targets.filter(id=>source.get(id)?.abyss || id===spec.well || spiritCutoff(spec,source.get(id))).length>1)
       return 'Choose one Well of Souls modifier. Only one desecration can remain on this item.';
+    if (spec.spirit45 && spec.pool==='Amulets' && spec.targets.includes('1210') && spec.mods.includes('1210') &&
+        ![43,44,45,46].includes(spec.rolls?.['1210']))
+      return 'Confirm the actual T2 Spirit roll (43–46) in Current modifiers before continuing.';
     if (desecrated.length && spec.rarity!=='Rare') return 'Desecration requires a Rare item.';
-    if (desecrated.some(id=>spec.fractures?.includes(id) || spec.crafted?.includes(id)))
+    if (desecrated.some(id=>spec.fractures?.includes(id) || spec.crafted?.includes(id) || essenceOnly(source.get(id))))
       return 'A desecrated modifier cannot be fractured or take a crafted slot.';
     if (spec.well && !spec.targets.includes(spec.well)) return 'Choose a target for the Well of Souls.';
+    if (spec.targets.some(id=>source.get(id)?.alloy))
+      return 'Alloy modifiers are supported as reset crafts only. Remove the alloy from the target to plan the other modifiers.';
     if (spec.well && essenceOnly(source.get(spec.well))) return 'A Perfect essence cannot be selected as a Well of Souls roll.';
     if (spec.rarity!=='Rare' && spec.mods.some(id=>essenceOnly(source.get(id))))
       return 'Perfect essence affixes require a Rare item.';
@@ -167,7 +180,8 @@ const Crafter = (() => {
     const current = spec.mods.map(id => {
       const m=byId.get(id), desecrated=m.abyss || spec.desecrated?.includes(id);
       // A guaranteed Well source cannot be restored with an ordinary orb.
-      const keepWell=desecrated && (m.abyss && m.good || spec.well && meets(m,byId.get(spec.well)));
+      const keepWell=(desecrated || spec.spirit45) && goals.some(t=>
+        (t.abyss || t.id===spec.well || spiritCutoff(spec,t)) && matches(spec,m,t));
       return {...m,fractured:fractures.has(id),desecrated,locked:keepWell || spec.protected?.includes(id),
         crafted:spec.crafted?.includes(id) || essenceOnly(m),perfect:essenceOnly(m)};
     });
@@ -472,7 +486,8 @@ const Crafter = (() => {
     if (reveal) plan.reveal=reveal.id;
     return plan;
   }
-  return {solve,check,allMods,caps,meets,sameGroup,prevents,currencyNames,withAugments,essenceOnly,wellTarget,wellOptions,wellMods};
+  return {solve,check,allMods,caps,meets,matches,spiritCutoff,sameGroup,prevents,currencyNames,withAugments,
+    essenceOnly,wellTarget,wellOptions,wellMods,resets,boneType,marks};
 })();
 if (typeof module!=='undefined') module.exports = Crafter;
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {

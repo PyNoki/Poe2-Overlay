@@ -198,12 +198,31 @@ function spellBlocks(mods) {
     }
 }
 
+// Rare-item remove/add crafts, checked against the class tables on
+// https://poe2db.tw/us/Runic_Alloy and each of the other named alloys.
+// Only use simple, single-stat outcomes for a reset. No hybrids, unique
+// alloys or effects that can be mistaken for a natural modifier tier.
+const resetAlloys = new Set([
+    'Runic Alloy', 'Adaptive Alloy', 'Protective Alloy', 'Expansive Alloy',
+    'Swift Alloy', 'Cyclonic Alloy', 'Prismatic Alloy', 'Mystic Alloy', 'Sovereign Alloy'
+]);
 function craftMethods(pool, mods) {
-    const essences = [], replacements = [];
+    const essences = [], replacements = [], cycleReplacements = [];
     const natural = new Map(mods.map(m => [m.id, m]));
     for (const e of db.essences.entries) {
         const name = labels[e.label];
         const ids = db.essences.byessences[e.id]?.[pool.class];
+        if (ids && e.type === 5 && resetAlloys.has(name)) {
+            assert(e.restriction === null && e.level === null && ids.length === 1);
+            const [id] = ids, m = mod(id), g = group(id);
+            assert(m.key.startsWith('Alloy') && m.stats.length === 1 && g.adds.length === 0);
+            assert.equal(db.enums.influences[g.influence], 'NONE');
+            // Exposure Effect and maximum Elemental Infusions overlap
+            // ordinary rolls on caster bases. Keep plain copies unambiguous.
+            if (mods.some(n => n.family === String(g.id))) continue;
+            cycleReplacements.push({ name, mod: { ...describe(id, 1, 0), alloy: true } });
+            continue;
+        }
         if (!ids || e.type > 3 || name.includes('of the Infinite')) continue;
         assert(e.restriction === null && e.level === null);
         if (e.type === 3) {
@@ -230,7 +249,7 @@ function craftMethods(pool, mods) {
             if (matches.length === 1) essences.push({ name, id: matches[0] });
         }
     }
-    return { essences, replacements };
+    return { essences, replacements, cycleReplacements };
 }
 
 function itemBases(pool) {
@@ -294,6 +313,11 @@ for (const pool of pools.filter(p => /^(Wands|Staves)\b/.test(p.name))) {
     }
 }
 assert.deepEqual(pools.find(p => p.name === 'Rings').caps['Dusk Ring'], [4, 2]);
+const amulets = pools.find(p => p.name === 'Amulets');
+assert.deepEqual(amulets.cycleReplacements.map(r => [r.name, r.mod.id, r.mod.side]), [
+    ['Runic Alloy', '16652', 'prefix'], ['Sovereign Alloy', '16684', 'prefix']
+]);
+assert.equal(amulets.replacements.find(r => r.name === 'Perfect Essence of Enhancement').mod.id, '15044');
 const names = pools.flatMap(p => p.bases);
 assert.equal(new Set(names).size, names.length);
 const total = field => pools.reduce((n, p) => n + p[field].length, 0);
@@ -306,4 +330,5 @@ if (values.check) {
 }
 console.log(pools.length + ' equipment pools, ' + names.length + ' bases, ' + total('mods') +
     ' natural tiers, ' + conditional + ' augment tiers, ' + total('essences') + ' essence upgrades, ' +
-    total('replacements') + ' perfect replacements, ' + total('desecrated') + ' named Abyss outcomes.');
+    total('replacements') + ' perfect replacements, ' + total('cycleReplacements') + ' alloy resets, ' +
+    total('desecrated') + ' named Abyss outcomes.');

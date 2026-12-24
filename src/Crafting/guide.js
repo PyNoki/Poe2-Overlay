@@ -64,6 +64,8 @@ const CraftGuide = {
         <p>Emperor’s and Dictator’s contribute 300 combined weight. Divide by the eligible weight after blocking. In the bundled data, an ordinary Exalt gives 300 / 34,620 ≈ <b>0.87%</b>. Greater gives <b>1.91%</b> and Perfect gives <b>2.99%</b>.</p>
         <p><b>After a miss</b> check resale first. A low hybrid blocks all better hybrid tiers. If it is fractured, restart this target on another sword. Otherwise compare removal with buying a better starter.</p>
         <p>These weights are community estimates. Game files do not disclose the server weights.</p>
+        <p><b>Only one stat matters on a side?</b> Try the “block two suffixes” example. Keep the finished prefixes, leave a disposable suffix to block its family and apply both marks to the other two suffixes before reforging. The two new suffixes fracture permanently. Paste the result and check for a hit or a blocked group.</p>
+        <p>On eligible six-affix Rares this also works in reverse. With two real fractures on the target side, use Sinistral Necromancy for a prefix or Dextral for a suffix before the displayed bone. Replace a revealed miss with a compatible same-side alloy or Perfect Essence. Confirm each swap and stop when the stat hits. Set your own cycle budget under Progression.</p>
         ${sources(link('https://mobalytics.gg/poe-2/guides/crafting-basics-part-1','Hybrid affixes'),db('One_Hand_Swords','Sword pool'),link('https://beta.craftofexile.com/?game=poe2','Craft of Exile'),db('weightings','Weight estimates'))}
       </details>
 
@@ -77,10 +79,24 @@ const CraftGuide = {
         <p><b>Cycle the last suffix only.</b> Require three finished prefixes, two fractured suffixes and a disposable third suffix. Check for a blocked skill group, another desecration or a missing crafted slot. A planner lock offers no in-game protection.</p>
         <ol>
           <li>Use Omen of Dextral Necromancy with a Preserved Rib. Reveal at the Well of Souls. Stop on +2.</li>
-          <li>On a miss, replace only the revealed suffix using the cheapest compatible suffix craft. Compare Perfect Essence of Grounding and Perfect Essence of Opulence. Check alloys manually. Verify all six affixes and both suffix fractures again before repeating.</li>
+          <li>On a miss, replace only the revealed suffix using the cheapest compatible suffix craft. Compare Perfect Essence of Grounding and Perfect Essence of Opulence with the listed alloys. Verify all six affixes and both suffix fractures again before repeating.</li>
         </ol>
         <p>The workshop budgeted <b>60 × 4 Chaos = 240 Chaos</b> for cycling. Reveal odds are unknown. Use current omen, Rib and reset prices. Stop if the upgrade adds less value than the projected spend or buying a finished pair is cheaper.</p>
         ${sources(db('Gloves','Glove tiers'),db('Forgemarks','Hides'),db('Fractured_Modifiers','Fractures'),db('Desecrated_Modifiers','Well of Souls'))}
+      </details>
+
+      <details>
+        <summary>Craft a +3 Projectile Skills amulet with 45+ Spirit</summary>
+        <p><b>Read the number.</b> T2 Spirit spans 43–46. Only 45–46 and all of T1 (47–50) meet this explicit target. Check implicit Spirit separately.</p>
+        <ol>
+          <li><b>Buy the suffixes.</b> Look for an uncorrupted, unfractured Rare amulet with ordinary slots. Natural +3 needs item level 75. Choose two useful suffixes such as Intelligence and resistance. Skip crafted or desecrated suffixes and +4 setups that need the crafted slot.</li>
+          <li><b>Or roll two suffixes.</b> A compatible Greater Essence of the Body adds life and makes a Magic +3 base Rare. With two free suffixes, the workshop uses Adaptive Catalyst for attributes, then Catalysing, Greater and Dextral Exaltation with a Greater or Perfect Exalted Orb. Check this combination manually. It consumes quality and both rolls can miss.</li>
+          <li><b>Try the opening first.</b> With suffixes full, a free prefix and no blocker or desecration, try a Preserved Collarbone. Stop on 45+. Otherwise put Auric Gold on two disposable prefixes before reforging. Remove crafted life in the process. Leaving flat Mana in the third slot blocks that family. Check both permanent rolls. A low fractured Spirit roll blocks the upgrade.</li>
+          <li><b>Cycle one prefix.</b> Require three finished suffixes, two fractured prefixes and a disposable third prefix. Use Sinistral Necromancy with a Preserved Collarbone. If the loose prefix already holds a revealed miss, reset it first. Compare Runic Alloy, Sovereign Alloy and Perfect Essence of Enhancement. Avoid Essence of the Breach because it fractures the new prefix.</li>
+        </ol>
+        <p>Budget 20–25 reveals as a workshop example for T2 or better. Reaching 45+ may take longer. Use current costs and include the base, two marks and final catalyst quality. Check recent listings with the same base, +3, at least 45 Spirit and comparable attributes and resistances. Discount stale asking prices.</p>
+        <p><b>Other equipment.</b> The same check works on either side. Fill every slot and leave one removable modifier on the side you want to change. Confirm that the Well can offer your target and a compatible craft can reset that side. Check group conflicts, crafted slots and existing desecrations. Use Sinistral for prefixes and Dextral for suffixes. Planner locks cannot substitute for fractures.</p>
+        ${sources(db('Amulets','Amulet bases'),db('Forgemarks','Auric Gold'),db('Omen','Omens'),db('Runic_Alloy','Runic Alloy'),db('Sovereign_Alloy','Sovereign Alloy'),db('Perfect_Essence_of_Enhancement','Enhancement'))}
       </details>
 
       <details>

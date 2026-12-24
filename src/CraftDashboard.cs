@@ -104,7 +104,7 @@ internal static class CraftDashboard
             .Replace("/*GUIDE*/", Read("guide.js"))
             .Replace("/*BLOCKERS*/", Read("blockers.js"))
             .Replace("/*DOUBLE*/", Read("double.js"))
-            .Replace("/*WORKSHOP*/", Read("workshop.js") + "\n" + Read("projectiles.js"))
+            .Replace("/*WORKSHOP*/", Read("workshop.js") + "\n" + Read("amulet.js") + "\n" + Read("cycles.js"))
             .Replace("/*STARTERS*/", Read("starters.js"))
             .Replace("/*RECOVERY*/", Read("recovery.js"))
             .Replace("/*ART*/", Read("currencyIcons.js") + "\n" + Read("art.js"))

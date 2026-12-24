@@ -75,7 +75,8 @@ let last, request;
 const ctx={
   Crafter:C,CraftImport:imp, Blob,URL,structuredClone,
   CraftSearch:{init(){},sync(){}},CraftTimeline:require('../src/Crafting/timeline'),
-  GloveWorkshop:require('../src/Crafting/workshop'),ProjectileCycle:require('../src/Crafting/projectiles'),
+  GloveWorkshop:require('../src/Crafting/workshop'),AmuletWorkshop:require('../src/Crafting/amulet'),
+  CraftCycle:require('../src/Crafting/cycles'),
   CraftProgress:require('../src/Crafting/progress'),CraftArt:require('../src/Crafting/art'),
   CraftStarters:require('../src/Crafting/starters'),CraftRecovery:require('../src/Crafting/recovery'),
   CraftBlockers:require('../src/Crafting/blockers'),DoubleExalt:require('../src/Crafting/double'),CraftGuide:require('../src/Crafting/guide'),
@@ -143,11 +144,30 @@ el('listings').oninput();
 assert(!el('stats').html.includes('Use median'));
 el('modal').close();
 const count=(el('examples').html.match(/<option/g)||[]).length-1;
+assert(count>=17);
 for (let i=1;i<=count;i++) {
   el('examples').value='example';
   el('examples').selectedIndex=i;
   el('examples').onchange();
-  if (request.cycle) assert.match(el('step').html,/Reveal a suffix/);
+  assert(!last.error,'Invalid worked example '+i);
+  if (i===14) {
+    assert.equal(request.rarity,'Magic');
+    assert.match(el('workshop').html,/Greater Essence of the Body/);
+  }
+  if (i===15) {
+    // Both marks are applied manually before a single reforge.
+    assert.equal(request.rarity,'Rare');
+    assert.equal(request.mods.length,6);
+    assert.equal(request.fractures.length,0);
+    assert.match(el('workshop').html,/2 × Auric Gold/);
+  } else if (i===16) {
+    assert(request.cycle && request.spirit45);
+    assert.match(el('step').html,/Reveal a prefix/);
+    assert.match(el('step').html,/Preserved Collarbone/);
+  } else if (i===17) {
+    assert.match(el('workshop').html,/Block two suffixes/);
+    assert.match(el('workshop').html,/2 × Sanguine Iron/);
+  } else if (request.cycle) assert.match(el('step').html,/Reveal a suffix/);
   else assert(!el('branches').hidden && last.actions[0].p>0,'Invalid worked example '+i);
 }
 el('paste').onclick();
@@ -382,8 +402,9 @@ assert.match(el('choices').html,/of Ulaman/);
 launch(armour);
 assert(request.protect && el('protect').checked);
 el('guide').onclick();
-assert.equal((el('body').html.match(/<details/g)||[]).length,10);
+assert.equal((el('body').html.match(/<details/g)||[]).length,11);
 assert.match(el('body').html,/Craft \+2 Projectile Skills gloves/);
+assert.match(el('body').html,/Craft a \+3 Projectile Skills amulet with 45\+ Spirit/);
 assert.match(el('body').html,/Sinistral means prefix/);
 assert.match(el('body').html,/Greater Exaltation/);
 el('close').onclick();
@@ -588,4 +609,43 @@ assert.match(el('wellNow').html,/value="17747"/);
 change('wonTier','17747');
 el('wonWell').onclick();
 assert(last.complete && request.desecrated.includes('17747'));
+worked(16);
+const spiritCopy='Item Class: Amulets\nRarity: Rare\nDoom Bond\nGold Amulet\n--------\nItem Level: 82\n--------\n'+
+  '+3 to Level of all Projectile Skills\n+24 to Intelligence\n+30% to Fire Resistance\n'+
+  '+150 to maximum Life (fractured)\n48% increased Armour (fractured)\n';
+change('cycleTries','7');
+assert.match(el('result').html,/7 cycles/);
+const spiritChoice=el('step').html.match(/value="(\d+)">T2 · \+\(43-46\) to Spirit/);
+change('cycleTier',spiritChoice[1]);
+assert(el('cycleRecord').disabled);
+change('cycleSpirit','44');
+el('cycleRecord').onclick();
+assert.equal(request.rolls['1210'],44);
+assert.match(el('step').html,/Reset the miss/);
+assert.match(el('goalTracker').html,/Rolled 44/);
+change('cycleEssence','Runic Alloy');
+pasteRoll(spiritCopy+'9% increased maximum Runic Ward (crafted)');
+assert.equal(request.crafted.join(','),'16652');
+assert.equal(request.rolls['1210'],undefined);
+pasteRoll(spiritCopy+'+45 to Spirit (desecrated)');
+assert(last.complete);
+assert.match(el('history').html,/\+45 Spirit/);
+el('undo').onclick();
+assert.match(el('step').html,/Reveal a prefix/);
+el('pasteCurrent').onclick();
+el('copied').value=spiritCopy;
+el('read').onclick();
+assert(last.ready);
+change('wonTier','1210');
+assert(el('wonWell').disabled);
+change('wellSpirit','43');
+assert.doesNotMatch(el('wellCheck').textContent,/Target hit/);
+change('wellSpirit','46');
+assert.match(el('wellCheck').textContent,/Target hit/);
+el('wonWell').onclick();
+assert(last.complete);
+assert.equal(request.rolls['1210'],46);
+worked(17);
+change('cycleBlocker','7');
+assert.equal(el('workshop').html.includes('value="7" selected'),true);
 console.log('Craft state, route and dashboard handler tests passed.');
