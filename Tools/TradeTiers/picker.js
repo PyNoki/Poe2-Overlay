@@ -14,6 +14,8 @@ style.textContent=`
 .p2tt-slot>.p2tt-open{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:60px;height:30px;margin:0;padding:0 7px;background:#1e2124;border:1px solid #655638;border-radius:2px;cursor:pointer;color:#eed19a;font:600 12px/1 "Segoe UI",sans-serif}
 .p2tt-open:after{content:"";border:4px solid transparent;border-bottom:0;border-top-color:currentColor}
 .p2tt-slot>.p2tt-open[data-picked]{color:#a7e1ca;border-color:#41695f;background:#132d27}
+.p2tt-slot>.p2tt-open[data-detected]{color:#b2def9;border-color:#40647a;background:#10242f}
+.p2tt-slot>.p2tt-open[data-ambiguous]{color:#ffda91;border-color:#876837;background:#322615}
 .p2tt-slot>.p2tt-open:hover,.p2tt-slot>.p2tt-open[aria-expanded=true]{background:#423623;border-color:#c69c55;color:#ffe3a6}
 .p2tt-slot>.p2tt-open[data-preview]{color:#cec2ab;border-color:#514939;background:#191b1d}
 .p2tt-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px 0;margin:0 38px 3px;font:12px/1.3 "Segoe UI",sans-serif;color:#b9c6ce;color-scheme:dark}
@@ -49,6 +51,8 @@ style.textContent=`
 #p2tt-menu .p2tt-group b{font-size:13px;color:#f6ce88;grid-column:2;grid-row:1 / span 2}
 #p2tt-menu .p2tt-choice{grid-template-columns:34px minmax(92px,auto) 1fr;color:#f1f4f4;padding:6px}
 #p2tt-menu .p2tt-choice[aria-pressed=true]{background:#18352e}
+#p2tt-menu .p2tt-choice[data-detected]{background:#173244;box-shadow:inset 3px 0 #71bce5}
+#p2tt-menu .p2tt-match{color:#b2def9}
 #p2tt-menu .p2tt-choice span{display:inline-block;background:#3c3225;color:#ffd692;padding:4px;text-align:center;font-size:12px;font-weight:650;border-radius:3px}
 #p2tt-menu .p2tt-choice b{font-size:14px;font-variant-numeric:tabular-nums}
 #p2tt-menu .p2tt-choice small{justify-self:end;text-align:right;font-size:12px;color:#b5c3c9}
@@ -134,21 +138,35 @@ function affixBadge(groups) {
     el.title+=' · Requires '+source.slice('Augment: '.length);
   return el;
 }
-function badge(s) {
+function selectionInfo(s) {
   const value=values(s);
-  const match=s.last && same(s.last.value,value)?s.last:null;
-  let caption=match?.caption;
-  if (!caption && value[0] && value[1]) {
-    const found=s.groups.flatMap(g=>g.tiers.filter(t=>same(value,bounds(g,t,false))));
-    if (found.length===1) caption='T'+found[0].tier;
-  }
+  if (s.last && same(s.last.value,value)) return s.last;
+  if (s.warning) return {};
+  const hits=TradeTiers.infer(s.groups,value);
+  if (!hits.length) return {};
+  const ranks=[...new Set(hits.map(h=>h.tier.tier))].sort((a,b)=>a-b).map(n=>'T'+n);
+  const group=hits.every(h=>h.group===hits[0].group)?hits[0].group:null;
+  const exact=hits.every(h=>same(value,bounds(h.group,h.tier,false)));
+  const gap=hits[0].gap;
+  const caption=ranks.length>2?'T?':(gap?'≈':'')+ranks.join('/');
+  const filter=value[0]===''?'Max '+value[1]:value[1]===''?'Min '+value[0]:display(...value);
+  const ranges=hits.map(({tier:t})=>'T'+t.tier+' ('+display(String(t.min),String(t.max))+')');
+  const detail=hits.length>2?ranks.join(' / '):[...new Set(ranges)].join(' or ');
+  const description=filter+(gap?' falls between tiers. Nearest qualifying tier · ':
+    ranks.length>1?' matches multiple tiers · ':' matches ')+detail;
+  return {group,caption,description,hits,detected:!exact,ambiguous:ranks.length>1};
+}
+function badge(s) {
+  const {caption,description,detected,ambiguous}=selectionInfo(s);
   const text=caption||'Tier';
   if (s.btn.textContent!==text) s.btn.textContent=text;
-  s.btn.toggleAttribute('data-picked',!!caption);
+  s.btn.toggleAttribute('data-picked',!!caption&&!detected);
+  s.btn.toggleAttribute('data-detected',!!detected);
+  s.btn.toggleAttribute('data-ambiguous',!!ambiguous);
   s.btn.toggleAttribute('data-preview',s.disabled);
   s.btn.setAttribute('aria-label','Choose tier for '+s.label+(s.side?', '+s.side.title:'')+(caption?', '+caption:''));
-  s.btn.title=s.disabled?'Preview tiers. Enable this filter to apply a range.':
-    s.warning||s.label+' · '+(match?.description||'Fill Min and Max');
+  s.btn.title=(s.warning||s.label+' · '+(description||'Fill Min and Max'))+
+    (s.disabled?' · Preview only. Enable this filter to apply a range.':'');
 }
 function detach(body,s) {
   if (current===s) closeMenu();
@@ -165,6 +183,7 @@ function refresh() {
     index=TradeTiers.create(pools);
   }
   const scope=context();
+  let mounted=false;
   for (const body of bodies) {
     let s=state.get(body);
     const fields=read(body,scope);
@@ -205,15 +224,24 @@ function refresh() {
       if (!first) continue;
       body.insertBefore(slot,first.previousElementSibling?.classList.contains('sep')?first.previousElementSibling:first);
       state.set(body,s);
+      mounted=true;
     }
     if (s.disabled!==fields.disabled && s===current) closeMenu();
     s.disabled=fields.disabled;
     badge(s);
   }
   syncBulk();
+  if (mounted) followLoad();
 }
 function schedule() {
   if (!pending) pending=requestAnimationFrame(refresh);
+}
+// Trade sometimes restores .value after mounting the controls without an
+// input event or attribute mutation. Recheck briefly on each load only.
+let loadChecks=[];
+function followLoad() {
+  loadChecks.forEach(clearTimeout);
+  loadChecks=[120,500,1500,4000].map(ms=>setTimeout(schedule,ms));
 }
 
 // The native number controls commit on change. A bubbling input event keeps
@@ -423,6 +451,7 @@ function closeMenu(focus=false) {
 function openMenu(s) {
   closeMenu();
   current=s;
+  const info=selectionInfo(s);
   const menu=s.menu=node('div');
   menu.id=menuId;
   menu.setAttribute('role','dialog');
@@ -434,6 +463,7 @@ function openMenu(s) {
   exit.setAttribute('aria-label','Close tier picker');
   heading.append(node('strong','',s.label),exit);
   const warnings=s.warning?[node('div','p2tt-warning',s.warning)]:[];
+  if (info.detected) warnings.push(node('p','p2tt-note p2tt-match',info.description));
   const footer=node('footer');
   if (s.disabled) footer.append(node('span','','Preview only. Enable this filter to apply a tier.'));
   else footer.append(button('','Clear range',()=>commit(s,['',''])));
@@ -444,7 +474,7 @@ function openMenu(s) {
   const note=text=>node('p','p2tt-note',text);
   const focusFirst=()=>{
     place();
-    const el=list.querySelector('button[aria-pressed=true]')||list.querySelector('button:not([hidden])');
+    const el=list.querySelector('button[aria-pressed=true],button[data-detected]')||list.querySelector('button:not([hidden])');
     // Disabled preview choices cannot receive focus or catch Escape.
     (el && !el.disabled?el:exit).focus({preventScroll:true});
     if (el) list.scrollTop=Math.max(el.offsetTop-list.offsetTop-10,0);
@@ -498,6 +528,10 @@ function openMenu(s) {
         entry.disabled=s.disabled;
         entry.title=t.text+' · Item level '+t.level;
         entry.setAttribute('aria-pressed',String(same(value,values(s))));
+        if (info.hits?.some(h=>h.group===g && h.tier===t) && !same(value,values(s))) {
+          entry.setAttribute('data-detected','');
+          entry.title+=' · '+info.description;
+        }
         entry.append(node('span','',caption),node('b','',range),node('small','',t.name));
         if (g.average||g.hybrid) entry.append(node('em','',t.text.replace(/\n/g,' · ')));
         return entry;
@@ -530,8 +564,7 @@ function openMenu(s) {
   });
   menu.addEventListener('click',e=>e.stopPropagation());
   document.body.append(menu);
-  const last=s.last && same(s.last.value,values(s)) && s.groups.includes(s.last.group)?s.last.group:null;
-  if (last || s.groups.length===1) tiers(last||s.groups[0]);
+  if (info.group || s.groups.length===1) tiers(info.group||s.groups[0]);
   else groups();
 }
 document.addEventListener('pointerdown',e=>{
@@ -544,8 +577,10 @@ window.addEventListener('resize',place);
 window.addEventListener('scroll',e=>{
   if (current && !current.menu.contains(e.target)) place();
 },true);
-window.addEventListener('popstate',()=>{closeMenu();schedule();});
-window.addEventListener('pageshow',schedule);
+function searchLoaded() {closeMenu();schedule();followLoad();}
+window.addEventListener('popstate',searchLoaded);
+window.addEventListener('pageshow',searchLoaded);
+window.navigation?.addEventListener('currententrychange',searchLoaded);
 function edited(e) {
   if (!e.target.matches?.('input.minmax')) return;
   const s=state.get(e.target.closest('.filter-body'));
@@ -585,7 +620,7 @@ function watch() {
     observer.observe(document.body,{childList:true,subtree:true});
     return;
   }
-  observer.observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','readonly']});
+  observer.observe(panel,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','readonly','value']});
   for(let el=panel.parentElement;el;el=el.parentElement) observer.observe(el,{childList:true});
   schedule();
 }

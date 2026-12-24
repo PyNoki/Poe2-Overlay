@@ -197,6 +197,33 @@ const TradeTiers = (() => {
     }
     return {...catalogue,lookup};
   }
-  return {create};
+  // Match the value Trade actually loaded, without expanding a threshold
+  // into a full tier. An overlapping roll may have several valid sources.
+  function infer(groups,[min,max]) {
+    const hasMin=min!=='', hasMax=max!=='';
+    if (!hasMin&&!hasMax) return [];
+    const lo=Number(hasMin?min:max), hi=Number(hasMax?max:min);
+    if (!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi) return [];
+    const exact=[], hits=[], gaps=[];
+    for (const group of groups) {
+      for (const tier of group.tiers) {
+        if (hasMin && hasMax && lo===tier.min && hi===tier.max) {
+          exact.push({group,tier});
+        } else if (lo===hi && lo>=tier.min && lo<=tier.max) {
+          hits.push({group,tier});
+        } else if (hasMin!==hasMax && group.average && Number.isInteger(lo)) {
+          // An integer price filter can land between two half-point averages.
+          // Use the first qualifying roll only if no tier contains the value.
+          const edge=hasMin?tier.min:tier.max;
+          if (edge===lo+(hasMin?0.5:-0.5) &&
+              group.tiers.some(t=>hasMin?t.max<lo:t.min>lo))
+            gaps.push({group,tier,gap:true});
+        }
+      }
+    }
+    // Keep custom two-sided ranges distinct from exact tier presets.
+    return exact.length?exact:hits.length?hits:gaps;
+  }
+  return {create,infer};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=TradeTiers;

@@ -252,10 +252,46 @@ async function check() {
   assert(['projectile','rarity','flatCold','flatFire','percentProjectile'].map(side).join('')==='SSPPP','glove affix badges');
   assert(el('projectile').querySelector('.p2tt-side').title.includes("Kolr's Hunt"),'augment requirement');
   assert(el('rarity').querySelector('.p2tt-open').getAttribute('aria-label').includes('Suffix'),'accessible side');
+  // Simulate a shared search. Some values are present at mount and others
+  // arrive after render, with no input/change event or attribute mutation.
+  const caption=id=>el(id).querySelector('.p2tt-open').textContent;
+  const min=id=>el(id).querySelector('.minmax');
+  const beforeLoad=changes;
+  row('stats','flatLight','Adds # to # Lightning Damage to Attacks');
+  row('stats','melee','# to Level of all Melee Skills');
+  row('stats','fracInt','# to Intelligence','fractured').classList.add('disabled');
+  row('stats','wellMelee','# to Level of all Melee Skills','desecrated');
+  min('flatCold').value='26';
+  min('flatFire').value='32';
+  min('melee').value='2';
+  min('wellMelee').value='2';
+  min('fracInt').value='31';
+  await frame();
+  assert(caption('flatCold')==='≈T1'&&caption('flatFire')==='T1','half-point gap and mid-tier minimum');
+  assert(['melee','wellMelee','fracInt'].every(id=>caption(id)==='T1'),'fixed, desecrated and disabled fractured stats');
+  min('flatLight').value='14';
+  await new Promise(resolve=>setTimeout(resolve,250));
+  assert(caption('flatLight')==='T6','silent late minimum');
+  open('flatLight');
+  assert(document.querySelector('.p2tt-choice[data-detected] span')?.textContent==='T6','dropdown highlights loaded tier');
+  click('.p2tt-close');
+  assert(changes===beforeLoad&&min('flatCold').value==='26'&&el('flatLight').querySelectorAll('.minmax')[1].value==='','no writes on detection');
+  min('flatLight').value='31';
+  window.dispatchEvent(new Event('popstate'));
+  await frame();
+  assert(caption('flatLight')==='T1/T2','show both overlapping ranks on navigation');
+  open('flatLight');choose(2);
+  assert(caption('flatLight')==='T2'&&values('flatLight')==='24.5/31','explicit choice takes priority');
+  open('flatLight');click('#p2tt-menu footer button:last-child');
+  assert(caption('flatLight')==='T1/T2'&&values('flatLight')==='31/','undo restores loaded search');
+  min('flatLight').value='';
+  min('flatLight').dispatchEvent(new Event('input',{bubbles:true}));
+  await frame();
+  assert(caption('flatLight')==='Tier','clearing a threshold removes the detected tier');
   el('flatCold').querySelector('.filter-title span').textContent='#% increased Attack Speed';
   await frame();
   assert(side('flatCold')==='S'&&el('flatCold').querySelectorAll('.p2tt-side').length===1,'recycled row gets one updated badge');
-  result.textContent='PASS · Affix badges, bulk T1, other tiers, gear selection, all groups, manual edits, Undo, COUNT and weight, dynamic filters, scope and remount.';
+  result.textContent='PASS · Price-check tiers, affix badges, bulk T1, other tiers, gear selection, all groups, manual edits, Undo, COUNT and weight, dynamic filters, scope and remount.';
 }
 if(location.hash==='#test')check().catch(error=>{el('report').textContent='FAIL '+error.stack;throw error;});
 </script>

@@ -41,6 +41,8 @@ See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallbac
 
 **Exact tier** fills both bounds. **Tier or better** fills the matching threshold and clears the opposite bound. Reopen the picker for **Undo** or **Clear range**, or type directly in the fields. Press Search yourself when ready. The script bundles its data and makes no requests.
 
+When you open a price-check link or saved search, the picker reads the restored filters and highlights matching tiers without changing any values. **T6** on a Min of 14 means that 14 falls within T6. Higher rolls can also pass. **T1/T2** means those tiers overlap, and **≈T1** marks a threshold between damage tiers where the nearest qualifying average is T1. Hover for details. The original item's exact affix cannot always be recovered from a search threshold.
+
 Use **Make all T1** or select **Other tier** above the rows to update **This group**. Switch to **All groups** for a whole search. Choose **Equipment** if blank rows need a range. Existing row choices take precedence. Filters with incompatible equipment, unresolved affixes or missing tiers stay unchanged, as do disabled and hidden rows, Count totals and weights. **Undo bulk** restores the last batch while keeping later edits.
 
 New filters get a picker as you add them, including rows in a **Count** group. Disabled filters let you preview tiers. Enable the filter to apply a range. If a known stat has no matching range for your selected equipment, the picker labels the other equipment that supports it. For weapon speed, choose **Attack Speed (Local)**.

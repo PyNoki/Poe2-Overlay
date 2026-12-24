@@ -79,6 +79,25 @@ assert.ok(!positive.inverse&&inverse.inverse);
 assert.deepEqual(bounds(positive),[23,25]);
 assert.deepEqual(bounds(inverse),[-25,-23]);
 
+// Price checks often pass Min alone. Preserve the number, especially when
+// damage endpoints average to a half point or two tiers share a roll.
+const attack=element=>lookup('Adds # to # '+element+' Damage to Attacks',{category:'Gloves'});
+const ranks=(groups,min,max='')=>TradeTiers.infer(groups,[min,max]).map(hit=>hit.tier.tier);
+assert.deepEqual(ranks(attack('Cold'),'26'),[1]);
+assert.ok(TradeTiers.infer(attack('Cold'),['26',''])[0].gap);
+assert.deepEqual(ranks(attack('Cold'),'','26'),[2]);
+assert.deepEqual(ranks(attack('Cold'),'25.5'),[2]);
+assert.deepEqual(ranks(attack('Fire'),'32'),[1]);
+assert.deepEqual(ranks(attack('Lightning'),'14'),[6]);
+assert.deepEqual(ranks(attack('Lightning'),'14.5'),[5]);
+assert.deepEqual(ranks(attack('Lightning'),'31'),[1,2]);
+assert.deepEqual(ranks(attack('Lightning'),'24.5','31'),[2]);
+assert.deepEqual(ranks(attack('Fire'),'32','32'),[1]);
+assert.deepEqual(ranks([inverse],'','-24'),[1]);
+assert.deepEqual(ranks(lookup(local,{...swords,kind:'crafted'}),'24'),[2]);
+for (const [lo,hi] of [['',''],['999',''],['0',''],['bad',''],['32','18'],['11','33']])
+  assert.deepEqual(ranks(attack('Fire'),lo,hi),[]);
+
 // Keep sources, tiers and sides separate when a stat is shared.
 const physical=lookup('#% increased Physical Damage',swords);
 assert.deepEqual(physical.map(g=>bounds(g)),[[170,179],[75,79]]);
