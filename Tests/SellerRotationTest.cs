@@ -18,6 +18,85 @@ internal static class SellerRotationTest
         return step.GetAwaiter().GetResult();
     }
 
+    private static void CheckPause()
+    {
+        var settings = ShopSettings.CreateDefault();
+        settings.ChatSeller.Listing = "private listing";
+        using (var panel = new TradeChatPanel(settings, () => true))
+        {
+            var start = (Button)panel.Controls.Find("SellerStart", true)[0];
+            var pause = (Button)panel.Controls.Find("SellerPause", true)[0];
+            var stop = (Button)panel.Controls.Find("SellerStop", true)[0];
+            var retry = panel.Controls.Find("SellerRetry", true)[0];
+            var skip = panel.Controls.Find("SellerSkip", true)[0];
+            var help = panel.Controls.Find("SellerHelp", true)[0];
+            var status = panel.Controls.Find("SellerStatus", true)[0];
+            var drafts = new List<string>();
+            int changes = 0, sends = 0;
+            panel.RotationChanged += delegate { changes++; };
+            Func<string, Task<string>> paste = line => { drafts.Add(line); return Task.FromResult<string>(null); };
+            Func<Task<string>> enter = () => { sends++; return Task.FromResult<string>(null); };
+            Func<string> press = () => Finish(panel.GameNextStep(paste, enter));
+
+            panel.TogglePause();
+            Check(!panel.IsActive && !panel.IsPaused && !pause.Enabled && changes == 0 &&
+                help.Text.Contains("Ctrl+Space"), "Idle pause key or default binding.");
+            start.PerformClick();
+            panel.Skip();
+            press();
+            press();
+            press();
+            Check(drafts[0] == "/trade 2" && drafts[1] == "$private listing", "Expected a listing on trade 2.");
+            pause.PerformClick();
+            Check(panel.IsActive && panel.IsPaused && changes == 2 && pause.Text == "Resume" &&
+                !retry.Enabled && !skip.Enabled && !start.Enabled && stop.Enabled &&
+                help.Text.Contains("Space is available in game") && !help.Text.Contains("to open chat") &&
+                status.Text.Contains("Esc") && status.Text.Contains("Ctrl+Space"), "Pause controls and draft warning.");
+            press();
+            panel.Skip();
+            panel.RetryJoin();
+            Check(sends == 1 && drafts.Count == 2 && changes == 2, "Paused rotation accepted input.");
+
+            settings.SellerPauseKey = "F10";
+            panel.RefreshHotkey();
+            Check(panel.IsPaused && help.Text.Contains("fresh draft") && status.Text.Contains("F10") &&
+                !status.Text.Contains("Ctrl+Space"),
+                "Changing the pause shortcut lost the paused state.");
+            string notice = panel.TogglePause();
+            Check(!panel.IsPaused && changes == 3 && pause.Text == "Pause" && retry.Enabled && skip.Enabled &&
+                help.Text.Contains("to open chat") && notice.Contains("trade 2") && !notice.Contains("private"),
+                "Resume controls or notice.");
+            press();
+            Check(sends == 1 && drafts[2] == drafts[1], "Resume sent an old draft or lost the listing phase.");
+            press();
+
+            var pending = new TaskCompletionSource<string>();
+            var waiting = panel.GameNextStep(line => pending.Task, enter);
+            pause.PerformClick();
+            pending.SetResult(null);
+            Finish(waiting);
+            Check(panel.IsPaused && status.Text.Contains("Paused"), "A late paste ended the pause.");
+            pause.PerformClick();
+            press();
+            Check(sends == 2 && drafts[3] == "/trade 3", "A paste completed while paused allowed Enter.");
+            pending = new TaskCompletionSource<string>();
+            waiting = panel.GameNextStep(paste, () => pending.Task);
+            panel.TogglePause();
+            panel.TogglePause();
+            pending.SetResult(null);
+            Finish(waiting);
+            press();
+            Check(sends == 2 && drafts[4] == drafts[3], "A late Enter advanced the rotation after resume.");
+
+            panel.TogglePause();
+            stop.PerformClick();
+            Check(!panel.IsPaused && !panel.IsActive && !pause.Enabled, "Stop kept the pause active.");
+            start.PerformClick();
+            press();
+            Check(sends == 2 && drafts[5] == "/trade 1", "A new rotation inherited a paused draft.");
+        }
+    }
+
     internal static void Run()
     {
         DebugLog.Clear();
@@ -96,11 +175,13 @@ internal static class SellerRotationTest
             press();
             Check(!panel.IsActive && changes == 4 && sends == 1 && drafts.Count == 7, "Stopped rotation still active.");
         }
+        CheckPause();
         string log = DebugLog.Export();
         Check(log.Contains("[Seller]") && log.Contains("Rotation started") && log.Contains("Paste keys sent") &&
+            log.Contains("Rotation paused") && log.Contains("Rotation resumed") &&
             log.Contains("Enter sent") && log.Contains("interrupted") && log.Contains("failed") &&
             log.Contains("Rotation stopped") && !log.Contains("private"), "Missing or sensitive diagnostic events.");
         DebugLog.Clear();
-        Console.WriteLine("PASS  Chat Seller rebinding, two-step confirmation, focus loss and private log contents.");
+        Console.WriteLine("PASS  Chat Seller pause and resume, rebinding, two-step confirmation, focus loss and private log contents.");
     }
 }

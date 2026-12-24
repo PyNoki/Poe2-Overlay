@@ -33,6 +33,7 @@ public sealed class ShopSettings
     public string VerifyKey { get; set; }
     public string VendorKey { get; set; }
     public string SellerKey { get; set; }
+    public string SellerPauseKey { get; set; }
     public bool ExpeditionTradeGems { get; set; }
     public decimal RitualHighlightEx { get; set; }
     public List<ExpeditionPrice> ExpeditionPrices { get; set; }
@@ -50,6 +51,7 @@ public sealed class ShopSettings
         VerifyKey = OverlayShortcuts.DefaultVerify;
         VendorKey = OverlayShortcuts.DefaultVendor;
         SellerKey = OverlayShortcuts.DefaultSeller;
+        SellerPauseKey = OverlayShortcuts.DefaultSellerPause;
         ExpeditionTradeGems = true;
         RitualHighlightEx = 5m;
         ExpeditionPrices = new List<ExpeditionPrice>();

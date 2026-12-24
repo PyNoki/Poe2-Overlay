@@ -18,7 +18,7 @@ internal static class SettingsTest
         var fresh = ShopSettings.LoadProfile(path, root);
         Check(fresh.CheckForUpdates && fresh.CloseToTray && fresh.Presets.Count > 0, "First run");
         Check(fresh.ScanKey == "F6" && fresh.VerifyKey == "Ctrl+C" && fresh.VendorKey == "F5" && fresh.SellerKey == "Space" &&
-            OverlayShortcuts.ScanLabel(fresh) == "F6 or Ctrl+Alt+F6", "Default game shortcuts");
+            fresh.SellerPauseKey == "Ctrl+Space" && OverlayShortcuts.ScanLabel(fresh) == "F6 or Ctrl+Alt+F6", "Default game shortcuts");
         const string xml = "<ShopSettings><League>Example</League><ShowGameButton>true</ShowGameButton>" +
             "<ExpeditionF6>false</ExpeditionF6></ShopSettings>";
         File.WriteAllText(legacy, xml);
@@ -29,17 +29,19 @@ internal static class SettingsTest
             OverlayShortcuts.ScanLabel(migrated) == "Ctrl+Alt+F6", "Legacy profile re-enabled plain F6");
         migrated.CheckForUpdates = migrated.CloseToTray = false;
         migrated.League = "New";
-        Check(migrated.SellerKey == "Space" && migrated.VendorKey == "F5", "Legacy shortcut migration");
+        Check(migrated.SellerKey == "Space" && migrated.SellerPauseKey == "Ctrl+Space" &&
+            migrated.VendorKey == "F5", "Legacy shortcut migration");
         migrated.ScanKey = "F5";
         migrated.VendorKey = "Ctrl+Alt+F9";
         migrated.SellerKey = "F11";
+        migrated.SellerPauseKey = "Ctrl+Alt+L";
         migrated.VerifyKey = "F1";
         migrated.Save(path);
         var saved = ShopSettings.LoadProfile(path, root);
         Check(!saved.CheckForUpdates && !saved.CloseToTray && saved.League == "New" &&
             File.ReadAllText(legacy) == xml, "New settings take priority and preserve original");
         Check(!saved.ExpeditionF6 && saved.ScanKey == "F5" && saved.VerifyKey == "F1" &&
-            saved.SellerKey == "F11" && saved.VendorKey == "Ctrl+Alt+F9" &&
+            saved.SellerKey == "F11" && saved.SellerPauseKey == "Ctrl+Alt+L" && saved.VendorKey == "Ctrl+Alt+F9" &&
             OverlayShortcuts.ScanLabel(saved) == "Ctrl+Alt+F5", "Shortcut round trip");
     }
 
@@ -60,11 +62,17 @@ internal static class SettingsTest
         Check(fallback.ScanKey == "F6" && fallback.VerifyKey == "Ctrl+C", "Collision with fallback scan key");
         foreach (var binding in OverlayShortcuts.SellerKeys)
             Check(OverlayShortcuts.Key(binding) != Keys.None, "Missing key mapping " + binding);
+        foreach (var binding in OverlayShortcuts.SellerPauseKeys)
+            Check(OverlayShortcuts.Key(binding) != Keys.None, "Missing pause key mapping " + binding);
+        Check(OverlayShortcuts.Key("Ctrl+Space") == Keys.Space && OverlayShortcuts.Modifiers("Ctrl+Space") == 2u &&
+            OverlayShortcuts.Modifiers("Space") == 0u && OverlayShortcuts.Modifiers("Ctrl+Alt+L") == 3u &&
+            OverlayShortcuts.Conflict("F6", "Ctrl+C", "F5", "Space", "Ctrl+Space") == null, "Default pause chord");
         foreach (string invalid in new[] { null, "Enter", "A", "Ctrl+Alt+P", "Ctrl+Alt+C", "Ctrl+Alt+K", "Ctrl+Alt+V", "Ctrl+Alt+J", "F12" })
         {
-            var rejected = new ShopSettings { SellerKey = invalid, VendorKey = invalid };
+            var rejected = new ShopSettings { SellerKey = invalid, VendorKey = invalid, SellerPauseKey = invalid };
             OverlayShortcuts.Normalize(rejected);
-            Check(rejected.VendorKey == "F5" && rejected.SellerKey == "Space", "Unsupported or reserved key " + invalid);
+            Check(rejected.VendorKey == "F5" && rejected.SellerKey == "Space" && rejected.SellerPauseKey == "Ctrl+Space",
+                "Unsupported or reserved key " + invalid);
         }
         var fixedCase = new ShopSettings { VendorKey = " ctrl+alt+b ", SellerKey = "ctrl+alt+l" };
         OverlayShortcuts.Normalize(fixedCase);
@@ -73,6 +81,13 @@ internal static class SettingsTest
         var collision = new ShopSettings { VendorKey = "Ctrl+Alt+F6", SellerKey = "Ctrl+Alt+F5" };
         OverlayShortcuts.Normalize(collision);
         Check(collision.VendorKey == "F5" && collision.SellerKey == "Space", "Implicit binding collision");
+        foreach (string duplicatePause in new[] { "F5", "Ctrl+Alt+F6", "F7", "Ctrl+Alt+F8", "Space" })
+        {
+            var profile = new ShopSettings { VerifyKey = "F7", SellerKey = "F8", SellerPauseKey = duplicatePause };
+            OverlayShortcuts.Normalize(profile);
+            Check(profile.SellerPauseKey == "Ctrl+Space" && profile.VerifyKey == "F7" && profile.SellerKey == "F8",
+                "Pause must yield to existing shortcuts " + duplicatePause);
+        }
     }
 
     private static void Shortcuts()
@@ -100,16 +115,19 @@ internal static class SettingsTest
             var verifyHint = panel.Controls.Find("VerifyHint", true)[0];
             var vendor = (ComboBox)panel.Controls.Find("VendorKey", true)[0];
             var seller = (ComboBox)panel.Controls.Find("SellerKey", true)[0];
+            var pause = (ComboBox)panel.Controls.Find("SellerPauseKey", true)[0];
             var reset = (Button)panel.Controls.Find("RestoreDefaults", true)[0];
             Check(saves == 0 && (string)scan.SelectedItem == "F6" && (string)verify.SelectedItem == "Ctrl+C" &&
                 plain.Checked && hint.Text.Contains("Ctrl+Alt+F6") && hint.Text.Contains("F5"), "Initial shortcut controls");
             Check(scan.DropDownStyle == ComboBoxStyle.DropDownList && verify.DropDownStyle == ComboBoxStyle.DropDownList &&
                 scan.Items.Count == 11 && verify.Items.Count == 12 && (string)vendor.SelectedItem == "F5" &&
-                (string)seller.SelectedItem == "Space", "Shortcut pickers must only allow supported choices");
+                (string)seller.SelectedItem == "Space" && (string)pause.SelectedItem == "Ctrl+Space" &&
+                pause.DropDownStyle == ComboBoxStyle.DropDownList && !pause.Items.Contains("Space"),
+                "Shortcut pickers must only allow supported choices");
             foreach (Keys key in OverlayShortcuts.FunctionKeys)
                 Check(OverlayShortcuts.FunctionKey(key.ToString()) == key && scan.Items.Contains(key.ToString()) &&
                     verify.Items.Contains(key.ToString()) && vendor.Items.Contains(key.ToString()) &&
-                    seller.Items.Contains(key.ToString()), "Shortcut choice " + key);
+                    seller.Items.Contains(key.ToString()) && pause.Items.Contains(key.ToString()), "Shortcut choice " + key);
 
             scan.SelectedItem = "F8";
             Check(settings.ScanKey == "F8" && plain.Text.Contains("F8") && verify.Items.Contains("F6") &&
@@ -149,13 +167,25 @@ internal static class SettingsTest
             vendor.SelectedItem = "Ctrl+Alt+B";
             Check(changes == 8 && settings.VendorKey == "Ctrl+Alt+B" && settings.SellerKey == "Ctrl+Alt+L",
                 "Explicit modified bindings");
+            pause.SelectedItem = "Ctrl+Alt+L";
+            Check(changes == 8 && hint.Text.Contains("Pause / resume") && (string)pause.SelectedItem == "Ctrl+Space",
+                "Pause and Chat Seller cannot share a chord");
+            pause.SelectedItem = "F10";
+            seller.SelectedItem = "Ctrl+Alt+F10";
+            Check(changes == 9 && hint.Text.Contains("already") && settings.SellerPauseKey == "F10" &&
+                (string)seller.SelectedItem == "Ctrl+Alt+L", "Changing Chat Seller displaced the pause binding");
             canSave = false;
+            pause.SelectedItem = "Ctrl+Alt+R";
+            Check(changes == 9 && hint.Text.Contains("Could not save") && settings.SellerPauseKey == "F10" &&
+                (string)pause.SelectedItem == "F10", "Failed pause rebind must roll back");
             reset.PerformClick();
-            Check(changes == 8 && (string)seller.SelectedItem == "Ctrl+Alt+L" && (string)vendor.SelectedItem == "Ctrl+Alt+B",
+            Check(changes == 9 && (string)seller.SelectedItem == "Ctrl+Alt+L" && (string)vendor.SelectedItem == "Ctrl+Alt+B" &&
+                (string)pause.SelectedItem == "F10" && settings.SellerPauseKey == "F10",
                 "Failed restore lost bindings");
             canSave = true;
             reset.PerformClick();
-            Check(changes == 9 && settings.ScanKey == "F6" && settings.VerifyKey == "Ctrl+C" &&
+            Check(changes == 10 && settings.ScanKey == "F6" && settings.VerifyKey == "Ctrl+C" &&
+                settings.SellerPauseKey == "Ctrl+Space" && (string)pause.SelectedItem == "Ctrl+Space" &&
                 settings.VendorKey == "F5" && settings.SellerKey == "Space" && settings.ExpeditionF6, "Restore defaults");
         }
     }

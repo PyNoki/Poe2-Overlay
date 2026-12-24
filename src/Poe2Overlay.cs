@@ -53,6 +53,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     private const int SellerRetryHotkey = 4;
     private const int SellerSkipHotkey = 7;
     private const int SellerStepHotkey = 8;
+    private const int SellerPauseHotkey = 13;
     private const int AlternateVendorHotkey = 12;
     private readonly ShopSettings settings;
     private readonly DeskWindow desk;
@@ -392,6 +393,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     {
         bool vendorScan = id == VendorScanHotkey || id == AlternateVendorHotkey;
         bool sellerStep = id == SellerStepHotkey;
+        bool togglePause = id == SellerPauseHotkey;
         string key = id == ExpeditionHotkey ? settings.ScanKey : id == AlternateExpeditionHotkey ? "Ctrl+Alt+" + settings.ScanKey :
             id == VendorScanHotkey ? settings.VendorKey : id == AlternateVendorHotkey ? "Ctrl+Alt+" + settings.VendorKey :
             id == PriceHotkey ? "Ctrl+Alt+P" : null;
@@ -399,7 +401,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         IntPtr active = GameWindows.Foreground;
         if (active != game || !GameWindows.TryGetGameArea(active, out client))
         {
-            if (sellerStep) DebugLog.Write("Seller", "Ignored shortcut after a focus change.");
+            if (sellerStep || togglePause) DebugLog.Write("Seller", "Ignored shortcut after a focus change.");
             if (active != game) UpdateShortcutFocus();
             if (key != null) DebugLog.Write("Shortcut", key + " ignored. PoE2 is no longer active.");
             return;
@@ -443,40 +445,46 @@ internal sealed partial class OverlayApp : ApplicationContext
             ShowDesk(DeskTab.Price, true);
             desk.Price.ReadClipboardItem();
         }
-        else if ((sellerStep || id == SellerRetryHotkey || id == SellerSkipHotkey) && desk.Seller.IsActive)
+        else if ((sellerStep || togglePause || id == SellerRetryHotkey || id == SellerSkipHotkey) &&
+            desk.Seller.IsActive && !filters.Visible)
         {
-            if (desk.Seller.IsSubmitting)
+            if (!togglePause && (desk.Seller.IsPaused || desk.Seller.IsSubmitting || pauseShortcut.Queued))
                 return;
             string message;
-            if (sellerStep)
+            if (sellerStep || togglePause)
             {
-                int generation = sellerGeneration;
-                Func<bool> focused = () => SellerWindowStillFocused(active, generation);
-                if ((captured ? !sellerCaptured : !sellerRegistered) || function != OverlayShortcuts.Key(settings.SellerKey) ||
-                    unchecked(messageTime - sellerArmedAt) < 0 || !focused())
+                SellerShortcut shortcut = sellerStep ? stepShortcut : pauseShortcut;
+                string binding = sellerStep ? settings.SellerKey : settings.SellerPauseKey;
+                if (active != shortcut.Target || (captured ? !shortcut.Input.Listening : !shortcut.Registered) ||
+                    function != OverlayShortcuts.Key(binding) || unchecked(messageTime - shortcut.ArmedAt) < 0)
                     return;
-                sellerReceived = true;
                 if (unchecked(Environment.TickCount - messageTime) > 700)
                 {
-                    DebugLog.Write("Seller", "Discarded a delayed press. Check the draft and press again.");
+                    DebugLog.Write("Seller", "Discarded a delayed " + binding + " press. Check the rotation and press again.");
                     return;
                 }
-                DebugLog.Write("Seller", settings.SellerKey + (captured ? " captured directly." : " received from Windows."));
+                DebugLog.Write("Seller", binding + (captured ? " captured directly." : " received from Windows."));
+            }
+            if (togglePause)
+                message = desk.Seller.TogglePause();
+            else if (sellerStep)
+            {
+                int generation = stepShortcut.Generation;
+                Func<bool> focused = () => SellerWindowStillFocused(active, generation);
+                if (!focused()) return;
+                sellerReceived = true;
                 message = await desk.Seller.GameNextStep(
                     text => SellerChatSubmit.PasteDraftAsync(text, focused),
                     () => SellerChatSubmit.PressEnterAsync(focused));
                 if (!focused() || String.IsNullOrEmpty(message))
                     return;
             }
+            else if (!sellerKeysRequested || !sellerShortcuts.Contains(id))
+                return;
             else if (id == SellerRetryHotkey)
                 message = desk.Seller.RetryJoin();
             else
                 message = desk.Seller.Skip();
-            if (!desk.Seller.IsActive)
-            {
-                SetSellerTarget(IntPtr.Zero);
-                SetSellerHotkeys(false);
-            }
             var area = Rectangle.Intersect(client, Screen.FromHandle(active).WorkingArea);
             var anchor = new Point(Math.Max(area.Left, area.Right - 440), area.Top + 82);
             if (GameWindows.Foreground == active && clipboardNotice.ShowNear(anchor, area, message))
@@ -879,9 +887,9 @@ internal sealed partial class OverlayApp : ApplicationContext
         infusions.Dispose();
         SetGameHotkeys(false);
         shortcutTimer.Dispose();
-        SetSellerHotkeys(false);
         SetSellerTarget(IntPtr.Zero);
-        sellerInput.Dispose();
+        stepShortcut.Input.Dispose();
+        pauseShortcut.Input.Dispose();
         vendorInput.Dispose();
         verifyInput.Dispose();
         scanInput.Dispose();
@@ -1128,7 +1136,7 @@ internal sealed class DeskWindow : Form
         const uint noRepeat = 0x4000;
         if (RegisterHotKey(Handle, id, modifiers | noRepeat, (uint)key)) return true;
         int error = Marshal.GetLastWin32Error();
-        DebugLog.Write("Shortcuts", "Could not register " + (modifiers == 3 ? "Ctrl+Alt+" : "") + key +
+        DebugLog.Write("Shortcuts", "Could not register " + (modifiers == 3 ? "Ctrl+Alt+" : modifiers == 2 ? "Ctrl+" : "") + key +
             ". Windows error " + error + (error == 1409 ? " (shortcut already registered)." : "."));
         return false;
     }

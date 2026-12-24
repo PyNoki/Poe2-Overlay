@@ -7,13 +7,28 @@ internal sealed partial class OverlayApp
     private readonly GameKeyInput scanInput = new GameKeyInput();
     private readonly GameKeyInput vendorInput = new GameKeyInput();
     private readonly GameKeyInput verifyInput = new GameKeyInput();
-    private readonly GameKeyInput sellerInput = new GameKeyInput();
+    private readonly SellerShortcut stepShortcut = new SellerShortcut(SellerStepHotkey);
+    private readonly SellerShortcut pauseShortcut = new SellerShortcut(SellerPauseHotkey);
     private Keys vendorFunction;
-    private IntPtr lastForeground, sellerTarget;
-    private int shortcutGeneration, sellerGeneration, sellerArmedAt;
-    private bool sellerRegistered, sellerQueued, sellerCaptured, sellerReceived, elevatedGame, warnedAboutElevation;
-    private DateTime retrySellerAt;
-    private string sellerPause;
+    private IntPtr lastForeground;
+    private int shortcutGeneration;
+    private bool elevatedGame, warnedAboutElevation, sellerReceived;
+    private string sellerBlockReason;
+
+    // The pause key stays armed when the step key is released to PoE2.
+    // Each key has its own lifetime so a queued step cannot survive a pause.
+    private sealed class SellerShortcut
+    {
+        internal readonly int Command;
+        internal readonly GameKeyInput Input = new GameKeyInput();
+        internal IntPtr Target;
+        internal int Generation, ArmedAt;
+        internal bool Registered, Queued;
+        internal DateTime RetryAt;
+
+        internal SellerShortcut(int command) { Command = command; }
+        internal bool Armed { get { return Registered || Input.Listening; } }
+    }
 
     private void UpdateShortcutFocus()
     {
@@ -32,7 +47,6 @@ internal sealed partial class OverlayApp
         if (game != target)
         {
             SetSellerTarget(IntPtr.Zero);
-            SetSellerHotkeys(false);
             SetGameHotkeys(false);
             if (vendorWindow != IntPtr.Zero && (copyWatch.Active || rewardScanPending ||
                 ritualGrid != null || stashGrid != null || runeshapeVisibility != null))
@@ -56,17 +70,15 @@ internal sealed partial class OverlayApp
         }
         SetGameHotkeys(inGame);
         bool rotating = desk.Seller.IsActive;
-        bool enabled = rotating && desk.Seller.UseSpaceInGame;
-        string pause = !enabled ? null : filters.Visible ? "Vendor presets are open." :
+        string reasonBlocked = !rotating ? null : filters.Visible ? "Vendor presets are open." :
             !inGame ? reason : elevatedGame ? "Restart PoE2 without administrator privileges to enable chat input." : null;
-        if (pause != sellerPause && pause != null)
+        if (reasonBlocked != sellerBlockReason && reasonBlocked != null)
         {
-            DebugLog.Write("Seller", "Chat input paused. " + pause);
-            if (inGame && elevatedGame) desk.Seller.ShowStatus(pause);
+            DebugLog.Write("Seller", "Chat input paused. " + reasonBlocked);
+            if (inGame && elevatedGame) desk.Seller.ShowStatus(reasonBlocked);
         }
-        sellerPause = pause;
-        SetSellerHotkeys(inGame && rotating && !filters.Visible);
-        SetSellerTarget(enabled && pause == null ? target : IntPtr.Zero);
+        sellerBlockReason = reasonBlocked;
+        SetSellerTarget(rotating && reasonBlocked == null ? target : IntPtr.Zero);
         return inGame;
     }
 
@@ -93,62 +105,72 @@ internal sealed partial class OverlayApp
     private bool SellerWindowStillFocused(IntPtr window, int generation)
     {
         Rectangle client;
-        return window != IntPtr.Zero && window == sellerTarget && generation == sellerGeneration &&
-            !desk.IsDisposed && desk.Seller.IsActive && desk.Seller.UseSpaceInGame && !filters.Visible &&
+        return window != IntPtr.Zero && window == stepShortcut.Target && generation == stepShortcut.Generation &&
+            !desk.IsDisposed && desk.Seller.IsActive && !desk.Seller.IsPaused && !pauseShortcut.Queued &&
+            desk.Seller.UseSpaceInGame && !filters.Visible &&
             window == GameWindows.Foreground && GameWindows.TryGetGameArea(window, out client);
     }
 
     private void SetSellerTarget(IntPtr target)
     {
-        if (sellerTarget == target && (target == IntPtr.Zero || sellerRegistered || sellerCaptured ||
-            DateTime.UtcNow < retrySellerAt)) return;
+        bool running = target != IntPtr.Zero && !desk.Seller.IsPaused;
+        SetSellerHotkeys(running);
+        SetSellerBinding(pauseShortcut, target, settings.SellerPauseKey);
+        SetSellerBinding(stepShortcut, running && desk.Seller.UseSpaceInGame ? target : IntPtr.Zero, settings.SellerKey);
+    }
 
-        if (sellerTarget != IntPtr.Zero)
+    private void SetSellerBinding(SellerShortcut shortcut, IntPtr target, string binding)
+    {
+        if (shortcut.Target == target && (target == IntPtr.Zero || shortcut.Armed ||
+            DateTime.UtcNow < shortcut.RetryAt)) return;
+
+        bool step = shortcut == stepShortcut;
+        if (shortcut.Target != IntPtr.Zero)
         {
-            if (!sellerReceived && (sellerCaptured || sellerRegistered) &&
-                unchecked(Environment.TickCount - sellerArmedAt) >= 2500)
+            if (step && !sellerReceived && shortcut.Armed && !desk.Seller.IsPaused &&
+                unchecked(Environment.TickCount - shortcut.ArmedAt) >= 2500)
                 DebugLog.Write("Seller", "No Chat Seller press reached the overlay during this period of game focus.");
-            sellerInput.Stop();
-            if (sellerRegistered) desk.RemoveShortcut(SellerStepHotkey);
-            if (!desk.IsDisposed) desk.Seller.ClearPreparedLine();
+            shortcut.Input.Stop();
+            if (shortcut.Registered) desk.RemoveShortcut(shortcut.Command);
+            if (step && !desk.IsDisposed) desk.Seller.ClearPreparedLine();
         }
-        sellerTarget = target;
-        sellerRegistered = sellerCaptured = sellerQueued = sellerReceived = false;
-        int generation = ++sellerGeneration;
+        shortcut.Target = target;
+        shortcut.Registered = shortcut.Queued = false;
+        if (step) sellerReceived = false;
+        int generation = ++shortcut.Generation;
         if (target == IntPtr.Zero) return;
 
-        string binding = settings.SellerKey;
         Keys key = OverlayShortcuts.Key(binding);
-        bool modified = OverlayShortcuts.Modified(binding);
-        sellerArmedAt = Environment.TickCount;
+        uint modifiers = OverlayShortcuts.Modifiers(binding);
+        shortcut.ArmedAt = Environment.TickCount;
         // Use one path per press. A second delivery of the paste shortcut
         // must never become permission to submit the draft.
-        if (!modified)
+        if (modifiers == 0 || modifiers == 2)
         {
-            sellerCaptured = sellerInput.Start(target, key, time =>
+            shortcut.Input.Start(target, key, time =>
             {
-                if (sellerQueued || desk.Seller.IsSubmitting) return;
-                sellerQueued = true;
+                if (shortcut.Queued || (step && (desk.Seller.IsSubmitting || pauseShortcut.Queued))) return;
+                shortcut.Queued = true;
                 desk.BeginInvoke((Action)delegate
                 {
-                    if (generation != sellerGeneration) return;
-                    sellerQueued = false;
-                    if (SellerWindowStillFocused(target, generation))
-                        OnShortcut(SellerStepHotkey, key, time, false, true);
+                    if (generation != shortcut.Generation) return;
+                    shortcut.Queued = false;
+                    if (!desk.IsDisposed && game == target && !filters.Visible)
+                        OnShortcut(shortcut.Command, key, time, false, true);
                 });
-            });
+            }, control: modifiers == 2);
         }
-        if (!sellerCaptured)
-            sellerRegistered = desk.AddShortcut(SellerStepHotkey, key, modified ? 3u : 0u);
-        if (!sellerCaptured && !sellerRegistered)
+        if (!shortcut.Input.Listening)
+            shortcut.Registered = desk.AddShortcut(shortcut.Command, key, modifiers);
+        if (!shortcut.Armed)
         {
-            retrySellerAt = DateTime.UtcNow.AddSeconds(5);
+            shortcut.RetryAt = DateTime.UtcNow.AddSeconds(5);
             string warning = binding + " unavailable. Retrying in 5 seconds. Choose a free key in Hotkeys.";
             DebugLog.Write("Seller", warning);
             desk.Seller.ShowStatus(warning);
             return;
         }
-        DebugLog.Write("Seller", binding + (sellerCaptured ? " armed for direct capture." : " registered with Windows.") +
-            " PoE2 has focus. One press pastes, a separate press sends.");
+        DebugLog.Write("Seller", binding + (shortcut.Input.Listening ? " armed for direct capture." : " registered with Windows.") +
+            (step ? " PoE2 has focus. One press pastes, a separate press sends." : " Press to pause or resume Chat Seller."));
     }
 }

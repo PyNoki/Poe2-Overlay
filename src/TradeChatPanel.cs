@@ -22,6 +22,7 @@ internal sealed class TradeChatPanel : UserControl
     private readonly Label status;
     private readonly Label help;
     private readonly Button start;
+    private readonly Button pause;
     private readonly Button stop;
     private readonly Button retry;
     private readonly Button skip;
@@ -33,6 +34,7 @@ internal sealed class TradeChatPanel : UserControl
     private bool restoringSettings;
 
     public bool IsActive { get { return rotation != null; } }
+    public bool IsPaused { get; private set; }
     public bool UseSpaceInGame { get { return spaceInGame.Checked; } }
     public bool IsSubmitting { get { return submitting; } }
     public event Action WhisperSettingsChanged;
@@ -75,12 +77,16 @@ internal sealed class TradeChatPanel : UserControl
 
         var actions = MakeRow();
         start = MakeButton("Start rotation", Start);
+        pause = MakeButton("Pause", delegate { TogglePause(); });
         stop = MakeButton("Stop", Stop);
         start.Name = "SellerStart";
+        pause.Name = "SellerPause";
         stop.Name = "SellerStop";
         retry = MakeButton("Retry join", delegate { RetryJoin(); });
         skip = MakeButton("Skip channel", delegate { Skip(); });
-        actions.Controls.AddRange(new Control[] { start, stop, retry, skip });
+        retry.Name = "SellerRetry";
+        skip.Name = "SellerSkip";
+        actions.Controls.AddRange(new Control[] { start, pause, stop, retry, skip });
         layout.Controls.Add(actions);
 
         var preferences = MakeRow();
@@ -88,7 +94,7 @@ internal sealed class TradeChatPanel : UserControl
         ConfigureCheckbox(spaceInGame, "");
         var keys = new LinkLabel
         {
-            Name = "SellerHotkeys", Text = "Change hotkey", AutoSize = true,
+            Name = "SellerHotkeys", Text = "Change hotkeys", AutoSize = true,
             LinkColor = Accent, ActiveLinkColor = TextColor, Margin = new Padding(0, 8, 18, 2)
         };
         keys.LinkClicked += delegate { if (HotkeysRequested != null) HotkeysRequested(); };
@@ -129,15 +135,27 @@ internal sealed class TradeChatPanel : UserControl
     public void RefreshHotkey()
     {
         spaceInGame.Text = "Use " + settings.SellerKey + " in PoE2";
-        help.Text = "With chat closed, press " + settings.SellerKey + " to open chat and paste. " +
-            "Check the draft, then press " + settings.SellerKey + " again to send.";
+        RefreshHelp();
         if (!IsActive) return;
-        if (draftReady || submitting) ClearPreparedLine();
+        if (!IsPaused && (draftReady || submitting)) ClearPreparedLine();
         else ShowStatus(PasteHint());
+    }
+
+    private void RefreshHelp()
+    {
+        help.Text = IsPaused ?
+            settings.SellerKey + " is available in game. " + (UseSpaceInGame ?
+                "After you resume, the next press pastes a fresh draft." : "The paste and send shortcut is off.") :
+            "With chat closed, press " + settings.SellerKey + " to open chat and paste. " +
+            "Check the draft, then press " + settings.SellerKey + " again to send. " +
+            "Press " + settings.SellerPauseKey + " to pause or resume.";
     }
 
     private string PasteHint()
     {
+        if (IsPaused)
+            return "Paused on trade " + rotation.CurrentChannel + ". Close any open draft with Esc. " +
+                "Press " + settings.SellerPauseKey + " to resume.";
         return UseSpaceInGame ? "Focus PoE2 with chat closed. " + settings.SellerKey + " pastes " + rotation.CurrentLine + "." :
             "The shortcut is off. Check “" + spaceInGame.Text + "” to continue.";
     }
@@ -206,8 +224,32 @@ internal sealed class TradeChatPanel : UserControl
         if (RotationChanged != null) RotationChanged();
     }
 
+    public string TogglePause()
+    {
+        if (!IsActive)
+            return ShowStatus("Start a rotation in Chat Seller.");
+
+        IsPaused = !IsPaused;
+        RefreshHelp();
+        if (IsPaused)
+        {
+            // Keep the channel and phase, but never let a late paste or
+            // Enter survive a quick pause followed immediately by a resume.
+            draftReady = false;
+            interrupted = submitting;
+        }
+        DebugLog.Write("Seller", IsPaused ? "Rotation paused. Confirmation cleared." : "Rotation resumed.");
+        string message = ShowStatus(IsPaused ? PasteHint() :
+            "Resumed on trade " + rotation.CurrentChannel + ". " +
+            (UseSpaceInGame ? "Close any open chat with Esc, then press " + settings.SellerKey + " to paste." : PasteHint()));
+        if (RotationChanged != null) RotationChanged();
+        return message;
+    }
+
     public async Task<string> GameNextStep(Func<string, Task<string>> pasteDraft, Func<Task<string>> pressEnter)
     {
+        if (IsPaused)
+            return ShowStatus(PasteHint());
         if (submitting)
             return ShowStatus("Finish the current key press before continuing.");
         if (!IsActive)
@@ -236,8 +278,9 @@ internal sealed class TradeChatPanel : UserControl
             return "";
         if (rotation != activeRotation)
             return ShowStatus("Rotation stopped.");
-        // A target change invalidates even a successful late completion. The
-        // next press must never submit a draft prepared in another client.
+        if (IsPaused)
+            return ShowStatus(PasteHint());
+        // A pause or target change invalidates even a successful late completion.
         if (interrupted)
             return ShowStatus("Chat step interrupted. Close any open draft with Esc. " + PasteHint());
         if (error != null)
@@ -264,6 +307,8 @@ internal sealed class TradeChatPanel : UserControl
 
     public string RetryJoin()
     {
+        if (IsPaused)
+            return ShowStatus(PasteHint());
         if (!IsActive || submitting)
             return ShowStatus("Start a rotation or finish the current key press.");
         draftReady = false;
@@ -273,6 +318,8 @@ internal sealed class TradeChatPanel : UserControl
 
     public string Skip()
     {
+        if (IsPaused)
+            return ShowStatus(PasteHint());
         if (!IsActive || submitting)
             return ShowStatus("Start a rotation or finish the current key press.");
         draftReady = false;
@@ -294,6 +341,8 @@ internal sealed class TradeChatPanel : UserControl
     private void Stop()
     {
         draftReady = false;
+        IsPaused = false;
+        RefreshHelp();
         rotation = null;
         DebugLog.Write("Seller", "Rotation stopped.");
         ShowStatus("Rotation stopped.");
@@ -308,9 +357,11 @@ internal sealed class TradeChatPanel : UserControl
         foreach (Control field in setup)
             field.Enabled = !active && !submitting;
         start.Enabled = !active && !submitting;
-        stop.Enabled = active;
-        retry.Enabled = skip.Enabled = active && !submitting;
-        channel.Text = active ? "Trade " + rotation.CurrentChannel + "  ·  Loops " +
+        pause.Enabled = stop.Enabled = active;
+        pause.Text = IsPaused ? "Resume" : "Pause";
+        retry.Enabled = skip.Enabled = active && !IsPaused && !submitting;
+        channel.Text = IsPaused ? "Paused  ·  Trade " + rotation.CurrentChannel :
+            active ? "Trade " + rotation.CurrentChannel + "  ·  Loops " +
             rotation.FirstChannel + "–" + rotation.LastChannel + " until stopped" : "Rotation idle";
         status.Text = message;
         return message;

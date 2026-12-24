@@ -93,12 +93,13 @@ The default route matches the stats. To reproduce the desecration, choose the st
 
 ## Game shortcuts
 
-Open **Hotkeys** in the overlay or tray. Changes save immediately. Each function key belongs to one action, including its Ctrl+Alt alternative. If a selection conflicts, the old bindings stay in place. **Restore defaults** resets the four shortcuts and enables plain F6. This guide uses the defaults.
+Open **Hotkeys** in the overlay or tray. Changes save immediately. Each function key belongs to one action, including its Ctrl+Alt alternative. If a selection conflicts, the old bindings stay in place. **Restore defaults** resets all five shortcuts and enables plain F6. This guide uses the defaults.
 
 - **Stash and rewards** changes the scan key and its Ctrl+Alt alternative together. For example, choosing **F8** enables **F8** and **Ctrl+Alt+F8**. Uncheck **Use F8 without Ctrl+Alt** to keep only the combination.
 - **Verify slot** defaults to **Ctrl+C**. To use a single key, choose a different function key, such as **F9**. While stash, vendor or Ritual prices are visible, hover a slot and press it once. The overlay sends one Ctrl+C to the focused game and looks for fresh item text. You can still use Ctrl+C directly. The extra key is released when the results close.
 - **Vendor filters** defaults to **F5**. You can use a different function key or a listed Ctrl+Alt combination. A plain function key also enables its Ctrl+Alt alternative. Rebinding vendor filters frees F5 for a different action.
 - **Chat Seller** defaults to **Space**. Choose a free function key to keep Space available for dodge rolls. You can also select a listed Ctrl+Alt shortcut. The checkbox in Chat Seller follows the selected binding.
+- **Pause / resume** defaults to **Ctrl+Space** during a [Chat Seller](#chat-seller) rotation. You can assign a free function key or a listed Ctrl+Alt shortcut independently of the paste and send key.
 
 The function key lists cover **F1** through **F11**. With PoE2 focused the overlay can capture the configured plain keys directly. A registered stash scan also has a device and key-state backup. If two overlays use the same key, set one to a different binding.
 
@@ -288,6 +289,10 @@ Open **Chat Seller**, enter your sale message, and select a channel range. The d
 3. For a failed join, use **Retry join** (**Ctrl+Alt+J**) to queue the same join command again. **Skip channel** (**Ctrl+Alt+K**) advances to the next channel. Close any open draft before using Space again after a retry, skip, or focus change.
 4. After you send the last listing or skip the last channel, the rotation returns to your first channel. Your next **Space** pastes its join command. Click **Stop** to end the loop.
 
-**Use Space in PoE2** reserves the key while the rotation is active and PoE2 is focused. Choose **Change hotkey** to pick another key. Holding a key does not confirm a draft. Changing focus, switching clients or rebinding clears confirmation. Close any open draft with **Esc** and start the current step again. Check the line in chat before sending it. [GGG macro rules](https://www.pathofexile.com/developer/docs/index#policy)
+**To pause**, press **Ctrl+Space** with PoE2 focused or click **Pause** in Chat Seller. Space returns to the game. Retry and skip are disabled. If a draft is still open in chat, close it with **Esc**.
+
+**To resume**, press **Ctrl+Space** again or click **Resume**. The rotation keeps your channel and remembers whether you were joining or listing. Your next **Space** pastes a fresh draft. Check it before pressing Space again to send.
+
+**Use Space in PoE2** reserves the key while the rotation is running and PoE2 is focused. Choose **Change hotkeys** to change either shortcut. Holding a key does not confirm a draft. Changing focus, switching clients or rebinding also clears confirmation. Close any open draft with **Esc** and start the current step again. [GGG macro rules](https://www.pathofexile.com/developer/docs/index#policy)
 
 **Whisper sound** is off by default. Enabling it reads `Client.txt` for incoming whispers and plays the Windows notification sound while Poe2 Overlay is running, including in the tray. The rotation itself works without the log.

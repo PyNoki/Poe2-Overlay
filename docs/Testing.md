@@ -69,7 +69,9 @@ The settings tests cover shortcut conflicts, saved preferences, log retention, e
 
 Shortcut tests use simulated Windows keyboard packets, key states and message delivery. They exercise all selectable scan keys, short taps, disabled or unavailable keys, modifiers, repeated presses, focus changes, delayed messages and clock rollover. Check that a plain key with a missing shortcut message produces one scan and that an immediate Ctrl+Alt retry never produces a second scan.
 
-The Hotkeys tests cover migration, rebinding F5, duplicate assignments, fixed shortcuts, saving and restoring defaults. Chat Seller tests simulate physical presses and chat actions separately. They check repeat suppression, switching windows, disabled input, late paste or Enter completion, and log privacy. The automated tests never send chat messages.
+The Hotkeys tests cover migration, rebinding F5 and Ctrl+Space, duplicate assignments, fixed shortcuts, saving and restoring defaults. Chat Seller tests simulate physical presses and chat actions separately. They check repeat suppression, switching windows, disabled input, late paste or Enter completion, and log privacy. The automated tests never send chat messages.
+
+Check pause and resume with simulated drafts for both a channel join and a listing. During a pause, the step key should pass through to the game, and retry and skip should leave the channel unchanged. After resuming, the next step should paste the same line again. A draft prepared before the pause must never count as confirmed.
 
 For a live check, start Chat Seller with Space enabled and switch back to PoE2 with chat closed. One tap should paste the join command without dodging. Hold Space and confirm it does not send. Switch out of PoE2, close any open draft in game with Esc, then verify the next press pastes again. After stopping the rotation Space should work normally. Repeat with separate plain keys for Chat Seller, vendor filters and stash scans. Check **Debug Log** for focus, capture and input results.
 

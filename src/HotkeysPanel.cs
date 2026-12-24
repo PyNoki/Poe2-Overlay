@@ -11,6 +11,7 @@ internal sealed class HotkeysPanel : UserControl
     private readonly ComboBox verify = Picker("VerifyKey", "Verify scanned slot");
     private readonly ComboBox vendor = Picker("VendorKey", "Vendor filters");
     private readonly ComboBox seller = Picker("SellerKey", "Chat Seller");
+    private readonly ComboBox pause = Picker("SellerPauseKey", "Pause or resume Chat Seller");
     private readonly CheckBox plainScan = new CheckBox
     {
         Name = "PlainScanKey", AutoSize = true, Anchor = AnchorStyles.Left
@@ -50,7 +51,7 @@ internal sealed class HotkeysPanel : UserControl
         restore.Click += delegate
         {
             Apply(OverlayShortcuts.DefaultScan, OverlayShortcuts.DefaultVerify,
-                OverlayShortcuts.DefaultVendor, OverlayShortcuts.DefaultSeller, true);
+                OverlayShortcuts.DefaultVendor, OverlayShortcuts.DefaultSeller, OverlayShortcuts.DefaultSellerPause, true);
         };
         layout.Controls.Add(restore, 2, 0);
         var intro = Note("HotkeysIntro");
@@ -67,6 +68,7 @@ internal sealed class HotkeysPanel : UserControl
         }
         foreach (string key in OverlayShortcuts.VendorKeys) vendor.Items.Add(key);
         foreach (string key in OverlayShortcuts.SellerKeys) seller.Items.Add(key);
+        foreach (string key in OverlayShortcuts.SellerPauseKeys) pause.Items.Add(key);
 
         AddRow(layout, 2, "Stash and rewards", scan, plainScan);
         AddRow(layout, 3, "Verify slot", verify, verifyHint);
@@ -74,13 +76,16 @@ internal sealed class HotkeysPanel : UserControl
         vendorHint.Text = "Open the preset list at the vendor search box.";
         AddRow(layout, 4, "Vendor filters", vendor, vendorHint);
         AddRow(layout, 5, "Chat Seller", seller, sellerHint);
+        var pauseHint = Note("SellerPauseHint");
+        pauseHint.Text = "Pause Chat Seller or resume on the same channel.";
+        AddRow(layout, 6, "Pause / resume", pause, pauseHint);
         shortcutHint.Margin = new Padding(3, 9, 3, 6);
         shortcutHint.Padding = new Padding(9, 7, 9, 7);
         shortcutHint.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        layout.Controls.Add(shortcutHint, 0, 6);
+        layout.Controls.Add(shortcutHint, 0, 7);
         layout.SetColumnSpan(shortcutHint, 3);
         var fixedHeading = Heading("Fixed shortcuts");
-        layout.Controls.Add(fixedHeading, 0, 7);
+        layout.Controls.Add(fixedHeading, 0, 8);
         layout.SetColumnSpan(fixedHeading, 3);
         var reference = new TableLayoutPanel
         {
@@ -95,11 +100,11 @@ internal sealed class HotkeysPanel : UserControl
         AddFixed(reference, "Ctrl+Alt+J", "Retry channel join");
         AddFixed(reference, "Ctrl+Alt+P", "Price copied item");
         AddFixed(reference, "Ctrl+Alt+K", "Skip channel");
-        layout.Controls.Add(reference, 0, 8);
+        layout.Controls.Add(reference, 0, 9);
         layout.SetColumnSpan(reference, 3);
 
         RefreshKeys();
-        foreach (var picker in new[] { scan, verify, vendor, seller })
+        foreach (var picker in new[] { scan, verify, vendor, seller, pause })
             picker.SelectedIndexChanged += ChangeShortcut;
         plainScan.CheckedChanged += ChangeShortcut;
     }
@@ -153,6 +158,7 @@ internal sealed class HotkeysPanel : UserControl
             verify.SelectedItem = settings.VerifyKey;
             vendor.SelectedItem = settings.VendorKey;
             seller.SelectedItem = settings.SellerKey;
+            pause.SelectedItem = settings.SellerPauseKey;
             plainScan.Text = "Use " + settings.ScanKey + " without Ctrl+Alt";
             plainScan.Checked = settings.ExpeditionF6;
             verifyHint.Text = settings.VerifyKey == OverlayShortcuts.DefaultVerify
@@ -174,27 +180,27 @@ internal sealed class HotkeysPanel : UserControl
     {
         if (!refreshing)
             Apply((string)scan.SelectedItem, (string)verify.SelectedItem, (string)vendor.SelectedItem,
-                (string)seller.SelectedItem, plainScan.Checked);
+                (string)seller.SelectedItem, (string)pause.SelectedItem, plainScan.Checked);
     }
 
-    private void Apply(string scanKey, string verifyKey, string vendorKey, string sellerKey, bool allowPlain)
+    private void Apply(string scanKey, string verifyKey, string vendorKey, string sellerKey, string pauseKey, bool allowPlain)
     {
-        if (scanKey == null || verifyKey == null || vendorKey == null || sellerKey == null)
+        if (scanKey == null || verifyKey == null || vendorKey == null || sellerKey == null || pauseKey == null)
         {
             RefreshKeys();
             return;
         }
-        string conflict = OverlayShortcuts.Conflict(scanKey, verifyKey, vendorKey, sellerKey);
+        string conflict = OverlayShortcuts.Conflict(scanKey, verifyKey, vendorKey, sellerKey, pauseKey);
         if (conflict != null)
         {
             RefreshKeys(conflict);
             return;
         }
         string oldScan = settings.ScanKey, oldVerify = settings.VerifyKey;
-        string oldVendor = settings.VendorKey, oldSeller = settings.SellerKey;
+        string oldVendor = settings.VendorKey, oldSeller = settings.SellerKey, oldPause = settings.SellerPauseKey;
         bool oldPlain = settings.ExpeditionF6;
         if (scanKey == oldScan && verifyKey == oldVerify && vendorKey == oldVendor &&
-            sellerKey == oldSeller && allowPlain == oldPlain)
+            sellerKey == oldSeller && pauseKey == oldPause && allowPlain == oldPlain)
         {
             RefreshKeys();
             return;
@@ -203,6 +209,7 @@ internal sealed class HotkeysPanel : UserControl
         settings.VerifyKey = verifyKey;
         settings.VendorKey = vendorKey;
         settings.SellerKey = sellerKey;
+        settings.SellerPauseKey = pauseKey;
         settings.ExpeditionF6 = allowPlain;
         if (!save())
         {
@@ -210,6 +217,7 @@ internal sealed class HotkeysPanel : UserControl
             settings.VerifyKey = oldVerify;
             settings.VendorKey = oldVendor;
             settings.SellerKey = oldSeller;
+            settings.SellerPauseKey = oldPause;
             settings.ExpeditionF6 = oldPlain;
             RefreshKeys("Could not save shortcuts. Your previous keys are still in use.");
             return;

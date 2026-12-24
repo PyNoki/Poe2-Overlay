@@ -18,8 +18,59 @@ internal static class SellerKeyInputTest
             Check(!GameKeyInput.Supports(unsupported), "Accepted an unrelated key or a chord.");
         Verify(Keys.Space);
         for (int i = 0; i < 11; i++) Verify((Keys)((int)Keys.F1 + i));
+        VerifyPauseChord();
         Check(GameInputAccess.IsGameElevatedAboveOverlay(IntPtr.Zero) == null, "Missing client reported as elevated.");
-        Console.WriteLine("PASS  Direct Space and F1 through F11 capture, modifier exclusion, focus and held keys.");
+        Console.WriteLine("PASS  Direct Space, Ctrl+Space pause and resume, F1 through F11 capture, focus and held keys.");
+    }
+
+    private static void VerifyPauseChord()
+    {
+        var game = new IntPtr(42);
+        var other = new IntPtr(43);
+        bool ctrl = false;
+        Keys extra = Keys.None;
+        int steps = 0, toggles = 0;
+        var space = new GameKeyInput.PressFilter(game, Keys.Space, k => k == Keys.ControlKey ? ctrl : k == extra);
+        Action<int> step = time => steps++;
+        Action<int> pause = time => toggles++;
+        Check(space.TryBind(game, true, pause) && !space.TryBind(other, false, step) &&
+            space.TryBind(game, false, step) && !space.TryBind(game, true, step) &&
+            !space.TryBind(game, false, pause), "Conflicting Space callbacks.");
+        ctrl = true;
+        foreach (var ignored in new[] { Keys.ShiftKey, Keys.Menu, Keys.LWin, Keys.RWin })
+        {
+            extra = ignored;
+            Check(!space.Handle(Down, 0, game) && !space.Handle(Up, 0x80, game), "Intercepted an extra modifier.");
+        }
+        extra = Keys.None;
+        Check(!space.Handle(Down, 0x10, game) && !space.Handle(Up, 0x90, game) &&
+            !space.Handle(Down, 0, other) && !space.Handle(Down, 0, game) && !space.Handle(Up, 0x80, game) &&
+            steps == 0 && toggles == 0, "Injected or foreign Ctrl+Space toggled pause.");
+
+        Check(space.Handle(Down, 0, game) && toggles == 1, "Missed Ctrl+Space.");
+        space.Unbind(false);
+        ctrl = false;
+        Check(space.HasBindings && space.Handle(Down, 0, game) && space.Handle(Up, 0x80, game),
+            "Dropped the pause key before its release.");
+        Check(!space.Handle(Down, 0, game) && !space.Handle(Up, 0x80, game) && steps == 0 && toggles == 1,
+            "Paused Space did not return to the game.");
+
+        ctrl = true;
+        Check(space.Handle(Down, 0, game) && toggles == 2 && space.TryBind(game, false, step),
+            "Ctrl+Space did not resume.");
+        ctrl = false;
+        for (int i = 0; i < 32; i++)
+            Check(space.Handle(Down, 0, game), "Holding Space leaked a repeat during resume.");
+        Check(space.Handle(Up, 0x80, game) && steps == 0 && toggles == 2, "Resume triggered a step or toggled twice.");
+        Check(space.Handle(Down, 0, game) && steps == 1, "First fresh Space failed after resume.");
+        ctrl = true;
+        Check(space.Handle(Down, 0, game) && space.Handle(Up, 0x80, game) && steps == 1 && toggles == 2,
+            "Adding Ctrl mid-press triggered pause.");
+        space.Unbind(true);
+        Check(!space.Handle(Down, 0, game) && !space.Handle(Up, 0x80, game) && steps == 1 && toggles == 2,
+            "The old pause chord remained active after a rebind.");
+        space.Unbind(false);
+        Check(!space.HasBindings, "Stopping left a Space handler active.");
     }
 
     private static void Verify(Keys key)

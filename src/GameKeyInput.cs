@@ -13,6 +13,7 @@ internal sealed class GameKeyInput : IDisposable
     private static readonly Dictionary<Keys, PressFilter> Active = new Dictionary<Keys, PressFilter>();
     private static IntPtr hook;
     private PressFilter filter;
+    private bool withControl;
     private bool disposed;
     internal bool Listening { get { return filter != null; } }
 
@@ -26,7 +27,7 @@ internal sealed class GameKeyInput : IDisposable
         return key == Keys.Space || (key >= Keys.F1 && key <= Keys.F11);
     }
 
-    internal bool Start(IntPtr target, Keys key, Action<int> onPress)
+    internal bool Start(IntPtr target, Keys key, Action<int> onPress, bool control = false)
     {
         Stop();
         Rectangle bounds;
@@ -34,7 +35,10 @@ internal sealed class GameKeyInput : IDisposable
             GameWindows.Foreground != target || !GameWindows.TryGetGameArea(target, out bounds))
             return false;
 
-        if (Active.ContainsKey(key))
+        PressFilter current;
+        if (!Active.TryGetValue(key, out current))
+            current = new PressFilter(target, key, VendorDismissal.IsKeyDown);
+        if (!current.TryBind(target, control, onPress))
         {
             DebugLog.Write("Shortcuts", key + " is already assigned to another game shortcut.");
             return false;
@@ -49,15 +53,17 @@ internal sealed class GameKeyInput : IDisposable
                 return false;
             }
         }
-        filter = new PressFilter(target, key, VendorDismissal.IsKeyDown, onPress);
-        Active.Add(key, filter);
+        withControl = control;
+        filter = current;
+        Active[key] = current;
         return true;
     }
 
     internal void Stop()
     {
         if (filter == null) return;
-        Active.Remove(filter.Key);
+        filter.Unbind(withControl);
+        if (!filter.HasBindings) Active.Remove(filter.Key);
         filter = null;
         if (Active.Count != 0) return;
         UnhookWindowsHookEx(hook);
@@ -88,7 +94,7 @@ internal sealed class GameKeyInput : IDisposable
         internal readonly Keys Key;
         private readonly IntPtr target;
         private readonly Func<Keys, bool> down;
-        private readonly Action<int> onPress;
+        private Action<int> plainPress, controlPress;
         private bool held, consumed;
         private int? captured;
 
@@ -98,13 +104,31 @@ internal sealed class GameKeyInput : IDisposable
             return captured.HasValue && unchecked(time - captured.Value) == 0;
         }
 
-        internal PressFilter(IntPtr target, Keys key, Func<Keys, bool> down, Action<int> onPress)
+        internal PressFilter(IntPtr target, Keys key, Func<Keys, bool> down, Action<int> onPress = null)
         {
             this.target = target;
             Key = key;
             this.down = down;
-            this.onPress = onPress;
+            plainPress = onPress;
             held = down(key);
+        }
+
+        // Space and Ctrl+Space share one physical down/up cycle. Keep it
+        // intact as pausing or resuming removes or restores the plain action.
+        internal bool HasBindings { get { return plainPress != null || controlPress != null; } }
+
+        internal bool TryBind(IntPtr window, bool control, Action<int> action)
+        {
+            if (window != target || action == null || (control ? controlPress : plainPress) != null) return false;
+            if (control) controlPress = action;
+            else plainPress = action;
+            return true;
+        }
+
+        internal void Unbind(bool control)
+        {
+            if (control) controlPress = null;
+            else plainPress = null;
         }
 
         internal bool Handle(int message, int flags, IntPtr foreground, int time = 0)
@@ -123,8 +147,10 @@ internal sealed class GameKeyInput : IDisposable
             if (held) return consumed;
             held = true;
             // F10 can produce WM_SYSKEYDOWN without Alt.
-            if ((flags & AltDown) != 0 || down(Keys.Menu) || down(Keys.ControlKey) ||
+            if ((flags & AltDown) != 0 || down(Keys.Menu) ||
                 down(Keys.ShiftKey) || down(Keys.LWin) || down(Keys.RWin)) return false;
+            Action<int> onPress = down(Keys.ControlKey) ? controlPress : plainPress;
+            if (onPress == null) return false;
             try { onPress(time); }
             catch (InvalidOperationException) { return false; } // Desk closed before BeginInvoke.
             captured = time;
