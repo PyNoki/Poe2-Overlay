@@ -20,6 +20,7 @@ internal sealed class TradeChatPanel : UserControl
     private readonly CheckBox whisperSound = new CheckBox();
     private readonly Label channel;
     private readonly Label status;
+    private readonly Label help;
     private readonly Button start;
     private readonly Button stop;
     private readonly Button retry;
@@ -28,12 +29,15 @@ internal sealed class TradeChatPanel : UserControl
     private TradeChatRotation rotation;
     private bool draftReady;
     private bool submitting;
+    private bool interrupted;
     private bool restoringSettings;
 
     public bool IsActive { get { return rotation != null; } }
     public bool UseSpaceInGame { get { return spaceInGame.Checked; } }
     public bool IsSubmitting { get { return submitting; } }
     public event Action WhisperSettingsChanged;
+    public event Action HotkeysRequested;
+    public event Action RotationChanged;
 
     public TradeChatPanel(ShopSettings settings, Func<bool> saveSettings)
     {
@@ -72,23 +76,34 @@ internal sealed class TradeChatPanel : UserControl
         var actions = MakeRow();
         start = MakeButton("Start rotation", Start);
         stop = MakeButton("Stop", Stop);
+        start.Name = "SellerStart";
+        stop.Name = "SellerStop";
         retry = MakeButton("Retry join", delegate { RetryJoin(); });
         skip = MakeButton("Skip channel", delegate { Skip(); });
         actions.Controls.AddRange(new Control[] { start, stop, retry, skip });
         layout.Controls.Add(actions);
 
         var preferences = MakeRow();
-        ConfigureCheckbox(spaceInGame, "Use Space in PoE2");
+        spaceInGame.Name = "SellerEnabled";
+        ConfigureCheckbox(spaceInGame, "");
+        var keys = new LinkLabel
+        {
+            Name = "SellerHotkeys", Text = "Change hotkey", AutoSize = true,
+            LinkColor = Accent, ActiveLinkColor = TextColor, Margin = new Padding(0, 8, 18, 2)
+        };
+        keys.LinkClicked += delegate { if (HotkeysRequested != null) HotkeysRequested(); };
         ConfigureCheckbox(whisperSound, "Whisper sound (reads Client.txt)");
-        preferences.Controls.AddRange(new Control[] { spaceInGame, whisperSound });
+        preferences.Controls.AddRange(new Control[] { spaceInGame, keys, whisperSound });
         layout.Controls.Add(preferences);
 
         channel = MakeLabel("", Accent);
         channel.Font = new Font(Font.FontFamily, 13F, FontStyle.Bold);
         layout.Controls.Add(channel);
-        var help = MakeLabel("Start with chat closed. Space opens chat and pastes the line. Check the text, then press Space again for Enter.", Muted);
+        help = MakeLabel("", Muted);
+        help.Name = "SellerHelp";
         layout.Controls.Add(help);
         status = MakeLabel("", TextColor);
+        status.Name = "SellerStatus";
         layout.Controls.Add(status);
         Resize += delegate
         {
@@ -107,7 +122,24 @@ internal sealed class TradeChatPanel : UserControl
         whisperSound.Checked = saved.WhisperAlertsEnabled;
         spaceInGame.CheckedChanged += delegate { SavePreferences(); };
         whisperSound.CheckedChanged += delegate { SavePreferences(); };
+        RefreshHotkey();
         ShowStatus("Set your listing and channel range, then start the rotation.");
+    }
+
+    public void RefreshHotkey()
+    {
+        spaceInGame.Text = "Use " + settings.SellerKey + " in PoE2";
+        help.Text = "With chat closed, press " + settings.SellerKey + " to open chat and paste. " +
+            "Check the draft, then press " + settings.SellerKey + " again to send.";
+        if (!IsActive) return;
+        if (draftReady || submitting) ClearPreparedLine();
+        else ShowStatus(PasteHint());
+    }
+
+    private string PasteHint()
+    {
+        return UseSpaceInGame ? "Focus PoE2 with chat closed. " + settings.SellerKey + " pastes " + rotation.CurrentLine + "." :
+            "The shortcut is off. Check “" + spaceInGame.Text + "” to continue.";
     }
 
     private void SavePreferences()
@@ -124,6 +156,12 @@ internal sealed class TradeChatPanel : UserControl
         {
             if (previousSound != saved.WhisperAlertsEnabled && WhisperSettingsChanged != null)
                 WhisperSettingsChanged();
+            if (previousSpace != saved.UseSpaceInGame)
+            {
+                DebugLog.Write("Seller", UseSpaceInGame ? "Chat shortcut enabled." : "Chat shortcut disabled.");
+                RefreshHotkey();
+                if (RotationChanged != null) RotationChanged();
+            }
             return;
         }
         saved.UseSpaceInGame = previousSpace;
@@ -162,7 +200,10 @@ internal sealed class TradeChatPanel : UserControl
         }
         rotation = new TradeChatRotation(proposed);
         draftReady = false;
-        ShowStatus("Focus PoE2 with chat closed. Space pastes " + rotation.CurrentLine + ".");
+        DebugLog.Write("Seller", UseSpaceInGame ? "Rotation started. Waiting for PoE2 focus." :
+            "Rotation started with the chat shortcut disabled.");
+        ShowStatus(PasteHint());
+        if (RotationChanged != null) RotationChanged();
     }
 
     public async Task<string> GameNextStep(Func<string, Task<string>> pasteDraft, Func<Task<string>> pressEnter)
@@ -171,11 +212,15 @@ internal sealed class TradeChatPanel : UserControl
             return ShowStatus("Finish the current key press before continuing.");
         if (!IsActive)
             return ShowStatus("Start a rotation in Chat Seller.");
+        if (!UseSpaceInGame)
+            return ShowStatus(PasteHint());
 
         TradeChatRotation activeRotation = rotation;
         bool sendingDraft = draftReady;
         string line = activeRotation.CurrentLine;
         submitting = true;
+        interrupted = false;
+        DebugLog.Write("Seller", sendingDraft ? "Requesting Enter for the prepared draft." : "Opening chat to paste a draft.");
         ShowStatus(sendingDraft ? "Pressing Enter in PoE2…" : "Pasting into PoE2 chat…");
         string error;
         try
@@ -191,22 +236,30 @@ internal sealed class TradeChatPanel : UserControl
             return "";
         if (rotation != activeRotation)
             return ShowStatus("Rotation stopped.");
+        // A target change invalidates even a successful late completion. The
+        // next press must never submit a draft prepared in another client.
+        if (interrupted)
+            return ShowStatus("Chat step interrupted. Close any open draft with Esc. " + PasteHint());
         if (error != null)
         {
             draftReady = false;
+            DebugLog.Write("Seller", sendingDraft ? "Enter failed. Check focus and close any draft." :
+                "Pasting failed. Check focus, clipboard access and the chat window.");
             return ShowStatus(error);
         }
         if (!sendingDraft)
         {
             draftReady = true;
-            return ShowStatus("Check the draft in PoE2. Space sends it if it looks right.\n" + line);
+            DebugLog.Write("Seller", "Paste keys sent. Waiting for a separate press to send.");
+            return ShowStatus("Check the draft in PoE2. " + settings.SellerKey + " sends it if it looks right.\n" + line);
         }
 
         draftReady = false;
         activeRotation.MarkSubmitted();
+        DebugLog.Write("Seller", "Enter sent. The next press will paste a draft.");
         string next = activeRotation.Phase == TradeChatPhase.ReadyToList ? "the listing for trade " + activeRotation.CurrentChannel :
             activeRotation.CurrentLine;
-        return ShowStatus("Enter pressed. Space pastes " + next + ".");
+        return ShowStatus("Enter pressed. " + settings.SellerKey + " pastes " + next + ".");
     }
 
     public string RetryJoin()
@@ -215,7 +268,7 @@ internal sealed class TradeChatPanel : UserControl
             return ShowStatus("Start a rotation or finish the current key press.");
         draftReady = false;
         rotation.RetryJoin();
-        return ShowStatus("Close any open chat draft. Space pastes " + rotation.CurrentLine + " again.");
+        return ShowStatus("Close any open chat draft. " + PasteHint());
     }
 
     public string Skip()
@@ -224,22 +277,27 @@ internal sealed class TradeChatPanel : UserControl
             return ShowStatus("Start a rotation or finish the current key press.");
         draftReady = false;
         rotation.Skip();
-        return ShowStatus("Channel skipped. Close any open chat draft. Space pastes " + rotation.CurrentLine + ".");
+        return ShowStatus("Channel skipped. Close any open chat draft. " + PasteHint());
     }
 
     public void ClearPreparedLine()
     {
-        if (!draftReady || submitting)
+        if (!IsActive || (!draftReady && (!submitting || interrupted)))
             return;
         draftReady = false;
-        ShowStatus("Switched away from PoE2. Close any open chat with Esc. Space will paste " + rotation.CurrentLine + " again.");
+        interrupted = submitting;
+        DebugLog.Write("Seller", submitting ? "Chat step interrupted. Confirmation cleared." :
+            "Prepared draft cleared. The next press will paste again.");
+        ShowStatus("Close any open chat with Esc. " + PasteHint());
     }
 
     private void Stop()
     {
         draftReady = false;
         rotation = null;
+        DebugLog.Write("Seller", "Rotation stopped.");
         ShowStatus("Rotation stopped.");
+        if (RotationChanged != null) RotationChanged();
     }
 
     public string ShowStatus(string message)

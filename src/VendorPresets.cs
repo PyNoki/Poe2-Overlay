@@ -31,6 +31,8 @@ public sealed class ShopSettings
     public bool ExpeditionF6 { get; set; } // Keep the original XML name for the unmodified scan key.
     public string ScanKey { get; set; }
     public string VerifyKey { get; set; }
+    public string VendorKey { get; set; }
+    public string SellerKey { get; set; }
     public bool ExpeditionTradeGems { get; set; }
     public decimal RitualHighlightEx { get; set; }
     public List<ExpeditionPrice> ExpeditionPrices { get; set; }
@@ -46,6 +48,8 @@ public sealed class ShopSettings
         ExpeditionF6 = true;
         ScanKey = OverlayShortcuts.DefaultScan;
         VerifyKey = OverlayShortcuts.DefaultVerify;
+        VendorKey = OverlayShortcuts.DefaultVendor;
+        SellerKey = OverlayShortcuts.DefaultSeller;
         ExpeditionTradeGems = true;
         RitualHighlightEx = 5m;
         ExpeditionPrices = new List<ExpeditionPrice>();
@@ -253,7 +257,12 @@ internal sealed class VendorPresetsPanel : UserControl
         editing = preset;
         name.Text = preset == null ? "" : preset.Name;
         pattern.Text = preset == null ? "" : preset.Pattern;
-        ShowStatus("In PoE2, press F5 in a vendor window or Ctrl+Alt+V to open presets directly.");
+        RefreshHotkey();
+    }
+
+    internal void RefreshHotkey()
+    {
+        ShowStatus("In PoE2, press " + settings.VendorKey + " in a vendor window or Ctrl+Alt+V to open presets directly.");
     }
 
     private void UpdateLength()

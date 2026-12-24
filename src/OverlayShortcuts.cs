@@ -1,17 +1,28 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Windows.Forms;
 
 internal static class OverlayShortcuts
 {
     internal const string DefaultScan = "F6";
     internal const string DefaultVerify = "Ctrl+C";
+    internal const string DefaultVendor = "F5";
+    internal const string DefaultSeller = "Space";
+    internal const string Combo = "Ctrl+Alt+";
 
-    // F5 belongs to vendor filters. Only these keys can come from a saved profile.
     internal static readonly ReadOnlyCollection<Keys> FunctionKeys = Array.AsReadOnly(new[]
     {
-        Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F6, Keys.F7, Keys.F8, Keys.F9, Keys.F10, Keys.F11
+        Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F5, Keys.F6, Keys.F7, Keys.F8, Keys.F9, Keys.F10, Keys.F11
     });
+
+    // Keep native advanced item copy and the fixed seller, price and preset commands available.
+    internal static readonly ReadOnlyCollection<string> VendorKeys = Array.AsReadOnly(
+        FunctionKeys.Select(k => k.ToString()).Concat(FunctionKeys.Select(k => Combo + k))
+            .Concat("ABDEFGHILMNOQRSTUWXYZ".Select(letter => Combo + letter)).ToArray());
+    internal static readonly ReadOnlyCollection<string> SellerKeys = Array.AsReadOnly(
+        new[] { DefaultSeller }.Concat(VendorKeys).ToArray());
 
     internal static Keys FunctionKey(string name)
     {
@@ -23,17 +34,63 @@ internal static class OverlayShortcuts
         return Keys.None;
     }
 
+    internal static bool Modified(string binding)
+    {
+        return binding != null && binding.StartsWith(Combo, StringComparison.Ordinal);
+    }
+
+    internal static Keys Key(string binding)
+    {
+        if (binding == DefaultSeller) return Keys.Space;
+        if (!Modified(binding)) return FunctionKey(binding);
+        string name = binding.Substring(Combo.Length);
+        if (name.Length == 1)
+            return VendorKeys.Contains(binding) ? (Keys)name[0] : Keys.None;
+        return FunctionKey(name);
+    }
+
+    // A function key can also have a Ctrl+Alt fallback or a temporary verify
+    // binding. Give it one owner even while its other combinations are inactive.
+    internal static string Conflict(string scan, string verify, string vendor, string seller)
+    {
+        var keys = new[] { scan, verify, vendor, seller };
+        var actions = new[] { "Scan stash and rewards", "Verify slot", "Vendor filters", "Chat Seller" };
+        for (int i = 0; i < keys.Length; i++)
+        {
+            Keys key = Key(keys[i]);
+            if (key == Keys.None) continue;
+            for (int j = 0; j < i; j++)
+                if (key == Key(keys[j]))
+                    return key + " is already assigned. Choose different keys for " + actions[j] + " and " + actions[i] + ".";
+        }
+        return null;
+    }
+
+    private static string Choice(IEnumerable<string> choices, string saved, string fallback)
+    {
+        return choices.FirstOrDefault(s => String.Equals(s, (saved ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? fallback;
+    }
+
     internal static void Normalize(ShopSettings settings)
     {
         Keys scan = FunctionKey(settings.ScanKey);
         Keys verify = FunctionKey(settings.VerifyKey);
         settings.ScanKey = scan == Keys.None ? DefaultScan : scan.ToString();
-        settings.VerifyKey = verify == Keys.None || verify.ToString() == settings.ScanKey
+        settings.VendorKey = Choice(VendorKeys, settings.VendorKey, DefaultVendor);
+        if (Key(settings.VendorKey) == Key(settings.ScanKey))
+        {
+            if (scan == Keys.F5) settings.ScanKey = DefaultScan;
+            else settings.VendorKey = DefaultVendor;
+        }
+        settings.VerifyKey = verify == Keys.None || verify == Key(settings.ScanKey) || verify == Key(settings.VendorKey)
             ? DefaultVerify : verify.ToString();
+        settings.SellerKey = Choice(SellerKeys, settings.SellerKey, DefaultSeller);
+        if (Conflict(settings.ScanKey, settings.VerifyKey, settings.VendorKey, settings.SellerKey) != null)
+            settings.SellerKey = DefaultSeller;
     }
 
     internal static string ScanLabel(ShopSettings settings)
     {
-        return (settings.ExpeditionF6 ? settings.ScanKey + " or " : "") + "Ctrl+Alt+" + settings.ScanKey;
+        return (settings.ExpeditionF6 ? settings.ScanKey + " or " : "") + Combo + settings.ScanKey;
     }
 }

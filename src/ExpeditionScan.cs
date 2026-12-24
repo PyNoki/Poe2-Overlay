@@ -62,21 +62,22 @@ internal sealed partial class OverlayApp
         string alternate = "Ctrl+Alt+" + primary;
         expeditionRegistered = settings.ExpeditionF6 && desk.AddShortcut(ExpeditionHotkey, scanFunction, 0);
         alternateExpeditionRegistered = desk.AddShortcut(AlternateExpeditionHotkey, scanFunction);
+        if (settings.ExpeditionF6) CapturePlainKey(scanInput, ExpeditionHotkey, scanFunction);
+        bool plain = expeditionRegistered || scanInput.Listening;
         DebugLog.Write("Shortcuts", "Stash and rewards. " + primary +
-            (!settings.ExpeditionF6 ? " disabled in Settings" : expeditionRegistered ? " registered" : " unavailable") +
-            ", " + alternate + (alternateExpeditionRegistered ? " registered." : " unavailable.") +
-            (alternateExpeditionRegistered ? " Try " + alternate + " if needed." :
-                expeditionRegistered ? "" : " Choose another scan key in Settings."));
+            (!settings.ExpeditionF6 ? " disabled in Hotkeys" : expeditionRegistered ? " registered" :
+                scanInput.Listening ? " using direct capture" : " unavailable") +
+            ", " + alternate + (alternateExpeditionRegistered ? " registered." : " unavailable."));
         SetScanTarget(game);
-        desk.Expedition.SetShortcut(expeditionRegistered ?
+        desk.Expedition.SetShortcut(plain ?
             (alternateExpeditionRegistered ? primary + " or " + alternate : primary) :
             alternateExpeditionRegistered ? alternate : "Unavailable");
-        if (!warnedAboutExpeditionKey && !expeditionRegistered && (settings.ExpeditionF6 || !alternateExpeditionRegistered))
+        if (!warnedAboutExpeditionKey && !plain && (settings.ExpeditionF6 || !alternateExpeditionRegistered))
         {
             warnedAboutExpeditionKey = true;
             Notify(alternateExpeditionRegistered
                 ? primary + " is in use. Press " + alternate + " for vendors, loot, rewards and stash value."
-                : "No scan shortcut available. Choose another key in Settings.");
+                : "No scan shortcut available. Choose another key in Hotkeys.");
         }
     }
 
@@ -99,18 +100,21 @@ internal sealed partial class OverlayApp
     // The extra key is reserved only while the game has a verifiable grid open.
     private void SetVerifyShortcut(bool enabled)
     {
-        if (!enabled && verifyRegistered)
+        if (!enabled)
         {
-            desk.RemoveShortcut(VerifySlotHotkey);
+            verifyInput.Stop();
+            if (verifyRegistered) desk.RemoveShortcut(VerifySlotHotkey);
             verifyRegistered = false;
         }
-        if (enabled && !verifyRegistered && verifyFunction != Keys.None)
+        if (enabled && !verifyRegistered && !verifyInput.Listening && verifyFunction != Keys.None)
         {
             verifyRegistered = desk.AddShortcut(VerifySlotHotkey, verifyFunction, 0);
+            CapturePlainKey(verifyInput, VerifySlotHotkey, verifyFunction);
             DebugLog.Write("Verify", settings.VerifyKey +
-                (verifyRegistered ? " registered for the visible grid." : " unavailable. Use Ctrl+C."));
+                (verifyInput.Listening ? " active for the visible grid." :
+                verifyRegistered ? " registered for the visible grid." : " unavailable. Use Ctrl+C."));
         }
-        expeditionOverlay.VerifyKey = verifyRegistered ? settings.VerifyKey : OverlayShortcuts.DefaultVerify;
+        expeditionOverlay.VerifyKey = verifyRegistered || verifyInput.Listening ? settings.VerifyKey : OverlayShortcuts.DefaultVerify;
         if (enabled) desk.Expedition.VerifyKey = expeditionOverlay.VerifyKey;
     }
 
@@ -370,7 +374,7 @@ internal sealed partial class OverlayApp
                 expected = StashReader.ExpectedCopyName(stashGrid, expeditionRows, slot);
                 if (expected == null)
                 {
-                    DebugLog.Write("Verify", "Clipboard owner unknown. No uncertain stack with a known item here. Try a Verify slot key in Settings.");
+                    DebugLog.Write("Verify", "Clipboard owner unknown. No uncertain stack with a known item here. Try a Verify slot key in Hotkeys.");
                     return;
                 }
             }
@@ -523,7 +527,7 @@ internal sealed partial class OverlayApp
                 RitualItem.CopyProblem(ritualGrid.Bounds, expeditionRows, pointer, hover, copy);
             if (problem != null)
             {
-                DebugLog.Write("Verify", "Ignored clipboard change. " + problem + " Try a Verify slot key in Settings.");
+                DebugLog.Write("Verify", "Ignored clipboard change. " + problem + " Try a Verify slot key in Hotkeys.");
                 return;
             }
             DebugLog.Write("Verify", ritualVisibility != null ? "Fresh copy accepted for the highlighted Ritual reward." :

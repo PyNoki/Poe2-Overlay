@@ -37,7 +37,10 @@ try {
         if ($CraftTest) { $sources += 'Tests\CraftMarketCases.cs' }
         if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs', 'Tests\RuneshapeMarketTest.cs' }
         if ($RitualTest) { $sources += 'Tests\RitualGroupingTest.cs', 'Tests\RitualVisibilityTest.cs', 'Tests\RitualCopyTest.cs' }
-        if ($SettingsTest) { $sources += 'Tests\DebugLogTest.cs', 'Tests\ScanShortcutTest.cs', 'Tests\SlotCopyTest.cs' }
+        if ($SettingsTest) {
+            $sources += 'Tests\DebugLogTest.cs', 'Tests\ScanShortcutTest.cs', 'Tests\SlotCopyTest.cs',
+                'Tests\SellerKeyInputTest.cs', 'Tests\SellerRotationTest.cs'
+        }
         if ($InfusionTest) {
             $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs', 'Tests\SandTimerTest.cs'
         }

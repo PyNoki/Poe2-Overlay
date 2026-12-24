@@ -17,7 +17,7 @@ internal static class SettingsTest
         string path = Path.Combine(root, "profile", "settings.xml");
         var fresh = ShopSettings.LoadProfile(path, root);
         Check(fresh.CheckForUpdates && fresh.CloseToTray && fresh.Presets.Count > 0, "First run");
-        Check(fresh.ScanKey == "F6" && fresh.VerifyKey == "Ctrl+C" &&
+        Check(fresh.ScanKey == "F6" && fresh.VerifyKey == "Ctrl+C" && fresh.VendorKey == "F5" && fresh.SellerKey == "Space" &&
             OverlayShortcuts.ScanLabel(fresh) == "F6 or Ctrl+Alt+F6", "Default game shortcuts");
         const string xml = "<ShopSettings><League>Example</League><ShowGameButton>true</ShowGameButton>" +
             "<ExpeditionF6>false</ExpeditionF6></ShopSettings>";
@@ -29,19 +29,23 @@ internal static class SettingsTest
             OverlayShortcuts.ScanLabel(migrated) == "Ctrl+Alt+F6", "Legacy profile re-enabled plain F6");
         migrated.CheckForUpdates = migrated.CloseToTray = false;
         migrated.League = "New";
-        migrated.ScanKey = "F11";
+        Check(migrated.SellerKey == "Space" && migrated.VendorKey == "F5", "Legacy shortcut migration");
+        migrated.ScanKey = "F5";
+        migrated.VendorKey = "Ctrl+Alt+F9";
+        migrated.SellerKey = "F11";
         migrated.VerifyKey = "F1";
         migrated.Save(path);
         var saved = ShopSettings.LoadProfile(path, root);
         Check(!saved.CheckForUpdates && !saved.CloseToTray && saved.League == "New" &&
             File.ReadAllText(legacy) == xml, "New settings take priority and preserve original");
-        Check(!saved.ExpeditionF6 && saved.ScanKey == "F11" && saved.VerifyKey == "F1" &&
-            OverlayShortcuts.ScanLabel(saved) == "Ctrl+Alt+F11", "Shortcut round trip");
+        Check(!saved.ExpeditionF6 && saved.ScanKey == "F5" && saved.VerifyKey == "F1" &&
+            saved.SellerKey == "F11" && saved.VendorKey == "Ctrl+Alt+F9" &&
+            OverlayShortcuts.ScanLabel(saved) == "Ctrl+Alt+F5", "Shortcut round trip");
     }
 
     private static void InvalidShortcuts(string root)
     {
-        foreach (string invalid in new[] { null, "", "F5", "F12", "112", "Ctrl+C", "Alt+F1", "F1, F2", "A" })
+        foreach (string invalid in new[] { null, "", "F12", "112", "Ctrl+C", "Alt+F1", "F1, F2", "A" })
             Check(OverlayShortcuts.FunctionKey(invalid) == Keys.None, "Accepted invalid function key " + invalid);
         string path = Path.Combine(root, "shortcuts.xml");
         const string format = "<ShopSettings><ScanKey>{0}</ScanKey><VerifyKey>{1}</VerifyKey></ShopSettings>";
@@ -54,41 +58,71 @@ internal static class SettingsTest
         File.WriteAllText(path, String.Format(format, "F12", "F6"));
         var fallback = ShopSettings.Load(path);
         Check(fallback.ScanKey == "F6" && fallback.VerifyKey == "Ctrl+C", "Collision with fallback scan key");
+        foreach (var binding in OverlayShortcuts.SellerKeys)
+            Check(OverlayShortcuts.Key(binding) != Keys.None, "Missing key mapping " + binding);
+        foreach (string invalid in new[] { null, "Enter", "A", "Ctrl+Alt+P", "Ctrl+Alt+C", "Ctrl+Alt+K", "Ctrl+Alt+V", "Ctrl+Alt+J", "F12" })
+        {
+            var rejected = new ShopSettings { SellerKey = invalid, VendorKey = invalid };
+            OverlayShortcuts.Normalize(rejected);
+            Check(rejected.VendorKey == "F5" && rejected.SellerKey == "Space", "Unsupported or reserved key " + invalid);
+        }
+        var fixedCase = new ShopSettings { VendorKey = " ctrl+alt+b ", SellerKey = "ctrl+alt+l" };
+        OverlayShortcuts.Normalize(fixedCase);
+        Check(fixedCase.VendorKey == "Ctrl+Alt+B" && fixedCase.SellerKey == "Ctrl+Alt+L" &&
+            OverlayShortcuts.Key(fixedCase.SellerKey) == Keys.L, "Chord normalization");
+        var collision = new ShopSettings { VendorKey = "Ctrl+Alt+F6", SellerKey = "Ctrl+Alt+F5" };
+        OverlayShortcuts.Normalize(collision);
+        Check(collision.VendorKey == "F5" && collision.SellerKey == "Space", "Implicit binding collision");
     }
 
     private static void Shortcuts()
     {
         var settings = ShopSettings.CreateDefault();
+        using (var desk = new DeskWindow(settings, () => true))
+        {
+            var hotkeyPage = (TabPage)desk.Hotkeys.Parent;
+            var tabs = (TabControl)hotkeyPage.Parent;
+            Check(tabs.TabPages[(int)DeskTab.Hotkeys] == hotkeyPage && hotkeyPage.Text == "Hotkeys" &&
+                tabs.TabPages[(int)DeskTab.Settings] == desk.Settings.Parent &&
+                tabs.TabPages[(int)DeskTab.Diagnostics].Text == "Debug Log", "Hotkeys tab changed navigation");
+            Check(desk.Settings.Controls.Find("OpenHotkeys", true).Length == 1 &&
+                desk.Seller.Controls.Find("SellerHotkeys", true).Length == 1, "Links to Hotkeys missing");
+        }
         int saves = 0, changes = 0;
         bool canSave = true;
-        using (var panel = new SettingsPanel(settings, () => { saves++; return canSave; },
-            token => Task.FromResult<Version>(null)))
+        using (var panel = new HotkeysPanel(settings, () => { saves++; return canSave; }))
         {
             panel.ShortcutsChanged += delegate { changes++; };
             var scan = (ComboBox)panel.Controls.Find("ScanKey", true)[0];
             var verify = (ComboBox)panel.Controls.Find("VerifyKey", true)[0];
             var plain = (CheckBox)panel.Controls.Find("PlainScanKey", true)[0];
             var hint = panel.Controls.Find("ShortcutHint", true)[0];
+            var verifyHint = panel.Controls.Find("VerifyHint", true)[0];
+            var vendor = (ComboBox)panel.Controls.Find("VendorKey", true)[0];
+            var seller = (ComboBox)panel.Controls.Find("SellerKey", true)[0];
+            var reset = (Button)panel.Controls.Find("RestoreDefaults", true)[0];
             Check(saves == 0 && (string)scan.SelectedItem == "F6" && (string)verify.SelectedItem == "Ctrl+C" &&
                 plain.Checked && hint.Text.Contains("Ctrl+Alt+F6") && hint.Text.Contains("F5"), "Initial shortcut controls");
             Check(scan.DropDownStyle == ComboBoxStyle.DropDownList && verify.DropDownStyle == ComboBoxStyle.DropDownList &&
-                scan.Items.Count == 10 && verify.Items.Count == 10, "Shortcut pickers must only allow supported choices");
-            foreach (Keys key in new[] { Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F6, Keys.F7, Keys.F8, Keys.F9, Keys.F10, Keys.F11 })
+                scan.Items.Count == 11 && verify.Items.Count == 12 && (string)vendor.SelectedItem == "F5" &&
+                (string)seller.SelectedItem == "Space", "Shortcut pickers must only allow supported choices");
+            foreach (Keys key in OverlayShortcuts.FunctionKeys)
                 Check(OverlayShortcuts.FunctionKey(key.ToString()) == key && scan.Items.Contains(key.ToString()) &&
-                    verify.Items.Contains(key.ToString()) == (key != Keys.F6), "Shortcut choice " + key);
+                    verify.Items.Contains(key.ToString()) && vendor.Items.Contains(key.ToString()) &&
+                    seller.Items.Contains(key.ToString()), "Shortcut choice " + key);
 
             scan.SelectedItem = "F8";
             Check(settings.ScanKey == "F8" && plain.Text.Contains("F8") && verify.Items.Contains("F6") &&
-                !verify.Items.Contains("F8") && OverlayShortcuts.ScanLabel(settings) == "F8 or Ctrl+Alt+F8",
+                OverlayShortcuts.ScanLabel(settings) == "F8 or Ctrl+Alt+F8",
                 "Scan change did not update verification choices and hints");
             verify.SelectedItem = "F6";
-            Check(settings.VerifyKey == "F6" && hint.Text.Contains("F6") && hint.Text.Contains("Ctrl+C") &&
-                hint.Text.Contains("scanned slot"), "Verification hint");
+            Check(settings.VerifyKey == "F6" && verifyHint.Text.Contains("F6") && verifyHint.Text.Contains("Ctrl+C") &&
+                verifyHint.Text.Contains("scanned slot"), "Verification hint");
             scan.SelectedItem = "F6";
             Check(saves == 2 && changes == 2 && settings.ScanKey == "F8" && (string)scan.SelectedItem == "F8" &&
                 settings.VerifyKey == "F6" && hint.Text.Contains("already"), "Shortcut conflict was silently accepted");
             plain.Checked = false;
-            Check(!settings.ExpeditionF6 && !verify.Items.Contains("F8") && hint.Text.Contains("Ctrl+Alt+F8") &&
+            Check(!settings.ExpeditionF6 && hint.Text.Contains("Ctrl+Alt+F8") &&
                 OverlayShortcuts.ScanLabel(settings) == "Ctrl+Alt+F8" && saves == 3 && changes == 3,
                 "Disabling the plain key must keep the alternate scan shortcut");
 
@@ -99,11 +133,30 @@ internal static class SettingsTest
             Check(saves == 6 && changes == 3 && hint.Text.Contains("Could not save") &&
                 settings.ScanKey == "F8" && settings.VerifyKey == "F6" && !settings.ExpeditionF6 &&
                 (string)scan.SelectedItem == "F8" && (string)verify.SelectedItem == "F6" && !plain.Checked &&
-                !verify.Items.Contains("F8") && verify.Items.Contains("F9"), "Failed shortcut saves must roll back");
+                verify.Items.Contains("F9"), "Failed shortcut saves must roll back");
             canSave = true;
             verify.SelectedItem = "Ctrl+C";
             Check(settings.VerifyKey == "Ctrl+C" && saves == 7 && changes == 4 &&
                 hint.Text.Contains("Ctrl+Alt+F8"), "Returning to native verification after a failed save");
+            seller.SelectedItem = "Ctrl+Alt+F5";
+            vendor.SelectedItem = "F8";
+            Check(saves == 7 && changes == 4 && hint.Text.Contains("already"), "Conflict with built-in alternatives");
+            vendor.SelectedItem = "F9";
+            seller.SelectedItem = "F5";
+            Check(settings.SellerKey == "F5" && settings.VendorKey == "F9" && changes == 6 &&
+                hint.Text.Contains("Ctrl+Alt+F9"), "Freed F5 or changed vendor fallback");
+            seller.SelectedItem = "Ctrl+Alt+L";
+            vendor.SelectedItem = "Ctrl+Alt+B";
+            Check(changes == 8 && settings.VendorKey == "Ctrl+Alt+B" && settings.SellerKey == "Ctrl+Alt+L",
+                "Explicit modified bindings");
+            canSave = false;
+            reset.PerformClick();
+            Check(changes == 8 && (string)seller.SelectedItem == "Ctrl+Alt+L" && (string)vendor.SelectedItem == "Ctrl+Alt+B",
+                "Failed restore lost bindings");
+            canSave = true;
+            reset.PerformClick();
+            Check(changes == 9 && settings.ScanKey == "F6" && settings.VerifyKey == "Ctrl+C" &&
+                settings.VendorKey == "F5" && settings.SellerKey == "Space" && settings.ExpeditionF6, "Restore defaults");
         }
     }
 
@@ -284,6 +337,8 @@ internal static class SettingsTest
             DebugLogTest.Run();
             ScanShortcutTest.Run();
             SlotCopyTest.Run();
+            SellerKeyInputTest.Run();
+            SellerRotationTest.Run();
             Console.WriteLine("PASS  Plain scan key recovery, shortcut diagnostics, fresh slot copies and duplicate prevention.");
             InvalidShortcuts(root);
             Shortcuts();

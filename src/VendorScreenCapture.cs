@@ -26,7 +26,7 @@ internal static class VendorScreenCapture
         {
             bitmap.Dispose();
             throw new InvalidOperationException(
-                "Windows could not capture the game window. Bring PoE2 forward in Windowed or Windowed Fullscreen mode and try F5 again.",
+                "Windows could not capture the game window. Bring PoE2 forward in Windowed or Windowed Fullscreen mode and try again.",
                 ex);
         }
         catch

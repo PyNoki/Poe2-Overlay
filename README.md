@@ -24,12 +24,13 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | --- | --- |
 | **F6** or **Ctrl+Alt+F6** | Check visible [loot](docs/Guide.md#ground-loot), [stash](docs/Guide.md#stash-values), [vendor offers](docs/Guide.md#vendor-prices), [Ritual](docs/Guide.md#ritual-rewards) or [Expedition](docs/Guide.md#expedition-rewards) |
 | **Ctrl+C** over a scanned slot | Verify a stack or item while stash, vendor or Ritual prices are visible |
-| **F5** | Find the vendor search box and open [saved filters](docs/Guide.md#vendor-filters) |
+| **F5** or **Ctrl+Alt+F5** | Find the vendor search box and open [saved filters](docs/Guide.md#vendor-filters) |
+| **Space** during an enabled [Chat Seller](docs/Guide.md#chat-seller) rotation | Paste a draft, then press again to send after checking the text |
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
 | **Ctrl+V** in the overlay | Paste into **Master Crafter** or the active **Price check** tab. Editable fields retain ordinary paste. |
 
-These are the default shortcuts. Open **Settings → Game shortcuts** to change the scan key or choose a separate key for verifying a hovered slot. To troubleshoot, repeat the issue with PoE2 focused, then open **[Debug Log](docs/Guide.md#debug-log) → Copy log** before exiting.
+Open **[Hotkeys](docs/Guide.md#game-shortcuts)** to change vendor filters, Chat Seller, stash and reward scans, or slot verification. The keys above are the defaults. To troubleshoot, repeat the issue with PoE2 focused, then open **[Debug Log](docs/Guide.md#debug-log) → Copy log** before exiting.
 
 Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. The **Sand timer** shows a large countdown next to the rings and turns red for the final five seconds. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
 
@@ -67,7 +68,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 ## Data and controls
 
 - Screen captures are processed locally. Tracking covers the first two buff rows by default and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings.
-- While PoE2 has focus, the plain scan shortcut has a backup that uses Windows keyboard events and key state. It checks the selected function key, modifiers and, during Ritual verification, Ctrl+C. It never records typed text. Turn off **Use F6 without Ctrl+Alt** under **Settings → Game shortcuts** to use the combination alone.
+- While PoE2 has focus, the overlay can intercept the selected plain function keys and the enabled Chat Seller key. Space is reserved only during a rotation if you chose Space. The scan backup checks the selected scan key, modifiers and, during Ritual verification, Ctrl+C. The overlay never records typed text. It compares Windows elevation for the verified game and overlay to diagnose input failures.
 - Item checks use copied item text. If Windows reports neither a shortcut nor a clipboard owner, the overlay can check a fresh change while PoE2 has focus and the pointer stays over a known uncertain stash stack or a highlighted, uncertain Ritual reward. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
 - Master Crafter writes its local dashboard and price snapshot to `%LOCALAPPDATA%\Poe2Overlay\MasterCrafter.html`. **Plan a copy** includes item text up to any trade note in that local file. Opening **Custom craft** from the overlay replaces the file without an item. Craft planning does not send pasted text to pricing services. Saved comparisons use browser storage. The official trade link opens a base search for the selected league. Modifier odds use [Craft of Exile](https://beta.craftofexile.com/?game=poe2) data, [PoE2DB socket effects](https://poe2db.tw/Socket-bound_Augments) and [community weight estimates](https://poe2db.tw/us/weightings).

@@ -1,0 +1,220 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+internal sealed class HotkeysPanel : UserControl
+{
+    private static readonly Color Muted = Color.FromArgb(76, 93, 112);
+    private readonly ShopSettings settings;
+    private readonly Func<bool> save;
+    private readonly ComboBox scan = Picker("ScanKey", "Scan stash and rewards");
+    private readonly ComboBox verify = Picker("VerifyKey", "Verify scanned slot");
+    private readonly ComboBox vendor = Picker("VendorKey", "Vendor filters");
+    private readonly ComboBox seller = Picker("SellerKey", "Chat Seller");
+    private readonly CheckBox plainScan = new CheckBox
+    {
+        Name = "PlainScanKey", AutoSize = true, Anchor = AnchorStyles.Left
+    };
+    private readonly Label verifyHint = Note("VerifyHint");
+    private readonly Label sellerHint = Note("SellerHint");
+    private readonly Label shortcutHint = Note("ShortcutHint");
+    private bool refreshing;
+
+    public event Action ShortcutsChanged;
+
+    internal HotkeysPanel(ShopSettings settings, Func<bool> save)
+    {
+        this.settings = settings;
+        this.save = save;
+        Dock = DockStyle.Fill;
+        AutoScroll = true;
+        BackColor = Color.FromArgb(247, 248, 251);
+        ForeColor = Color.FromArgb(35, 49, 65);
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(18, 12, 18, 14)
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Controls.Add(layout);
+        var heading = Heading("Game hotkeys");
+        layout.Controls.Add(heading, 0, 0);
+        layout.SetColumnSpan(heading, 2);
+        var restore = new Button
+        {
+            Name = "RestoreDefaults", Text = "Restore defaults", AutoSize = true,
+            Padding = new Padding(8, 2, 8, 2), Anchor = AnchorStyles.Right
+        };
+        restore.Click += delegate
+        {
+            Apply(OverlayShortcuts.DefaultScan, OverlayShortcuts.DefaultVerify,
+                OverlayShortcuts.DefaultVendor, OverlayShortcuts.DefaultSeller, true);
+        };
+        layout.Controls.Add(restore, 2, 0);
+        var intro = Note("HotkeysIntro");
+        intro.Text = "Changes save automatically. These keys work while PoE2 has focus.";
+        intro.Margin = new Padding(3, 1, 3, 9);
+        layout.Controls.Add(intro, 0, 1);
+        layout.SetColumnSpan(intro, 3);
+
+        verify.Items.Add(OverlayShortcuts.DefaultVerify);
+        foreach (Keys key in OverlayShortcuts.FunctionKeys)
+        {
+            scan.Items.Add(key.ToString());
+            verify.Items.Add(key.ToString());
+        }
+        foreach (string key in OverlayShortcuts.VendorKeys) vendor.Items.Add(key);
+        foreach (string key in OverlayShortcuts.SellerKeys) seller.Items.Add(key);
+
+        AddRow(layout, 2, "Stash and rewards", scan, plainScan);
+        AddRow(layout, 3, "Verify slot", verify, verifyHint);
+        var vendorHint = Note("VendorHint");
+        vendorHint.Text = "Open the preset list at the vendor search box.";
+        AddRow(layout, 4, "Vendor filters", vendor, vendorHint);
+        AddRow(layout, 5, "Chat Seller", seller, sellerHint);
+        shortcutHint.Margin = new Padding(3, 9, 3, 6);
+        shortcutHint.Padding = new Padding(9, 7, 9, 7);
+        shortcutHint.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        layout.Controls.Add(shortcutHint, 0, 6);
+        layout.SetColumnSpan(shortcutHint, 3);
+        var fixedHeading = Heading("Fixed shortcuts");
+        layout.Controls.Add(fixedHeading, 0, 7);
+        layout.SetColumnSpan(fixedHeading, 3);
+        var reference = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, Margin = Padding.Empty
+        };
+        for (int i = 0; i < 2; i++)
+        {
+            reference.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            reference.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        }
+        AddFixed(reference, "Ctrl+Alt+V", "Open vendor presets");
+        AddFixed(reference, "Ctrl+Alt+J", "Retry channel join");
+        AddFixed(reference, "Ctrl+Alt+P", "Price copied item");
+        AddFixed(reference, "Ctrl+Alt+K", "Skip channel");
+        layout.Controls.Add(reference, 0, 8);
+        layout.SetColumnSpan(reference, 3);
+
+        RefreshKeys();
+        foreach (var picker in new[] { scan, verify, vendor, seller })
+            picker.SelectedIndexChanged += ChangeShortcut;
+        plainScan.CheckedChanged += ChangeShortcut;
+    }
+
+    private static Label Heading(string text)
+    {
+        return new Label
+        {
+            AutoSize = true, Text = text, Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+            Anchor = AnchorStyles.Left, Margin = new Padding(2, 6, 3, 6)
+        };
+    }
+
+    private static Label Note(string name)
+    {
+        return new Label { Name = name, AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Muted };
+    }
+
+    private static ComboBox Picker(string name, string description)
+    {
+        return new ComboBox
+        {
+            Name = name, AccessibleName = description, DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 137, Anchor = AnchorStyles.Left, Margin = new Padding(13, 6, 12, 6),
+            MaxDropDownItems = 12
+        };
+    }
+
+    private static void AddRow(TableLayoutPanel layout, int row, string text, ComboBox picker, Control hint)
+    {
+        layout.Controls.Add(new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        layout.Controls.Add(picker, 1, row);
+        layout.Controls.Add(hint, 2, row);
+    }
+
+    private static void AddFixed(TableLayoutPanel layout, string key, string action)
+    {
+        layout.Controls.Add(new Label
+        {
+            AutoSize = true, Text = key, ForeColor = Color.FromArgb(15, 91, 147), Margin = new Padding(3, 4, 10, 4)
+        });
+        layout.Controls.Add(new Label { Text = action, AutoSize = true, Margin = new Padding(3, 4, 3, 4) });
+    }
+
+    private void RefreshKeys(string warning = null)
+    {
+        refreshing = true;
+        try
+        {
+            scan.SelectedItem = settings.ScanKey;
+            verify.SelectedItem = settings.VerifyKey;
+            vendor.SelectedItem = settings.VendorKey;
+            seller.SelectedItem = settings.SellerKey;
+            plainScan.Text = "Use " + settings.ScanKey + " without Ctrl+Alt";
+            plainScan.Checked = settings.ExpeditionF6;
+            verifyHint.Text = settings.VerifyKey == OverlayShortcuts.DefaultVerify
+                ? "Hover a scanned slot and press Ctrl+C to verify it."
+                : settings.VerifyKey + " sends Ctrl+C once over a scanned slot. Ctrl+C still works.";
+            sellerHint.Text = "Start a rotation with “Use " + settings.SellerKey + " in PoE2” enabled.";
+            string vendorKeys = settings.VendorKey;
+            if (!OverlayShortcuts.Modified(vendorKeys))
+                vendorKeys += " or " + OverlayShortcuts.Combo + settings.VendorKey;
+            shortcutHint.ForeColor = warning == null ? ForeColor : Color.Firebrick;
+            shortcutHint.BackColor = warning == null ? Color.FromArgb(232, 240, 248) : Color.FromArgb(255, 237, 234);
+            shortcutHint.Text = warning ?? ("Use " + OverlayShortcuts.ScanLabel(settings) +
+                " to scan and " + vendorKeys + " for vendor filters.");
+        }
+        finally { refreshing = false; }
+    }
+
+    private void ChangeShortcut(object sender, EventArgs e)
+    {
+        if (!refreshing)
+            Apply((string)scan.SelectedItem, (string)verify.SelectedItem, (string)vendor.SelectedItem,
+                (string)seller.SelectedItem, plainScan.Checked);
+    }
+
+    private void Apply(string scanKey, string verifyKey, string vendorKey, string sellerKey, bool allowPlain)
+    {
+        if (scanKey == null || verifyKey == null || vendorKey == null || sellerKey == null)
+        {
+            RefreshKeys();
+            return;
+        }
+        string conflict = OverlayShortcuts.Conflict(scanKey, verifyKey, vendorKey, sellerKey);
+        if (conflict != null)
+        {
+            RefreshKeys(conflict);
+            return;
+        }
+        string oldScan = settings.ScanKey, oldVerify = settings.VerifyKey;
+        string oldVendor = settings.VendorKey, oldSeller = settings.SellerKey;
+        bool oldPlain = settings.ExpeditionF6;
+        if (scanKey == oldScan && verifyKey == oldVerify && vendorKey == oldVendor &&
+            sellerKey == oldSeller && allowPlain == oldPlain)
+        {
+            RefreshKeys();
+            return;
+        }
+        settings.ScanKey = scanKey;
+        settings.VerifyKey = verifyKey;
+        settings.VendorKey = vendorKey;
+        settings.SellerKey = sellerKey;
+        settings.ExpeditionF6 = allowPlain;
+        if (!save())
+        {
+            settings.ScanKey = oldScan;
+            settings.VerifyKey = oldVerify;
+            settings.VendorKey = oldVendor;
+            settings.SellerKey = oldSeller;
+            settings.ExpeditionF6 = oldPlain;
+            RefreshKeys("Could not save shortcuts. Your previous keys are still in use.");
+            return;
+        }
+        RefreshKeys();
+        if (ShortcutsChanged != null) ShortcutsChanged();
+    }
+}

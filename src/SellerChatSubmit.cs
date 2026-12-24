@@ -138,8 +138,8 @@ internal static class SellerChatSubmit
         var release = Stopwatch.StartNew();
         while (IsFocused(window, targetStillFocused))
         {
-            // Space is already consumed by the non-repeating hotkey. It isn't
-            // a modifier, so both actions can start on key-down.
+            // A plain trigger is already consumed. A modified shortcut must
+            // release Ctrl and Alt before we send chat input.
             if (!AnyKeyHeld())
                 return null;
             if (release.ElapsedMilliseconds >= ReleaseTimeoutMilliseconds)
@@ -152,7 +152,7 @@ internal static class SellerChatSubmit
     private static bool TapKey(uint scan)
     {
         var tap = new[] { ScanKey(scan, false), ScanKey(scan, true) };
-        uint sent = SendInput(2, tap, InputSize);
+        uint sent = Submit(tap);
         if (sent == 1)
             SendKey(scan, true);
         // Enter may submit on key-down. Never retry a queued key-down.
@@ -162,7 +162,21 @@ internal static class SellerChatSubmit
     private static bool SendKey(uint scan, bool released)
     {
         var input = new[] { ScanKey(scan, released) };
-        return SendInput(1, input, InputSize) == 1 || (released && SendInput(1, input, InputSize) == 1);
+        return Submit(input) == 1 || (released && Submit(input) == 1);
+    }
+
+    private static uint Submit(Input[] inputs)
+    {
+        uint count = (uint)inputs.Length;
+        uint sent = SendInput(count, inputs, InputSize);
+        if (sent != count)
+        {
+            int error = Marshal.GetLastWin32Error();
+            DebugLog.Write("Input", "Windows accepted " + sent + " of " + count + " requested key events." +
+                (sent == 0 && error != 0 ? " Windows error " + error + "." : "") +
+                " Check the Focus log for a permissions mismatch.");
+        }
+        return sent;
     }
 
     private static bool IsFocused(IntPtr window, Func<bool> targetStillFocused)

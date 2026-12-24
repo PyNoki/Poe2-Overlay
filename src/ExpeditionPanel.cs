@@ -53,7 +53,7 @@ internal sealed class ExpeditionPanel : UserControl
         layout.Controls.Add(leagueLabel, 0, 0);
         var keys = new LinkLabel
         {
-            Text = "Game shortcuts", AutoSize = true, LinkColor = Accent, ActiveLinkColor = Ink,
+            Text = "Hotkeys", AutoSize = true, LinkColor = Accent, ActiveLinkColor = Ink,
             Margin = new Padding(8, 5, 0, 0)
         };
         keys.LinkClicked += delegate { if (ShortcutSettingsRequested != null) ShortcutSettingsRequested(); };
@@ -201,7 +201,7 @@ internal sealed class ExpeditionPanel : UserControl
     private void RefreshShortcut()
     {
         shortcut.Text = scanKeys == "Unavailable"
-            ? "Shortcut unavailable. Choose another key in Settings, then refocus PoE2."
+            ? "Shortcut unavailable. Choose another key in Hotkeys, then refocus PoE2."
             : String.IsNullOrEmpty(scanState) ? "Press " + scanKeys + " for vendors, Ritual, Runeshapes, stash or loot."
             : scanKeys + "   ·   " + scanState;
     }

@@ -82,7 +82,7 @@ internal static class ScanShortcutTest
         p = new Probe { Enabled = false, Plain = false };
         p.At(20, true);
         p.At(500);
-        p.One("disabled in Settings", "Ctrl+Alt+F6");
+        p.One("disabled in Hotkeys", "Ctrl+Alt+F6");
         p = new Probe { Plain = false, Alternate = false };
         p.At(20, true);
         p.At(500);

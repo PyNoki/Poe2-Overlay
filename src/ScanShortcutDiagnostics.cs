@@ -133,8 +133,8 @@ internal sealed class ScanShortcutDiagnostics
         {
             string key = scanFunction.ToString();
             log("Ctrl+Alt+" + key + " received. No plain " + key + " shortcut received since PoE2 gained focus. " +
-                (!plainEnabled ? "Enable the plain key in Settings to use it." :
-                 !plainRegistered ? "Windows could not register it. Choose another key in Settings." :
+                (!plainEnabled ? "Enable the plain key in Hotkeys to use it." :
+                 !plainRegistered ? "Windows could not register it. Choose another key in Hotkeys." :
                  "If you tried it, check for another overlay or keyboard shortcut using that key."));
             plainHelpShown = true;
         }
@@ -157,11 +157,11 @@ internal sealed class ScanShortcutDiagnostics
         string other = "Ctrl+Alt+" + key;
         string hint = chord != Chord.Alternate && alternate ? " Try " + other + "." :
             chord != Chord.Plain && enabled && plain ? " Try " + key + " alone." :
-            " Choose another scan key in Settings.";
+            " Choose another scan key in Hotkeys.";
         if (chord == Chord.ControlOnly) return "Ctrl+" + key + " is not bound to scan." + hint;
         if (chord == Chord.Other) return key + " with these modifiers is not bound to scan." + hint;
         if (chord == Chord.Plain && !enabled)
-            return key + " alone is disabled in Settings." + (alternate ? hint : " Enable the plain key there.");
+            return key + " alone is disabled in Hotkeys." + (alternate ? hint : " Enable the plain key there.");
         string shortcut = chord == Chord.Alternate ? other : key;
         if (!(chord == Chord.Alternate ? alternate : plain))
             return shortcut + " detected. Windows could not register this shortcut." + hint;

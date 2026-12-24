@@ -95,7 +95,7 @@ internal sealed class DebugLogPanel : UserControl
     internal void RefreshLog()
     {
         hint.Text = "Focus PoE2 and press " + OverlayShortcuts.ScanLabel(settings) +
-            " for stash prices. F5 opens vendor filters." + Environment.NewLine +
+            " for stash prices. " + settings.VendorKey + " opens vendor filters." + Environment.NewLine +
             "Reproduce the issue, then use Copy log to share the events.";
         if (output.Focused && output.SelectionLength > 0) return;
         int size;

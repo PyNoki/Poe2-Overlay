@@ -93,13 +93,14 @@ The default route matches the stats. To reproduce the desecration, choose the st
 
 ## Game shortcuts
 
-Open **Settings → Game shortcuts**. This guide uses the default keys.
+Open **Hotkeys** in the overlay or tray. Changes save immediately. Each function key belongs to one action, including its Ctrl+Alt alternative. If a selection conflicts, the old bindings stay in place. **Restore defaults** resets the four shortcuts and enables plain F6. This guide uses the defaults.
 
-- **Scan stash and rewards** changes the scan key and its Ctrl+Alt alternative together. For example, choosing **F8** enables **F8** and **Ctrl+Alt+F8**. Uncheck **Use F8 without Ctrl+Alt** to keep only the combination. **F5** stays assigned to vendor filters.
+- **Stash and rewards** changes the scan key and its Ctrl+Alt alternative together. For example, choosing **F8** enables **F8** and **Ctrl+Alt+F8**. Uncheck **Use F8 without Ctrl+Alt** to keep only the combination.
 - **Verify slot** defaults to **Ctrl+C**. To use a single key, choose a different function key, such as **F9**. While stash, vendor or Ritual prices are visible, hover a slot and press it once. The overlay sends one Ctrl+C to the focused game and looks for fresh item text. You can still use Ctrl+C directly. The extra key is released when the results close.
-- Both menus offer **F1** through **F11** except **F5**. Assign different keys for scanning and verifying. Use the **Rewards** tab to see which scan shortcuts Windows registered.
+- **Vendor filters** defaults to **F5**. You can use a different function key or a listed Ctrl+Alt combination. A plain function key also enables its Ctrl+Alt alternative. Rebinding vendor filters frees F5 for a different action.
+- **Chat Seller** defaults to **Space**. Choose a free function key to keep Space available for dodge rolls. You can also select a listed Ctrl+Alt shortcut. The checkbox in Chat Seller follows the selected binding.
 
-If you want to scan with one key, leave **Use F6 without Ctrl+Alt** checked. The label follows your chosen scan key. The overlay uses the regular Windows shortcut immediately. If that message goes missing, it can recover the press after about 100 milliseconds. This backup runs only when PoE2 has focus and Windows registered the plain key. The Ctrl+Alt shortcut stays available independently.
+The function key lists cover **F1** through **F11**. With PoE2 focused the overlay can capture the configured plain keys directly. A registered stash scan also has a device and key-state backup. If two overlays use the same key, set one to a different binding.
 
 ## Debug Log
 
@@ -110,8 +111,13 @@ If you want to scan with one key, leave **Use F6 without Ctrl+Alt** checked. The
 | What the log shows | What to try |
 | --- | --- |
 | No PoE2 focus or shortcut received | Bring the game forward. Check the shortcut registration entries, try the Ctrl+Alt combination or set a different key. |
+| Only PoE2 is running as administrator | Restart PoE2 normally. Chat Seller pauses input while the game runs at a higher elevation. |
+| Space armed for direct capture | Chat Seller recognized the foreground game. Tap Space with chat closed. Look for **Space captured directly** and then **Paste keys sent**. |
+| Paste keys sent | The overlay requested the paste. Check the actual draft in PoE2 before pressing again. If the draft is missing, stop the rotation and review the **Seller** and **Input** entries. |
+| Windows error 1409 | Another app registered this shortcut. Look for **direct capture active** to see whether the plain key is still available. Rebind one app if they conflict. |
+| F6 captured directly | The plain scan key reached the overlay without needing a Ctrl+Alt combination. |
 | F6 received via backup | The plain key worked. Wait for the results. A second press cancels or closes them. |
-| F6 unavailable | Windows could not register that key. Check for conflicts or choose another key. The backup respects keys already reserved by another app. |
+| F6 unavailable | The overlay could neither register nor directly capture the key. Check for conflicts or choose another key. |
 | Ctrl+F6 is not bound | Hold **both Ctrl and Alt** when pressing F6 for the alternate scan. |
 | No plain F6 shortcut received | If you tried F6, check for conflicts with other overlays or keyboard software. Keep using **Ctrl+Alt+F6** if the plain key never reaches the overlay. |
 | F5 received | Use the stash scan shortcut. F5 opens vendor filters. |
@@ -121,7 +127,7 @@ If you want to scan with one key, leave **Use F6 without Ctrl+Alt** checked. The
 | Clipboard owner unknown | Keep the pointer still on the uncertain stack or green Ritual highlight. If the overlay cannot confirm the slot, try a **Verify slot** key. |
 | Ritual item verified. No market estimate available. | The copy worked. Check the item's rolls and current listings under **Rewards**. |
 | Ritual rewards changed, closed or obscured | The scanned grid is no longer visible. If it is still open, move the pointer off the rewards and scan again. |
-| No slot copy detected before timeout | Choose **Settings → Game shortcuts → Verify slot → F9**. Scan again, hover the item and tap F9 once. |
+| No slot copy detected before timeout | Choose **Hotkeys → Verify slot → F9**. Scan again, hover the item and tap F9 once. |
 | Item verified and prices refreshed | The copy succeeded. Review the updated stack count and subtotal. |
 | Market timeout or missing prices | Check your league, internet connection and whether the prices are stale. |
 
@@ -253,7 +259,7 @@ Use the **Vendor filters** tab to add, change, or delete presets. The editor tak
 
 The scan looks for either English keyboard-and-mouse shop layout. Windows text recognition runs locally and the snapshot is discarded after the scan. Use **Ctrl+Alt+V** to open presets directly, or enable **Show the preset button while PoE2 is active** in Poe2 Overlay.
 
-If Windows reports that F5 is already in use, Poe2 Overlay tries **Ctrl+Alt+F5** for scanning. If MultiTool also reacts to F5, reassign its Ritual Loot shortcut. [MultiTool shortcuts](https://poe2mt.com/)
+If another tool also reacts to **F5**, choose **Hotkeys → Vendor filters** to assign a free function key. **Ctrl+Alt+V** always opens the preset menu directly when available.
 
 ## Price checks
 
@@ -282,6 +288,6 @@ Open **Chat Seller**, enter your sale message, and select a channel range. The d
 3. For a failed join, use **Retry join** (**Ctrl+Alt+J**) to queue the same join command again. **Skip channel** (**Ctrl+Alt+K**) advances to the next channel. Close any open draft before using Space again after a retry, skip, or focus change.
 4. After you send the last listing or skip the last channel, the rotation returns to your first channel. Your next **Space** pastes its join command. Click **Stop** to end the loop.
 
-**Use Space in PoE2** reserves the key while the rotation is active and PoE2 is focused. You control when to advance and can see the line in chat before sending it. [GGG macro rules](https://www.pathofexile.com/developer/docs/index#policy)
+**Use Space in PoE2** reserves the key while the rotation is active and PoE2 is focused. Choose **Change hotkey** to pick another key. Holding a key does not confirm a draft. Changing focus, switching clients or rebinding clears confirmation. Close any open draft with **Esc** and start the current step again. Check the line in chat before sending it. [GGG macro rules](https://www.pathofexile.com/developer/docs/index#policy)
 
 **Whisper sound** is off by default. Enabling it reads `Client.txt` for incoming whispers and plays the Windows notification sound while Poe2 Overlay is running, including in the tray. The rotation itself works without the log.

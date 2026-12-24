@@ -39,7 +39,7 @@ internal static class Program
 
 internal enum DeskTab
 {
-    Vendor, Price, Craft, Favorites, Seller, Infusions, Expedition, Settings, Diagnostics,
+    Vendor, Price, Craft, Favorites, Seller, Infusions, Expedition, Hotkeys, Settings, Diagnostics,
 #if LOOT_FILTER
     LootFilter
 #endif
@@ -52,7 +52,8 @@ internal sealed partial class OverlayApp : ApplicationContext
     private const int VendorScanHotkey = 3;
     private const int SellerRetryHotkey = 4;
     private const int SellerSkipHotkey = 7;
-    private const int SellerSpaceHotkey = 8;
+    private const int SellerStepHotkey = 8;
+    private const int AlternateVendorHotkey = 12;
     private readonly ShopSettings settings;
     private readonly DeskWindow desk;
     private readonly VendorButton button = new VendorButton();
@@ -80,14 +81,12 @@ internal sealed partial class OverlayApp : ApplicationContext
     private bool keysRequested;
     private bool vendorKeyRegistered;
     private bool priceKeyRegistered;
-    private bool primaryScanKey;
     private bool scanKeyRegistered;
+    private bool alternateVendorRegistered;
     private bool warnedAboutHotkey;
     private bool warnedAboutScanKey;
     private bool scanning;
     private bool sellerKeysRequested;
-    private bool sellerSpaceRequested;
-    private bool sellerSpaceRegistered;
     private readonly List<int> sellerShortcuts = new List<int>();
 
     public OverlayApp(bool openSettings)
@@ -119,13 +118,18 @@ internal sealed partial class OverlayApp : ApplicationContext
         };
         desk.ShortcutPressed += (id, key, time) => OnShortcut(id, key, time, false);
         desk.ScanKeyPressed += scanDiagnostics.DeviceKey;
-        desk.Settings.ShortcutsChanged += delegate
+        desk.Hotkeys.ShortcutsChanged += delegate
         {
-            warnedAboutExpeditionKey = false;
+            warnedAboutExpeditionKey = warnedAboutScanKey = false;
             if (vendorWindow != IntPtr.Zero) DismissVendor();
+            SetSellerTarget(IntPtr.Zero);
+            SetGameHotkeys(false);
+            desk.Presets.RefreshHotkey();
+            desk.Seller.RefreshHotkey();
             desk.Expedition.SetShortcut(OverlayShortcuts.ScanLabel(settings));
-            SetExpeditionShortcut(keysRequested);
+            UpdateShortcutFocus();
         };
+        desk.Seller.RotationChanged += UpdateShortcutFocus;
         desk.Favorites.LeagueResolved += delegate { SyncExpeditionLeague(desk.Favorites.ResolvedLeague); };
         desk.Seller.WhisperSettingsChanged += ConfigureWhisperSound;
         desk.Infusions.LearnGloryRequested += LearnGlory;
@@ -139,7 +143,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             if (copyWatch.Active && !copyWatch.Attempted && expeditionRows != null &&
                 Array.Exists(expeditionRows, row => row.Row.Ritual != null && row.Row.Ritual.Verify))
-                DebugLog.Write("Verify", "No slot copy detected before timeout. Try a Verify slot key in Settings.");
+                DebugLog.Write("Verify", "No slot copy detected before timeout. Try a Verify slot key in Hotkeys.");
             if (expeditionOverlay.Visible)
                 DebugLog.Write("Rewards", "Results expired after 15 seconds. Scan again to verify a slot.");
             DismissVendor();
@@ -157,6 +161,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         trayMenu.Items.Add("Loot filter…", null, delegate { ShowDesk(DeskTab.LootFilter); });
 #endif
         trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Hotkeys…", null, delegate { ShowDesk(DeskTab.Hotkeys); });
         var settingsMenu = trayMenu.Items.Add("Settings…", null, delegate { ShowDesk(DeskTab.Settings); });
         trayMenu.Items.Add("Debug Log…", null, delegate { ShowDesk(DeskTab.Diagnostics); });
         trayMenu.Items.Add("Exit", null, delegate { ExitThread(); });
@@ -188,16 +193,9 @@ internal sealed partial class OverlayApp : ApplicationContext
         foregroundTimer.Tick += delegate { RefreshGame(); };
         shortcutTimer.Tick += delegate
         {
-            if (game == IntPtr.Zero || GameWindows.Foreground != game)
-            {
-                SetScanTarget(IntPtr.Zero);
-                if (copyWatch.Active)
-                {
-                    verificationRevision++;
-                    copyWatch.Stop();
-                }
-                return;
-            }
+            // Pick up a switch back to the game before the next HUD capture.
+            if (GameWindows.Foreground != lastForeground) UpdateShortcutFocus();
+            if (game == IntPtr.Zero || GameWindows.Foreground != game || filters.Visible) return;
             SetScanTarget(game);
             if (scanDiagnostics.Poll(scanFunction, settings.ExpeditionF6, expeditionRegistered, alternateExpeditionRegistered))
                 OnShortcut(ExpeditionHotkey, scanFunction, 0, true);
@@ -214,6 +212,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         StartLootFilter();
 #endif
         foregroundTimer.Start();
+        shortcutTimer.Start();
         ShowDesk(openSettings ? DeskTab.Settings : DeskTab.Vendor);
         if (loaded == null)
             desk.Presets.ShowStatus(settingsWarning);
@@ -302,24 +301,17 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
         RefreshExpeditionAge();
         desk.Favorites.RefreshAge();
+        bool inGame = UpdateShortcutFocus(active, out client);
         if (filters.Visible)
         {
             infusions.ClearRings();
-            SetSellerSpaceHotkey(false);
             return;
         }
 
-        bool inGame = GameWindows.TryGetGameArea(active, out client);
-        if (!inGame || !desk.Seller.UseSpaceInGame || (game != IntPtr.Zero && game != active))
-            desk.Seller.ClearPreparedLine();
-        game = inGame ? active : IntPtr.Zero;
         if (inGame && settings.Infusions.Enabled && vendorWindow == IntPtr.Zero && !scanning)
             infusions.Track(game, client, settings.Infusions);
         else
             infusions.ClearRings();
-        SetGameHotkeys(inGame);
-        SetSellerHotkeys(inGame && desk.Seller.IsActive);
-        SetSellerSpaceHotkey(inGame && desk.Seller.IsActive && desk.Seller.UseSpaceInGame);
         if (desk.Visible && desk.TopMost && !inGame && active != desk.Handle && !desk.ContainsFocus)
             desk.TopMost = false;
 
@@ -348,17 +340,22 @@ internal sealed partial class OverlayApp : ApplicationContext
         if (keysRequested == enabled)
             return;
         keysRequested = enabled;
-        shortcutTimer.Enabled = enabled;
         DebugLog.Write("Focus", enabled ? "PoE2 active." : "PoE2 lost focus. Game shortcuts paused.");
         SetExpeditionShortcut(enabled);
         if (!enabled)
         {
+            scanInput.Stop();
+            vendorInput.Stop();
+            shortcutGeneration++;
             if (vendorKeyRegistered)
                 desk.RemoveShortcut(VendorHotkey);
             if (priceKeyRegistered)
                 desk.RemoveShortcut(PriceHotkey);
             if (scanKeyRegistered)
                 desk.RemoveShortcut(VendorScanHotkey);
+            if (alternateVendorRegistered)
+                desk.RemoveShortcut(AlternateVendorHotkey);
+            alternateVendorRegistered = false;
             vendorKeyRegistered = false;
             priceKeyRegistered = false;
             scanKeyRegistered = false;
@@ -366,18 +363,21 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
         vendorKeyRegistered = desk.AddShortcut(VendorHotkey, Keys.V);
         priceKeyRegistered = desk.AddShortcut(PriceHotkey, Keys.P);
-        primaryScanKey = desk.AddShortcut(VendorScanHotkey, Keys.F5, 0);
-        scanKeyRegistered = primaryScanKey || desk.AddShortcut(VendorScanHotkey, Keys.F5);
-        DebugLog.Write("Shortcuts", "Vendor filters. " +
-            (primaryScanKey ? "F5 registered." : scanKeyRegistered ? "F5 unavailable. Use Ctrl+Alt+F5." :
-                "F5 and Ctrl+Alt+F5 unavailable.") +
+        string vendor = settings.VendorKey;
+        vendorFunction = OverlayShortcuts.Key(vendor);
+        bool modified = OverlayShortcuts.Modified(vendor);
+        scanKeyRegistered = desk.AddShortcut(VendorScanHotkey, vendorFunction, modified ? 3u : 0u);
+        alternateVendorRegistered = !modified && desk.AddShortcut(AlternateVendorHotkey, vendorFunction);
+        if (!modified) CapturePlainKey(vendorInput, VendorScanHotkey, vendorFunction);
+        DebugLog.Write("Shortcuts", "Vendor filters. " + vendor + (scanKeyRegistered ? " registered." :
+            vendorInput.Listening ? " using direct capture." : " unavailable.") +
+            (modified ? "" : " Ctrl+Alt+" + vendor + (alternateVendorRegistered ? " registered." : " unavailable.")) +
             " Copied item. Ctrl+Alt+P " + (priceKeyRegistered ? "registered." : "unavailable."));
-        if (!primaryScanKey && !warnedAboutScanKey)
+        if (!scanKeyRegistered && !vendorInput.Listening && !warnedAboutScanKey)
         {
             warnedAboutScanKey = true;
-            string message = scanKeyRegistered
-                ? "F5 is in use. Press Ctrl+Alt+F5 to scan."
-                : "The scan shortcuts are in use. Press Ctrl+Alt+V to open presets.";
+            string message = vendor + " is unavailable. Choose another vendor key in Hotkeys." +
+                (alternateVendorRegistered ? " Ctrl+Alt+" + vendor + " also works." : "");
             desk.Presets.ShowStatus(message);
             Notify(message);
         }
@@ -388,14 +388,19 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
     }
 
-    private async void OnShortcut(int id, Keys function, int messageTime, bool recovered)
+    private async void OnShortcut(int id, Keys function, int messageTime, bool recovered, bool captured = false)
     {
+        bool vendorScan = id == VendorScanHotkey || id == AlternateVendorHotkey;
+        bool sellerStep = id == SellerStepHotkey;
         string key = id == ExpeditionHotkey ? settings.ScanKey : id == AlternateExpeditionHotkey ? "Ctrl+Alt+" + settings.ScanKey :
-            id == VendorScanHotkey ? (primaryScanKey ? "F5" : "Ctrl+Alt+F5") : id == PriceHotkey ? "Ctrl+Alt+P" : null;
+            id == VendorScanHotkey ? settings.VendorKey : id == AlternateVendorHotkey ? "Ctrl+Alt+" + settings.VendorKey :
+            id == PriceHotkey ? "Ctrl+Alt+P" : null;
         Rectangle client;
         IntPtr active = GameWindows.Foreground;
-        if (!GameWindows.TryGetGameArea(active, out client))
+        if (active != game || !GameWindows.TryGetGameArea(active, out client))
         {
+            if (sellerStep) DebugLog.Write("Seller", "Ignored shortcut after a focus change.");
+            if (active != game) UpdateShortcutFocus();
             if (key != null) DebugLog.Write("Shortcut", key + " ignored. PoE2 is no longer active.");
             return;
         }
@@ -403,29 +408,32 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             bool alternate = id == AlternateExpeditionHotkey;
             if (!keysRequested || function != scanFunction || (recovered && active != scanTarget) ||
-                (alternate ? !alternateExpeditionRegistered : !settings.ExpeditionF6 || !expeditionRegistered))
+                (alternate ? !alternateExpeditionRegistered : !settings.ExpeditionF6 ||
+                    (captured ? !scanInput.Listening : !expeditionRegistered || scanInput.Duplicate(messageTime))))
                 return;
             SetScanTarget(active);
             if (!recovered && !scanDiagnostics.Delivered(alternate, messageTime)) return;
         }
-        game = active;
+        if (vendorScan && (function != vendorFunction || (id == AlternateVendorHotkey ? !alternateVendorRegistered :
+            captured ? !vendorInput.Listening : !scanKeyRegistered || vendorInput.Duplicate(messageTime)))) return;
         if (id == VerifySlotHotkey)
         {
-            if (verifyRegistered && active == vendorWindow && client == vendorClient)
+            if ((captured ? verifyInput.Listening : verifyRegistered && !verifyInput.Duplicate(messageTime)) &&
+                function == verifyFunction && active == vendorWindow && client == vendorClient)
                 TryConfirmSlot(true);
             return;
         }
         if (key != null)
         {
-            DebugLog.Write("Shortcut", key + (recovered ? " received via backup. " : " received. ") +
-                (id == VendorScanHotkey ? "Vendor filters. Use " + OverlayShortcuts.ScanLabel(settings) + " for stash prices." :
+            DebugLog.Write("Shortcut", key + (captured ? " captured directly. " : recovered ? " received via backup. " : " received. ") +
+                (vendorScan ? "Vendor filters. Use " + OverlayShortcuts.ScanLabel(settings) + " for stash prices." :
                 id == PriceHotkey ? "Checking copied item." : "Stash and rewards."));
             if (id != PriceHotkey)
                 GameWindows.LogDisplay(active, client);
         }
         if (id == ExpeditionHotkey || id == AlternateExpeditionHotkey)
             await ScanExpedition(active, client);
-        else if (id == VendorScanHotkey)
+        else if (vendorScan)
             ScanVendor(active, client);
         else if (id == VendorHotkey)
             OpenManualPicker(active);
@@ -435,20 +443,29 @@ internal sealed partial class OverlayApp : ApplicationContext
             ShowDesk(DeskTab.Price, true);
             desk.Price.ReadClipboardItem();
         }
-        else if ((id == SellerSpaceHotkey || id == SellerRetryHotkey || id == SellerSkipHotkey) && desk.Seller.IsActive)
+        else if ((sellerStep || id == SellerRetryHotkey || id == SellerSkipHotkey) && desk.Seller.IsActive)
         {
             if (desk.Seller.IsSubmitting)
                 return;
             string message;
-            if (id == SellerSpaceHotkey)
+            if (sellerStep)
             {
-                if (!sellerSpaceRegistered || !desk.Seller.UseSpaceInGame || filters.Visible)
+                int generation = sellerGeneration;
+                Func<bool> focused = () => SellerWindowStillFocused(active, generation);
+                if ((captured ? !sellerCaptured : !sellerRegistered) || function != OverlayShortcuts.Key(settings.SellerKey) ||
+                    unchecked(messageTime - sellerArmedAt) < 0 || !focused())
                     return;
-                Func<bool> focused = () => SellerWindowStillFocused(active);
+                sellerReceived = true;
+                if (unchecked(Environment.TickCount - messageTime) > 700)
+                {
+                    DebugLog.Write("Seller", "Discarded a delayed press. Check the draft and press again.");
+                    return;
+                }
+                DebugLog.Write("Seller", settings.SellerKey + (captured ? " captured directly." : " received from Windows."));
                 message = await desk.Seller.GameNextStep(
                     text => SellerChatSubmit.PasteDraftAsync(text, focused),
                     () => SellerChatSubmit.PressEnterAsync(focused));
-                if (desk.IsDisposed || String.IsNullOrEmpty(message))
+                if (!focused() || String.IsNullOrEmpty(message))
                     return;
             }
             else if (id == SellerRetryHotkey)
@@ -457,7 +474,7 @@ internal sealed partial class OverlayApp : ApplicationContext
                 message = desk.Seller.Skip();
             if (!desk.Seller.IsActive)
             {
-                SetSellerSpaceHotkey(false);
+                SetSellerTarget(IntPtr.Zero);
                 SetSellerHotkeys(false);
             }
             var area = Rectangle.Intersect(client, Screen.FromHandle(active).WorkingArea);
@@ -469,30 +486,6 @@ internal sealed partial class OverlayApp : ApplicationContext
                 copiedTimer.Start();
             }
         }
-    }
-
-    private bool SellerWindowStillFocused(IntPtr window)
-    {
-        Rectangle client;
-        return !desk.IsDisposed && desk.Seller.IsActive && desk.Seller.UseSpaceInGame &&
-            window == GameWindows.Foreground && GameWindows.TryGetGameArea(window, out client);
-    }
-
-    private void SetSellerSpaceHotkey(bool enabled)
-    {
-        if (sellerSpaceRequested == enabled)
-            return;
-        sellerSpaceRequested = enabled;
-        if (sellerSpaceRegistered)
-        {
-            desk.RemoveShortcut(SellerSpaceHotkey);
-            sellerSpaceRegistered = false;
-        }
-        if (!enabled)
-            return;
-        sellerSpaceRegistered = desk.AddShortcut(SellerSpaceHotkey, Keys.Space, 0);
-        if (!sellerSpaceRegistered)
-            desk.Seller.ShowStatus("Space is already in use. Release the other shortcut and refocus PoE2.");
     }
 
     private void SetSellerHotkeys(bool enabled)
@@ -627,7 +620,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         }
         else if (matchCount.HasValue)
         {
-            string status = matchCount.Value == 0 ? "No gold matches detected · apply filter, then F5" :
+            string status = matchCount.Value == 0 ? "No gold matches detected · apply filter, then " + settings.VendorKey :
                 matchCount.Value == 1 ? "1 item outlined in purple" : matchCount.Value + " items outlined in purple";
             filters.Items.Add(new ToolStripMenuItem(status) { Enabled = false });
             filters.Items.Add(new ToolStripSeparator());
@@ -725,7 +718,8 @@ internal sealed partial class OverlayApp : ApplicationContext
             key == Keys.Menu || key == Keys.LMenu || key == Keys.RMenu ||
             key == Keys.ShiftKey || key == Keys.LShiftKey || key == Keys.RShiftKey ||
             key == Keys.LWin || key == Keys.RWin;
-        bool shortcut = key == Keys.F5 || key == scanFunction || (verifyRegistered && key == verifyFunction);
+        bool shortcut = key == vendorFunction || key == scanFunction ||
+            ((verifyRegistered || verifyInput.Listening) && key == verifyFunction);
         if (key == Keys.Escape || (!modifier && !shortcut && !filters.ContainsFocus))
             ScheduleVendorDismissal();
     }
@@ -886,7 +880,11 @@ internal sealed partial class OverlayApp : ApplicationContext
         SetGameHotkeys(false);
         shortcutTimer.Dispose();
         SetSellerHotkeys(false);
-        SetSellerSpaceHotkey(false);
+        SetSellerTarget(IntPtr.Zero);
+        sellerInput.Dispose();
+        vendorInput.Dispose();
+        verifyInput.Dispose();
+        scanInput.Dispose();
         filters.Dispose();
         tray.Visible = false;
         tray.ContextMenuStrip.Dispose();
@@ -913,6 +911,7 @@ internal sealed class DeskWindow : Form
     public ExpeditionPanel Expedition { get; private set; }
     public InfusionPanel Infusions { get; private set; }
     public SettingsPanel Settings { get; private set; }
+    public HotkeysPanel Hotkeys { get; private set; }
 #if LOOT_FILTER
     public FilterPanel LootFilter { get; private set; }
 #endif
@@ -994,7 +993,10 @@ internal sealed class DeskWindow : Form
         Favorites = new PriceFavoritesPanel(settings, saveSettings, Scout, Exchange);
         Seller = new TradeChatPanel(settings, saveSettings);
         Expedition = new ExpeditionPanel(settings, saveSettings);
-        Expedition.ShortcutSettingsRequested += delegate { SelectTab(DeskTab.Settings); };
+        Hotkeys = new HotkeysPanel(settings, saveSettings);
+        Expedition.ShortcutSettingsRequested += delegate { SelectTab(DeskTab.Hotkeys); };
+        Seller.HotkeysRequested += delegate { SelectTab(DeskTab.Hotkeys); };
+        Settings.HotkeysRequested += delegate { SelectTab(DeskTab.Hotkeys); };
         var vendorTab = new TabPage("Vendor filters");
         var priceTab = new TabPage("Price check");
         var craftTab = new TabPage("Master Crafter");
@@ -1018,6 +1020,9 @@ internal sealed class DeskWindow : Form
         tabs.TabPages.Add(sellerTab);
         tabs.TabPages.Add(infusionsTab);
         tabs.TabPages.Add(expeditionTab);
+        var hotkeysTab = new TabPage("Hotkeys");
+        hotkeysTab.Controls.Add(Hotkeys);
+        tabs.TabPages.Add(hotkeysTab);
         var settingsTab = new TabPage("Settings");
         settingsTab.Controls.Add(Settings);
         tabs.TabPages.Add(settingsTab);
@@ -1121,7 +1126,11 @@ internal sealed class DeskWindow : Form
     public bool AddShortcut(int id, Keys key, uint modifiers)
     {
         const uint noRepeat = 0x4000;
-        return RegisterHotKey(Handle, id, modifiers | noRepeat, (uint)key);
+        if (RegisterHotKey(Handle, id, modifiers | noRepeat, (uint)key)) return true;
+        int error = Marshal.GetLastWin32Error();
+        DebugLog.Write("Shortcuts", "Could not register " + (modifiers == 3 ? "Ctrl+Alt+" : "") + key +
+            ". Windows error " + error + (error == 1409 ? " (shortcut already registered)." : "."));
+        return false;
     }
 
     public void RemoveShortcut(int id)
@@ -1142,7 +1151,7 @@ internal sealed class DeskWindow : Form
     [DllImport("user32.dll")]
     private static extern int GetMessageTime();
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
 
     [DllImport("user32.dll")]
@@ -1342,10 +1351,18 @@ internal static class GameWindows
 
     public static bool TryGetGameArea(IntPtr window, out Rectangle bounds)
     {
+        string reason;
+        return TryGetGameArea(window, out bounds, out reason);
+    }
+
+    internal static bool TryGetGameArea(IntPtr window, out Rectangle bounds, out string reason)
+    {
         bounds = Rectangle.Empty;
-        if (window == IntPtr.Zero || !IsGame(window))
-            return false;
-        return TryGetClientBounds(window, out bounds);
+        if (window == IntPtr.Zero) { reason = "No foreground window."; return false; }
+        if (!IsGame(window, out reason)) return false;
+        if (TryGetClientBounds(window, out bounds)) return true;
+        reason = "PoE2 was recognized but its game area is not visible.";
+        return false;
     }
 
     public static bool TryGetClientBounds(IntPtr window, out Rectangle bounds)
@@ -1364,18 +1381,32 @@ internal static class GameWindows
 
     private static bool IsGame(IntPtr window)
     {
+        string reason;
+        return IsGame(window, out reason);
+    }
+
+    private static bool IsGame(IntPtr window, out string reason)
+    {
+        reason = "Could not identify the foreground process.";
         uint pid;
         GetWindowThreadProcessId(window, out pid);
         if (pid == 0)
             return false;
         if (window == verifiedWindow && pid == verifiedProcess)
+        {
+            reason = null;
             return true;
+        }
 
         var title = new StringBuilder(128);
         GetWindowText(window, title, title.Capacity);
         if (!title.ToString().StartsWith("Path of Exile 2", StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Waiting for a foreground PoE2 window.";
             return false;
+        }
 
+        reason = "PoE2 title found but the game process could not be verified.";
         try
         {
             using (Process process = Process.GetProcessById((int)pid))
@@ -1389,6 +1420,7 @@ internal static class GameWindows
         catch (Win32Exception) { return false; }
         verifiedWindow = window;
         verifiedProcess = pid;
+        reason = null;
         return true;
     }
 

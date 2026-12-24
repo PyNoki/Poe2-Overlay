@@ -69,6 +69,10 @@ The settings tests cover shortcut conflicts, saved preferences, log retention, e
 
 Shortcut tests use simulated Windows keyboard packets, key states and message delivery. They exercise all selectable scan keys, short taps, disabled or unavailable keys, modifiers, repeated presses, focus changes, delayed messages and clock rollover. Check that a plain key with a missing shortcut message produces one scan and that an immediate Ctrl+Alt retry never produces a second scan.
 
+The Hotkeys tests cover migration, rebinding F5, duplicate assignments, fixed shortcuts, saving and restoring defaults. Chat Seller tests simulate physical presses and chat actions separately. They check repeat suppression, switching windows, disabled input, late paste or Enter completion, and log privacy. The automated tests never send chat messages.
+
+For a live check, start Chat Seller with Space enabled and switch back to PoE2 with chat closed. One tap should paste the join command without dodging. Hold Space and confirm it does not send. Switch out of PoE2, close any open draft in game with Esc, then verify the next press pastes again. After stopping the rotation Space should work normally. Repeat with separate plain keys for Chat Seller, vendor filters and stash scans. Check **Debug Log** for focus, capture and input results.
+
 Slot verification tests simulate clipboard changes before and after a keyboard callback, including stale data, switched slots, other applications and duplicate signals. The Essence test verifies the stack count and subtotal after copying a previously unreadable item. The tests for copies without an owner cover exact tier matching, unknown slots, missing stack counts and previously verified rows.
 
 For a live smoke test, set the scan key to F8 and verify key to F9. Try both F8 and Ctrl+Alt+F8 in separate scans. Wait for prices, hover a stack and press F9 once, then test native Ctrl+C. Change tabs during pricing and after results appear. Close the stash and confirm the badges and summary disappear. Check **Debug Log** for the registered keys, scan results and verification events. Restore your preferred keys afterward.
