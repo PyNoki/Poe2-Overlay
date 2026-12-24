@@ -10,6 +10,8 @@ Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, s
 2. Use PoE2 in **Windowed** or **Windowed Fullscreen** with the English keyboard and mouse interface. Confirm your league under **Price check**.
 3. With PoE2 focused, press **F6** over a pile of visible loot, an open stash or a reward grid. Check the results under **Rewards**.
 
+For [stash values](docs/Guide.md#stash-values), press **F6** on each visible page. The scanner supports Currency, Delirium, Breach Catalysts, Abyss, Ritual Omens, Essence, uncut Gems and Runes. Hover a stack marked for verification and press **Ctrl+C** to check its identity and count.
+
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
 
 Open **[Master Crafter](docs/Guide.md#master-crafter)** from the overlay or tray. Copy a finished item in game with **Ctrl+C**, press **Ctrl+V** in the overlay, then choose **Plan a copy**. Adjust the target tiers and start with a blank white base or a blue starter. Choose **Custom craft** to enter your own modifiers. Set your league in **Price check** for current currency quotes. Costs default to Divine Orbs when a rate is available.

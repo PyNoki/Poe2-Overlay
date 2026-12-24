@@ -36,7 +36,10 @@ try {
         $sources += "Tests\$test.cs"
         if ($CraftTest) { $sources += 'Tests\CraftMarketCases.cs' }
         if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs', 'Tests\RuneshapeMarketTest.cs' }
-        if ($RitualTest) { $sources += 'Tests\RitualGroupingTest.cs', 'Tests\RitualVisibilityTest.cs', 'Tests\RitualCopyTest.cs' }
+        if ($RitualTest) {
+            $sources += 'Tests\RitualGroupingTest.cs', 'Tests\RitualVisibilityTest.cs', 'Tests\RitualCopyTest.cs',
+                'Tests\StashMarketTest.cs', 'Tests\SpecialStashTest.cs'
+        }
         if ($SettingsTest) {
             $sources += 'Tests\DebugLogTest.cs', 'Tests\ScanShortcutTest.cs', 'Tests\SlotCopyTest.cs',
                 'Tests\SellerKeyInputTest.cs', 'Tests\SellerRotationTest.cs'

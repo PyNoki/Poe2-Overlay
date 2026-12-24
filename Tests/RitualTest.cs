@@ -272,7 +272,7 @@ internal static class RitualTest
         }
     }
 
-    private static void CheckStashVisibility(Bitmap frame, StashGrid grid, Bitmap layer, Rectangle area,
+    internal static void CheckStashVisibility(Bitmap frame, StashGrid grid, Bitmap layer, Rectangle area,
         string label, Bitmap otherTab = null)
     {
         var tracking = StashVisibility.Create(frame,grid);
@@ -807,6 +807,8 @@ internal static class RitualTest
             RitualCopyTest.Run();
             RerollChecks();
             StashChecks();
+            StashMarketTest.Run();
+            SpecialStashTest.Run();
             GroundChecks();
             VendorChecks();
             using (var empty = new Bitmap(1280,720))
@@ -829,6 +831,8 @@ internal static class RitualTest
             {
                 using (var source = new Bitmap(args[1])) VendorScreenshot(source);
             }
+            else if (args.Length > 0 && args[0] == "--storage")
+                SpecialStashTest.Replay(args.Skip(1).ToArray());
             else if (args.Length > 0 && args[0] == "--tabs")
             {
                 Check(args.Length==4, "Usage: --tabs currency.png essence.png gems.png");

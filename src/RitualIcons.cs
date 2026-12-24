@@ -173,10 +173,51 @@ internal static class RitualIcons
     // Other scans still reject these icons if the item has no unique name.
     internal static bool MatchesSlot(Bitmap picture, Rectangle area, string expected, string category)
     {
+        int best = Int32.MaxValue, wanted = Int32.MaxValue;
+        ScoreSlot(picture, area, expected, category, ref best, ref wanted);
+        return wanted < 830 && wanted <= best + 45;
+    }
+
+    // Several Liquids and bone tiers have nearly identical silhouettes.
+    // Keep the best competing match across shifts, so a poor alignment
+    // cannot turn a different item into the expected one.
+    internal static bool MatchesSpecialSlot(Bitmap picture, Rectangle area, string expected, string category)
+    {
+        int best = Int32.MaxValue, wanted = Int32.MaxValue;
+        bool similar = category == "delirium" || category == "abyss";
+        int radius = (int)Math.Ceiling(area.Width / 40.0) + 1;
+        for (int ring = 0; ring <= radius; ring++)
+        {
+            for (int y = -ring; y <= ring; y++)
+            for (int x = -ring; x <= ring; x++)
+            {
+                if (Math.Max(Math.Abs(x), Math.Abs(y)) != ring) continue;
+                Rectangle shifted = area;
+                shifted.Offset(x, y);
+                ScoreSlot(picture, shifted, expected, category, ref best, ref wanted);
+            }
+            if (best < 280 || (best < 400 && (!similar || ring >= 2))) break;
+        }
+        if (wanted == best) return wanted < 720;
+        // At fractional scales a bevel pixel can reverse a near tie.
+        // Require the expected icon to win again with both margins.
+        if (!similar || wanted > 400 || wanted - best > 12) return false;
+        foreach (int margin in new[] { -1, 1 })
+        {
+            int alternative = Int32.MaxValue, expectedScore = Int32.MaxValue;
+            ScoreSlot(picture, Rectangle.Inflate(area, margin, margin), expected, category,
+                ref alternative, ref expectedScore);
+            if (expectedScore != alternative || expectedScore > 520) return false;
+        }
+        return true;
+    }
+
+    private static void ScoreSlot(Bitmap picture, Rectangle area, string expected, string category,
+        ref int best, ref int wanted)
+    {
         var full = RitualFeatures.Describe(picture, area, 1, 1, false);
         var center = RitualFeatures.Describe(picture, area, 1, 1, false, true);
-        if (full == null || center == null) return false;
-        int best = Int32.MaxValue, wanted = Int32.MaxValue;
+        if (full == null || center == null) return;
         foreach (var icon in Catalog.Value)
         {
             if (icon.Category != category || icon.Detail == null) continue;
@@ -184,9 +225,9 @@ internal static class RitualIcons
             for (int i = 0; i < full.Length; i++)
                 distance += BitCount[full[i] ^ icon.Fingerprint[i]] + BitCount[center[i] ^ icon.Detail[i]];
             if (distance < best) best = distance;
-            if (icon.Name == expected || Array.IndexOf(icon.SharedNames,expected)>=0) wanted = distance;
+            if (distance < wanted && (icon.Name == expected || Array.IndexOf(icon.SharedNames,expected)>=0))
+                wanted = distance;
         }
-        return wanted < 830 && wanted <= best + 45;
     }
 
     internal static RitualIcon Closest(Bitmap picture, Rectangle area, int width, int height, out int error, out int next,

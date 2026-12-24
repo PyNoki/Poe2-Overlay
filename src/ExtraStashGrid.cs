@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 // Confirm the rest of the slots before returning anything for pricing.
 internal static class ExtraStashGrid
 {
-    private static readonly Point[] Currency = CurrencySlots();
+    internal static readonly Point[] Currency = CurrencySlots();
     private static readonly Point[] Essence = EssenceSlots();
 
     // Slot order is shared with the item catalogue. Fixed slots are grouped
@@ -128,7 +128,9 @@ internal static class ExtraStashGrid
                     Check(currency, starts[a], y, scale, true);
                 }
             }
-            return result;
+            // With the updated currency artwork these two top blocks blend
+            // into the background. Reuse the rim map for the lower anchors.
+            return result ?? SpecialStashGrid.Find(bronze, width, height);
         }
 
         private static int Scale(int n, double s)

@@ -45,6 +45,7 @@ internal static class StashReader
 
     internal static string NameAt(int index, string kind = "Runes")
     {
+        if (SpecialStashCatalog.Supports(kind)) return SpecialStashCatalog.NameAt(index, kind);
         if (kind == "Currency")
             return index < 15 ? OrbTiers[index % 3] + OrbTypes[index / 3] :
                 index < 37 ? Currency[index-15] : null;
@@ -60,6 +61,8 @@ internal static class StashReader
         if (kind == "Gem") return "G" + (index+1).ToString("00");
         if (kind == "Currency") return index >= 37 ? "F" + (index-36) : "C" + (index+1).ToString("00");
         if (kind == "Essence") return index >= 82 ? "F" + (index-81) : "E" + (index+1).ToString("00");
+        if (SpecialStashCatalog.Supports(kind)) return (kind == "Catalysts" ? "B" : kind.Substring(0,1)) +
+            (index+1).ToString("00");
         int[] sizes = { 9, 9, 9, 9, 6, 7, 9, 9 };
         int row = 0;
         while (index >= sizes[row]) index -= sizes[row++];
@@ -88,19 +91,24 @@ internal static class StashReader
     internal static ExpeditionRow[] Read(Bitmap capture, StashGrid grid)
     {
         bool gems = grid.Kind=="Gem";
+        bool special = SpecialStashCatalog.Supports(grid.Kind);
         int expected = gems ? grid.GemNames.Length : grid.Kind=="Currency" ? 51 :
-            grid.Kind=="Essence" ? 86 : 3 * Families.Length + Special.Length;
+            grid.Kind=="Essence" ? 86 : special ? SpecialStashCatalog.Count(grid.Kind) :
+            grid.Kind=="Runes" ? 3 * Families.Length + Special.Length : -1;
         if (grid.Cells.Length != expected) throw new ArgumentException("Unrecognized stash layout.");
         var results = new List<ExpeditionRow>();
         for (int i = 0; i < grid.Cells.Length; i++)
         {
             var cell = grid.Cells[i];
-            int count = gems ? 1 : StashStack.Read(capture, cell, grid.Kind!="Runes");
+            int count = gems ? 1 : StashStack.Read(capture, cell, grid.Kind!="Runes",
+                special ? grid.Cells[0].Width : 0, grid.Kind=="Omens");
             if (count == 0) continue;
             string category = gems ? "uncutgems" : grid.Kind=="Currency" ? "currency" :
                 grid.Kind=="Essence" ? "essences" : "runes";
             string name = gems ? grid.GemNames[i] : NameAt(i,grid.Kind);
-            if (!gems && name==null)
+            if (special)
+                name = SpecialStashCatalog.Recognize(capture, cell, i, grid.Kind, out category);
+            else if (!gems && name==null)
             {
                 // Free storage can contain different items each time. Require
                 // an unambiguous icon, independent of the cell's position.
@@ -128,7 +136,8 @@ internal static class StashReader
     internal static string ExpectedCopyName(StashGrid grid, ExpeditionResult[] scanned, Rectangle slot)
     {
         if (grid == null || grid.Cells == null || scanned == null || slot.IsEmpty ||
-            (grid.Kind != "Currency" && grid.Kind != "Essence" && grid.Kind != "Runes")) return null;
+            (grid.Kind != "Currency" && grid.Kind != "Essence" && grid.Kind != "Runes" &&
+            !SpecialStashCatalog.Supports(grid.Kind))) return null;
         int index = Array.IndexOf(grid.Cells, slot);
         if (index < 0 || (grid.Kind == "Runes" && index >= Families.Length * 3 + Special.Length)) return null;
         var result = Array.Find(scanned, r => r.Row.Bounds == slot);
@@ -158,6 +167,23 @@ internal static class StashReader
             return null;
         int slot = Array.FindIndex(grid.Cells, cell => cell.Contains(point));
         if (slot < 0) return null;
+        // These pages have no flexible storage. A late copy from another
+        // slot must not change the tier or put the same stack in two places.
+        if (SpecialStashCatalog.Supports(grid.Kind))
+        {
+            string expected = NameAt(slot, grid.Kind);
+            if (expected == null || copy.Name != copy.BaseType ||
+                ExpeditionPricing.Key(expected) != ExpeditionPricing.Key(copy.BaseType)) return null;
+            // A copy without a stack size normally defaults to one. Allow
+            // this only for individual fragments, never a stack of currency.
+            if (!copy.HasStackSize)
+            {
+                bool single = expected == "Call of the Shadows" ||
+                    (SpecialStashCatalog.CategoryAt(slot, grid.Kind) == "fragments" &&
+                    !expected.EndsWith("Splinter", StringComparison.Ordinal));
+                if (!single || scanned.Any(r => r.Row.Bounds == grid.Cells[slot] && r.Quantity > 1)) return null;
+            }
+        }
         Rectangle bounds = grid.Cells[slot];
         var previous = new ExpeditionRow(bounds, "", new RitualItem { Slot = Slot(slot,grid.Kind) });
         var confirmed = RitualItem.Confirm(previous, copy);

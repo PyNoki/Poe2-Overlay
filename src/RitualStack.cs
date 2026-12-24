@@ -29,7 +29,7 @@ internal static class RitualStack
     };
 
     // Only for stackables. A missing or ambiguous number must never imply one.
-    public static int Read(Bitmap capture, Rectangle cell)
+    public static int Read(Bitmap capture, Rectangle cell, bool scaledStorage = false)
     {
         if (capture == null || cell.Width < 32 || cell.Height < 32 ||
             !new Rectangle(0, 0, capture.Width, capture.Height).Contains(cell))
@@ -49,7 +49,7 @@ internal static class RitualStack
                 {
                     int low = Math.Min(row[i], Math.Min(row[i+1], row[i+2]));
                     int high = Math.Max(row[i], Math.Max(row[i+1], row[i+2]));
-                    if (high - low <= (scale < .85 ? 16 : 12))
+                    if (high - low <= (scaledStorage ? 24 : scale < .85 ? 16 : 12))
                         gray[x, y] = low;
                 }
             }
@@ -60,7 +60,7 @@ internal static class RitualStack
         int answer = 0;
         foreach (int threshold in new[] { 52, 74, 108, 155 })
         {
-            int value = ReadAt(gray, scale, threshold);
+            int value = ReadAt(gray, scale, threshold, scaledStorage);
             if (value <= 0)
                 continue;
             if (answer != 0 && value != answer)
@@ -70,7 +70,7 @@ internal static class RitualStack
         return answer;
     }
 
-    private static int ReadAt(int[,] gray, double scale, int threshold)
+    private static int ReadAt(int[,] gray, double scale, int threshold, bool scaledStorage)
     {
         int width = gray.GetLength(0), height = gray.GetLength(1);
         var seen = new bool[width, height];
@@ -116,7 +116,7 @@ internal static class RitualStack
         }
         // A small, faint second digit may fragment into disconnected strokes.
         // Reject a partial count if there is still a column of bright text.
-        if (count != 0 && scale < .96)
+        if (count != 0 && (scale < .96 || scaledStorage))
         {
             int occupied = 0;
             for (int y = (int)(6 * scale); y < 21 * scale; ++y)

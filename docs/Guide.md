@@ -134,7 +134,7 @@ The function key lists cover **F1** through **F11**. With PoE2 focused the overl
 
 The **[Shortcuts]** lines show registration and which backup detected a missed press. The **[Shortcut]** line shows when the scan starts. While a scanned grid is visible, another check can pick up a missed Ctrl+C or a fresh copy from the game over the same slot. Look for **[Verify]** in the log.
 
-If Windows reports neither the shortcut nor a clipboard owner, the overlay can still check fresh item text over certain slots. For uncertain Currency, Essence or Rune stash stacks, the item name and tier must match the slot and the copy must include a positive stack size. For Ritual, the same green highlight must cover an uncertain reward on the scanned board. Copies attributed to other apps are ignored.
+If Windows reports neither the shortcut nor a clipboard owner, the overlay can still check fresh item text over certain slots. For uncertain stash stacks, the item name and tier must match a known slot or recognized icon and the copy must include a positive stack size. For Ritual rewards, the same green highlight must cover an uncertain reward on the scanned board. Copies attributed to other apps are ignored.
 
 The latest 400 events stay in memory until you exit. Entries include local timestamps, app version, shortcut status, game and monitor dimensions, recognition counts, price service responses and error codes. The overlay never uploads this log. Review the text before sharing. It excludes screenshots, item text, clipboard contents, chat messages, account names and file paths.
 
@@ -152,11 +152,17 @@ Choose your league in Poe2 Overlay. Open a supported stash tab in the English ke
 | Tab | What the scanner includes |
 | --- | --- |
 | Currency | 37 fixed positions, including different orb tiers, and 14 flexible storage slots |
+| Delirium | 29 slots for fragments and liquid emotions, including Ancient variants. The three middle crafting slots are excluded. |
+| Breach → Catalysts | 29 slots for fragments, catalysts and refined catalysts. The separate Wombgifts page is unsupported. |
+| Abyss | 21 slots for the invitation, bones and Abyss omens |
+| Ritual | 33 slots for fragments and omens. The scanner ignores the small currency symbols on empty groups. |
 | Essence | 82 fixed positions, including special essences, and four flexible slots |
 | Gems | Visible uncut Skill, Spirit and Support Gems grouped by type and level |
 | Augments | 67 storage positions on the **Runes** page, the first of the five icons |
 
 Prices on items cover the whole stack. The card shows the three highest values, the total in Exalted Orbs and a Divine equivalent when a current conversion is available. The scanner skips crafting and upgrade slots. Flexible slots require a recognizable item icon. A **Fresh subtotal** excludes stale quotes, missing prices and uncertain items. Small UI scales and tooltips can interfere with recognition.
+
+Scan each page separately. **Ctrl+C** on a badge means the scanner needs confirmation of the item or quantity. **No price** means the item was identified but the overlay has no usable quote for that exact item and tier. Check the league and the item under **Rewards** before trading.
 
 On the **Gems** tab, group by level and keep at least two English **Level** headings visible. Each heading shows a subtotal for the complete rows in view under it, including rows that wrap. **Visible subtotal** covers only the scanned groups. It leaves out cut gems, hidden rows and groups whose heading is offscreen. Scroll and press **F6** again to replace the scan. Overlapping pages may contain the same gems.
 

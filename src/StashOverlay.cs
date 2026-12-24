@@ -146,7 +146,8 @@ internal static class StashOverlay
         }
         string excluded = String.Join("   ·   ",new[] { v.Stale>0 ? v.Stale+" STALE" : null,
             v.Verify>0 ? v.Verify+" to verify" : null, v.Missing>0 ? v.Missing+" unpriced" : null }.Where(s=>s!=null));
-        string note = gems ? "Visible groups only" : kind == "Runes" ? "Upgrade slot excluded" : "Crafting slot excluded";
+        string note = gems ? "Visible groups only" : kind == "Runes" ? "Upgrade slot excluded" :
+            SpecialStashCatalog.Supports(kind) ? "Visible storage only" : "Crafting slot excluded";
         RitualOverlay.Text(g,v.Partial ? excluded : note,18,h-39,235,31,12,false,v.Partial?Amber:Quiet);
         RitualOverlay.Text(g,"Hover + " + verifyKey,250,h-39,119,31,12,false,Quiet,true);
     }

@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+
+// These tabs have different artwork and fixed storage positions, but share
+// a row of small framed slots near the bottom. Fit the pitch there, then
+// require the other rows to match before using their positions as identities.
+internal static class SpecialStashGrid
+{
+    private sealed class Layout
+    {
+        internal readonly string Kind;
+        internal readonly Point Panel;
+        internal readonly int BottomCount;
+        internal readonly List<Rectangle> Slots = new List<Rectangle>();
+
+        internal Layout(string kind, int x, int y, int bottomCount)
+        {
+            Kind = kind;
+            Panel = new Point(x, y);
+            BottomCount = bottomCount;
+        }
+
+        internal void Row(int y, params int[] columns)
+        {
+            foreach (int x in columns) Slots.Add(new Rectangle(x - 38, y - 38, 76, 76));
+        }
+    }
+
+    // Reference positions at an 801 px panel size, in storage order. The
+    // three unmarked central Delirium crafting wells are not inventory.
+    private static Layout[] Layouts()
+    {
+        var deli = new Layout("Delirium", 13, 97, 6);
+        deli.Row(207, 365, 468);
+        deli.Row(292, 415);
+        foreach (int y in new[] { 385, 576 })
+        {
+            deli.Row(y, 134, 219, 304, 525, 610, 696);
+            deli.Row(y + 85, 176, 261, 568, 653);
+        }
+        deli.Row(771, 152, 239, 327, 499, 587, 674);
+
+        var breach = new Layout("Catalysts", -24, 60, 7);
+        breach.Row(227, 333, 418);
+        breach.Slots.Add(new Rectangle(304, 274, 144, 144));
+        foreach (int y in new[] { 489, 685 })
+        {
+            breach.Row(y, 163, 248, 333, 418, 503, 588);
+            breach.Row(y + 85, 121, 206, 291, 376, 461, 546, 631);
+        }
+
+        var abyss = new Layout("Abyss", -3, 125, 8);
+        abyss.Row(235, 397);
+        abyss.Row(361, 397);
+        abyss.Row(445, 314, 397, 480);
+        abyss.Row(528, 273, 356, 439, 522);
+        abyss.Row(611, 314, 397, 480);
+        abyss.Row(694, 397);
+        abyss.Row(819, 106, 189, 273, 356, 439, 523, 606, 689);
+
+        var omens = new Layout("Omens", 12, 117, 7);
+        omens.Row(187, 285);
+        omens.Slots.Add(new Rectangle(340, 149, 144, 76));
+        omens.Row(187, 539);
+        omens.Row(315, 285, 468, 545);
+        omens.Row(425, 165, 242, 319, 429, 506, 582);
+        omens.Row(502, 204, 281, 429, 506, 582, 659);
+        omens.Row(612, 187, 264, 374, 451, 561, 638);
+        omens.Row(723, 187, 264);
+        omens.Row(850, 165, 242, 319, 429, 506, 582, 659);
+
+        // The textured Currency background can merge the old upper-row
+        // anchors. Its free-storage row remains distinct.
+        var currency = new Layout("Currency", 29, 87, 7);
+        foreach (Point slot in ExtraStashGrid.Currency) currency.Row(slot.Y, slot.X);
+        return new[] { deli, breach, abyss, omens, currency };
+    }
+
+    private static readonly Layout[] Tabs = Layouts();
+
+    internal static StashGrid Find(byte[] bronze, int width, int height)
+    {
+        var centers = new double[width / 18 + 1];
+        var lengths = new int[centers.Length];
+        StashGrid result = null;
+        int best = 0;
+        for (int y = 180; y < height; y++)
+        {
+            int begin = -1, count = 0;
+            for (int x = 0, p = y * width; x < width; x++, p++)
+            {
+                if (bronze[p] >= 50)
+                {
+                    if (begin < 0) begin = x;
+                }
+                else if (begin >= 0)
+                {
+                    if (x - begin >= 18)
+                    {
+                        centers[count] = (begin + x) * .5;
+                        lengths[count++] = x - begin;
+                    }
+                    begin = -1;
+                }
+            }
+            for (int a = 0; a + 3 < count; a++)
+            for (int b = a + 3; b < count; b++)
+            {
+                double span = centers[b] - centers[a];
+                if (span > lengths[a] * 10) break;
+                if (span < 120 || Math.Abs(lengths[b] - lengths[a]) > 5 || lengths[a] > span * .23)
+                    continue;
+                // Allow a pointer to cover either end of the anchor row.
+                foreach (Layout tab in Tabs)
+                for (int missing = 0; missing <= 2; missing++)
+                {
+                    int first = tab.Slots.Count - tab.BottomCount + (missing == 1 ? 1 : 0);
+                    int last = tab.Slots.Count - 1 - (missing == 2 ? 1 : 0);
+                    Rectangle start = tab.Slots[first];
+                    double scale = span / (tab.Slots[last].X - start.X);
+                    // At low resolution the lower edge may disappear. Require
+                    // the full span in that case to avoid fitting a regular grid.
+                    if (scale < .36 || (missing != 0 && scale < .55) || scale * 710 > Math.Min(width, height) ||
+                        lengths[a] < 53 * scale || lengths[a] > 84 * scale) continue;
+                    double left = centers[a] - (start.X + 38) * scale;
+                    double top = y - (start.Y + 2) * scale;
+                    int score = Check(bronze, width, height, tab, left, top, scale);
+                    if (score == 0)
+                    {
+                        // On a downscaled UI only the bottom bevel may survive.
+                        top = y - (start.Bottom - 3) * scale;
+                        score = Check(bronze, width, height, tab, left, top, scale);
+                    }
+                    if (score > best)
+                    {
+                        left = Align(bronze, width, tab, left, top, scale);
+                        if (!ConfirmSides(bronze, width, tab, left, top, scale)) continue;
+                        result = Fit(tab, left, top, scale, width, height);
+                        best = score;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private static int Rim(byte[] bronze, int p, int step, int radius, int stride)
+    {
+        int best = 0;
+        for (int d = -radius; d <= radius; d++)
+        {
+            int i = p + d * stride;
+            int value = (bronze[i - step] + bronze[i] + bronze[i + step]) / 3;
+            best = Math.Max(best, Math.Min(100, value) - Math.Abs(d) * 6);
+        }
+        return best;
+    }
+
+    private static int Check(byte[] bronze, int width, int height, Layout tab, double left, double top, double scale)
+    {
+        int hits = 0, score = 0, misses = 0;
+        int step = (int)Math.Round(14 * scale);
+        int radius = 2 + (int)Math.Round(2 * scale);
+        foreach (Rectangle slot in tab.Slots)
+        {
+            int x = (int)Math.Round(left + (slot.X + slot.Width / 2) * scale);
+            int y = (int)Math.Round(top + (slot.Top + 2) * scale);
+            int bottom = (int)Math.Round(top + (slot.Bottom - 3) * scale);
+            if (left + slot.Left * scale < 0 || left + slot.Right * scale > width ||
+                top + slot.Top * scale < 0 || top + slot.Bottom * scale > height ||
+                y < radius || bottom + radius >= height) return 0;
+            int upper = Rim(bronze, y * width + x, step, radius, width);
+            int lower = Rim(bronze, bottom * width + x, step, radius, width);
+            int inside = (y + (int)Math.Round(8 * scale)) * width + x;
+            // At small scales a dim bottom bevel can disappear during
+            // resampling. Still require a strong top edge and dark interior.
+            bool rim = upper >= 35 && (lower >= 25 || (scale < .55 && upper >= 50));
+            if (rim && (bronze[inside - step] == 0 || bronze[inside + step] == 0)) hits++;
+            else if (++misses * 4 > tab.Slots.Count) return 0;
+            score += upper + lower;
+        }
+        return (score + 100 * hits) / tab.Slots.Count;
+    }
+
+    // A resized gilded frame can leave a long uninterrupted run on just
+    // one side of the top edge. Locate the actual vertical bevels before
+    // projecting the counter regions. Use all slots, even empty ones.
+    private static double Align(byte[] bronze, int width, Layout tab, double left, double top, double scale)
+    {
+        int radius = (int)Math.Ceiling(12 * scale);
+        int step = (int)Math.Round(14 * scale) * width;
+        int best = 0, offset = 0;
+        for (int d = -radius; d <= radius; d++)
+        {
+            int score = 0;
+            foreach (Rectangle r in tab.Slots)
+            {
+                int y = (int)Math.Round(top + (r.Top + r.Height / 2) * scale);
+                int x1 = d + (int)Math.Floor(left + (r.Left + 2.5) * scale);
+                int x2 = d + (int)Math.Floor(left + (r.Right - 2.5) * scale);
+                if (x1 < 0 || x2 >= width) continue;
+                int a = y * width + x1;
+                int b = y * width + x2;
+                score += bronze[a - step] + bronze[a] + bronze[a + step] +
+                         bronze[b - step] + bronze[b] + bronze[b + step];
+            }
+            if (score > best)
+            {
+                best = score;
+                offset = d;
+            }
+        }
+        // Mixed gold and bronze borders differ in thickness by a pixel.
+        // Prefer the measured row center when that explains the difference.
+        return Math.Abs(offset) <= 1 ? left : left + offset;
+    }
+
+    // A uniform inventory grid may supply horizontal edges at the right
+    // heights, but its columns do not follow the staggered storage pattern.
+    private static bool ConfirmSides(byte[] bronze, int width, Layout tab, double left, double top, double scale)
+    {
+        int hits = 0, radius = 2 + (int)Math.Round(2 * scale);
+        int step = (int)Math.Round(14 * scale) * width;
+        foreach (Rectangle r in tab.Slots)
+        {
+            int y = (int)Math.Round(top + (r.Top + r.Height / 2) * scale);
+            int a = (int)Math.Floor(left + (r.Left + 2.5) * scale);
+            int b = (int)Math.Floor(left + (r.Right - 2.5) * scale);
+            if (a < radius || b + radius >= width || left + r.Left * scale < 0 || left + r.Right * scale > width)
+                return false;
+            if (Rim(bronze, y * width + a, step, radius, 1) >= 20 &&
+                Rim(bronze, y * width + b, step, radius, 1) >= 20) hits++;
+        }
+        return hits * 4 >= tab.Slots.Count * 3;
+    }
+
+    private static StashGrid Fit(Layout tab, double left, double top, double scale, int width, int height)
+    {
+        var cells = new Rectangle[tab.Slots.Count];
+        for (int i = 0; i < cells.Length; i++)
+        {
+            Rectangle r = tab.Slots[i];
+            cells[i] = Rectangle.FromLTRB((int)Math.Round(left + r.Left * scale), (int)Math.Round(top + r.Top * scale),
+                (int)Math.Round(left + r.Right * scale), (int)Math.Round(top + r.Bottom * scale));
+        }
+        int side = (int)Math.Round(801 * scale);
+        var panel = new Rectangle((int)Math.Round(left + tab.Panel.X * scale),
+            (int)Math.Round(top + tab.Panel.Y * scale), side, side);
+        return new StashGrid { Kind = tab.Kind, Cells = cells,
+            Bounds = Rectangle.Intersect(new Rectangle(0, 0, width, height), panel) };
+    }
+}

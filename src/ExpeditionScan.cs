@@ -596,7 +596,7 @@ internal sealed partial class OverlayApp
     private static void LogStashRead(StashGrid stash, ExpeditionRow[] rows)
     {
         string kind = stash.Kind == "Currency" || stash.Kind == "Essence" || stash.Kind == "Gem" ||
-            stash.Kind == "Runes" ? stash.Kind : "Other";
+            stash.Kind == "Runes" || SpecialStashCatalog.Supports(stash.Kind) ? stash.Kind : "Other";
         var slot = stash.Cells.FirstOrDefault();
         int uncertain = rows.Count(r => r.Ritual.Verify);
         int unreadable = rows.Count(r => r.Ritual.Quantity <= 0);
@@ -835,7 +835,7 @@ internal sealed partial class OverlayApp
             else if (stash == null && ground == null)
                 ExpeditionNotice(source, visible, "Checking market prices…");
             bool empty = rows.Length == 0 ||
-                (board != null && rows.All(r => r.Ritual.Verify || r.Ritual.Unpriced)) ||
+                ((board != null || stash != null) && rows.All(r => r.Ritual.Verify || r.Ritual.Unpriced)) ||
                 (board == null && stash == null && ground == null && rows.All(r => r.Text.Length == 0));
             DebugLog.Write("Rewards", "Finished " + stage + " after " + elapsed.ElapsedMilliseconds + " ms." +
                 (stash == null ? " " + rows.Length + " rows." : "") +

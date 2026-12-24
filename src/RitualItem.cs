@@ -213,7 +213,15 @@ internal sealed class RitualItem
     internal string Fallback()
     {
         if (IsCharm) return "UniqueCharms";
-        switch (Category)
+        // A copy can supply the first readable name for a slot. Reuse the
+        // exact commodity catalogue when the icon supplied no category.
+        string category = Category;
+        if (String.IsNullOrEmpty(category))
+        {
+            var known = GroundLoot.Parse(Name, Rectangle.Empty, 0);
+            if (known != null) category = known.Ritual.Category;
+        }
+        switch (category)
         {
             case "accessory": return "UniqueAccessories";
             case "armour": return "UniqueArmours";
@@ -222,10 +230,20 @@ internal sealed class RitualItem
             case "flask": return "UniqueFlasks";
             case "charm": return "UniqueCharms";
             case "sanctum": return "UniqueSanctumRelics";
-            case "ritual": return "Ritual";
+            // Scout groups some items by their encounter. The exchange
+            // instead splits the same stash page across several feeds.
+            case "ritual":
+                string ritual = ExpeditionPricing.Key(Name);
+                if (ritual == "headoftheking" || ritual == "calloftheshadows") return "Fragments";
+                if (ritual == "raventouchedshard") return "SoulCores";
+                if (ritual.StartsWith("idolof") || ritual.EndsWith("idol")) return "Idols";
+                return "Ritual";
             case "currency": case "incursion": case "vaal": return "Currency";
             case "essences": return "Essences";
-            case "fragments": return "Fragments";
+            case "fragments":
+                string fragment = ExpeditionPricing.Key(Name);
+                return fragment == "breachstone" || fragment == "breachsplinter" ? "Breach" : "Fragments";
+            case "vaultkeys": return "Fragments";
             case "abyss": return "Abyss";
             case "breach": return "Breach";
             case "delirium": return "Delirium";
