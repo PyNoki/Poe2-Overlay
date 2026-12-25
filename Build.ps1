@@ -42,7 +42,8 @@ try {
         }
         if ($SettingsTest) {
             $sources += 'Tests\DebugLogTest.cs', 'Tests\ScanShortcutTest.cs', 'Tests\SlotCopyTest.cs',
-                'Tests\SellerKeyInputTest.cs', 'Tests\SellerRotationTest.cs'
+                'Tests\SellerKeyInputTest.cs', 'Tests\SellerRotationTest.cs',
+                'Tests\TradeHudTest.cs', 'Tests\TradePreferencesTest.cs', 'Tests\TradeLinkTest.cs', 'Tests\TradeControlsTest.cs'
         }
         if ($InfusionTest) {
             $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs', 'Tests\SandTimerTest.cs'

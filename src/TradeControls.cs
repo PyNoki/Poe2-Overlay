@@ -1,0 +1,215 @@
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.Net.Sockets;
+using System.Windows.Forms;
+
+// Requests always describe the desired state. Only the linked tab can confirm a change.
+internal sealed class TradeCommands
+{
+    private string session, pending;
+    private int sentAt;
+    internal bool Waiting { get { return pending != null; } }
+
+    internal static bool SellerOwns(bool rotating, string pause, string binding)
+    {
+        return rotating && binding != "Off" && binding == pause;
+    }
+
+    internal static string Request(bool armControl, bool armed, bool live, string mode)
+    {
+        if (armControl) return armed ? "disarm" : "arm";
+        if (live) return "stop";
+        return mode == "limited" || mode == "error" ? null : "start";
+    }
+
+    internal void Sent(string id, string command, int now)
+    {
+        session = id;
+        pending = command;
+        sentAt = now;
+    }
+
+    // Never replay a timed-out click or carry it over to a replacement tab.
+    internal bool Refresh(string id, bool armed, bool live, int now)
+    {
+        if (!Waiting) return true;
+        bool done = id != session || (pending == "arm" && armed) || (pending == "disarm" && !armed) ||
+            (pending == "start" && live) || (pending == "stop" && !live);
+        if (done || unchecked(now - sentAt) >= 2500) pending = null;
+        return done || Waiting;
+    }
+}
+
+internal sealed partial class OverlayApp
+{
+    private const int TradeArmHotkey = 14;
+    private readonly GameKeyInput tradeInput = new GameKeyInput();
+    private readonly TradeCommands tradeCommands = new TradeCommands();
+    private TradeHud tradeHud;
+    private TradeLink tradeLink;
+    private TradeLink.State tradeDisplayed;
+    private IntPtr tradeTarget;
+    private int tradeGeneration, tradeArmedAt;
+    private bool tradeRegistered;
+    private string tradeBinding;
+    private DateTime retryTradeKey;
+    private string tradeStatus;
+
+    private void SetTradeStatus(string status)
+    {
+        if (tradeStatus == status) return;
+        tradeStatus = status;
+        desk.Hotkeys.SetTradeStatus(status);
+        DebugLog.Write("Trade", status);
+    }
+
+    private void ConfigureTradeLink()
+    {
+        ReleaseTradeKey();
+        tradeBinding = OverlayShortcuts.TradeKey(settings.TradeArmKey);
+        if (!settings.TradeLinkEnabled)
+        {
+            if (tradeLink != null) CloseTradeLink();
+            SetTradeStatus("Off. No local connection is open.");
+            return;
+        }
+        if (tradeLink != null) return;
+        tradeLink = new TradeLink();
+        try { tradeLink.Start(); }
+        catch (SocketException ex)
+        {
+            CloseTradeLink();
+            DebugLog.Error("Trade", "Loopback unavailable.", ex);
+            SetTradeStatus("Could not open the local port. Turn the link off and on to retry.");
+            return;
+        }
+        tradeHud = new TradeHud();
+        tradeHud.ToggleArm += delegate { SendTradeCommand(true); };
+        tradeHud.ToggleLive += delegate { SendTradeCommand(false); };
+        SetTradeStatus("Waiting for a trade tab. Choose Link this tab in the browser.");
+    }
+
+    private void CloseTradeLink()
+    {
+        ReleaseTradeKey();
+        if (tradeLink != null) tradeLink.Dispose();
+        tradeLink = null;
+        if (tradeHud != null) tradeHud.Dispose();
+        tradeHud = null;
+        tradeDisplayed = null;
+        tradeCommands.Refresh(null, false, false, Environment.TickCount);
+    }
+
+    private bool TradeSellerConflict()
+    {
+        return TradeCommands.SellerOwns(desk.Seller.IsActive, settings.SellerPauseKey, tradeBinding);
+    }
+
+    private void ReleaseTradeKey()
+    {
+        tradeGeneration++;
+        tradeInput.Stop();
+        if (tradeRegistered) desk.RemoveShortcut(TradeArmHotkey);
+        tradeRegistered = false;
+        tradeTarget = IntPtr.Zero;
+        retryTradeKey = DateTime.MinValue;
+    }
+
+    private Keys TradeKeyCode()
+    {
+        return tradeBinding.EndsWith("+Space", StringComparison.Ordinal) ? Keys.Space :
+            OverlayShortcuts.FunctionKey(tradeBinding.Substring(tradeBinding.LastIndexOf('+') + 1));
+    }
+
+    private void BindTradeKey()
+    {
+        if (tradeTarget == game && (tradeRegistered || tradeInput.Listening || DateTime.UtcNow < retryTradeKey)) return;
+        ReleaseTradeKey();
+        int generation = tradeGeneration;
+        tradeTarget = game;
+        tradeArmedAt = Environment.TickCount;
+        Keys key = TradeKeyCode();
+        bool controlSpace = tradeBinding == "Ctrl+Space";
+        if (controlSpace)
+        {
+            tradeInput.Start(game, key, time => desk.BeginInvoke((Action)delegate
+            {
+                if (generation == tradeGeneration && tradeInput.Listening && !TradeSellerConflict())
+                    SendTradeCommand(true);
+            }), control: true);
+        }
+        if (!tradeInput.Listening)
+            tradeRegistered = desk.AddShortcut(TradeArmHotkey, key, controlSpace ? 2u : 6u);
+        if (tradeInput.Listening || tradeRegistered)
+            DebugLog.Write("Trade", tradeBinding + " ready while PoE2 has focus.");
+        else
+            retryTradeKey = DateTime.UtcNow.AddSeconds(5);
+    }
+
+    private void TradeShortcut(Keys key, int time)
+    {
+        if (tradeRegistered && game == tradeTarget && key == TradeKeyCode() &&
+            unchecked(time - tradeArmedAt) >= 0 && !TradeSellerConflict())
+            SendTradeCommand(true);
+    }
+
+    private void SendTradeCommand(bool armControl)
+    {
+        Rectangle client;
+        if (tradeLink == null || tradeDisplayed == null || !tradeHud.Visible || tradeCommands.Waiting ||
+            desk.IsDisposed || game == IntPtr.Zero || GameWindows.Foreground != game || filters.Visible ||
+            !GameWindows.TryGetGameArea(game, out client)) return;
+        var state = tradeLink.Current;
+        // Do not reverse a change in the browser that has not reached the painted controls yet.
+        if (state == null || state.Id != tradeDisplayed.Id ||
+            (armControl ? state.Armed != tradeDisplayed.Armed : state.Live != tradeDisplayed.Live)) return;
+        string command = TradeCommands.Request(armControl, state.Armed, state.Live, state.Mode);
+        if (command == null || !tradeLink.TrySend(state, command)) return;
+        tradeCommands.Sent(state.Id, command, Environment.TickCount);
+        DebugLog.Write("Trade", "Sent " + command + " to the linked tab.");
+        RefreshTradePanel(client);
+    }
+
+    private void RefreshTradePanel(Rectangle client)
+    {
+        var state = tradeLink.Current;
+        if (!tradeCommands.Refresh(state == null ? null : state.Id, state != null && state.Armed,
+            state != null && state.Live, Environment.TickCount))
+            DebugLog.Write("Trade", "No change confirmed by the tab. Check the trade page.");
+        if (state == null || !TradeHud.Fits(client) || filters.Visible || GameWindows.Foreground != game)
+        {
+            if (tradeTarget != IntPtr.Zero) ReleaseTradeKey();
+            if (tradeHud.Visible) tradeHud.Hide();
+            tradeDisplayed = null;
+            SetTradeStatus(state == null ? "Waiting for a trade tab. Choose Link this tab in the browser." :
+                "Tab linked. Focus PoE2 to show the controls.");
+            return;
+        }
+        if (tradeDisplayed != null && tradeDisplayed.Id != state.Id)
+        {
+            ReleaseTradeKey();
+            tradeHud.Hide(); // Cancel any press that began on the previous tab.
+        }
+        bool blocked = TradeSellerConflict();
+        if (!blocked && !elevatedGame && tradeBinding != "Off") BindTradeKey();
+        else if (tradeTarget != IntPtr.Zero) ReleaseTradeKey();
+        bool keyReady = tradeRegistered || tradeInput.Listening;
+        SetTradeStatus(blocked ? "Chat Seller has priority. Use the panel or change the trade shortcut." :
+            !keyReady && tradeBinding != "Off" ? "Shortcut unavailable. Use the panel or choose a different key." :
+            "Tab linked. In-game controls active.");
+        tradeDisplayed = state;
+        string mode = tradeCommands.Waiting ? "pending" : state.Mode;
+        string keyLabel = blocked ? "Chat Seller key" : keyReady ? tradeBinding : "";
+        try
+        {
+            tradeHud.Present(client, state.Armed, state.Live, mode, state.LeftMs, keyLabel);
+        }
+        catch (Win32Exception)
+        {
+            tradeHud.Hide();
+            ReleaseTradeKey();
+            SetTradeStatus("Game panel unavailable. Check your display settings.");
+        }
+    }
+}

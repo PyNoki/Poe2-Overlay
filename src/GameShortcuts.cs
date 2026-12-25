@@ -46,6 +46,7 @@ internal sealed partial class OverlayApp
         IntPtr target = inGame ? active : IntPtr.Zero;
         if (game != target)
         {
+            if (tradeTarget != IntPtr.Zero) ReleaseTradeKey();
             SetSellerTarget(IntPtr.Zero);
             SetGameHotkeys(false);
             if (vendorWindow != IntPtr.Zero && (copyWatch.Active || rewardScanPending ||
@@ -78,7 +79,11 @@ internal sealed partial class OverlayApp
             if (inGame && elevatedGame) desk.Seller.ShowStatus(reasonBlocked);
         }
         sellerBlockReason = reasonBlocked;
+        // Release a shared chord before the seller tries to claim it.
+        if (tradeTarget != IntPtr.Zero && (TradeSellerConflict() || !inGame || filters.Visible))
+            ReleaseTradeKey();
         SetSellerTarget(rotating && reasonBlocked == null ? target : IntPtr.Zero);
+        if (tradeLink != null) RefreshTradePanel(inGame ? client : Rectangle.Empty);
         return inGame;
     }
 

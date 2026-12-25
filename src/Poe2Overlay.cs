@@ -119,8 +119,10 @@ internal sealed partial class OverlayApp : ApplicationContext
         };
         desk.ShortcutPressed += (id, key, time) => OnShortcut(id, key, time, false);
         desk.ScanKeyPressed += scanDiagnostics.DeviceKey;
+        ConfigureTradeLink();
         desk.Hotkeys.ShortcutsChanged += delegate
         {
+            ConfigureTradeLink();
             warnedAboutExpeditionKey = warnedAboutScanKey = false;
             if (vendorWindow != IntPtr.Zero) DismissVendor();
             SetSellerTarget(IntPtr.Zero);
@@ -391,6 +393,11 @@ internal sealed partial class OverlayApp : ApplicationContext
 
     private async void OnShortcut(int id, Keys function, int messageTime, bool recovered, bool captured = false)
     {
+        if (id == TradeArmHotkey)
+        {
+            TradeShortcut(function, messageTime);
+            return;
+        }
         bool vendorScan = id == VendorScanHotkey || id == AlternateVendorHotkey;
         bool sellerStep = id == SellerStepHotkey;
         bool togglePause = id == SellerPauseHotkey;
@@ -876,6 +883,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         StopLootFilter();
 #endif
         foregroundTimer.Dispose();
+        CloseTradeLink();
         copiedTimer.Dispose();
         whisperTimer.Dispose();
         whisperWatcher.SetPath(null);
@@ -1136,7 +1144,7 @@ internal sealed class DeskWindow : Form
         const uint noRepeat = 0x4000;
         if (RegisterHotKey(Handle, id, modifiers | noRepeat, (uint)key)) return true;
         int error = Marshal.GetLastWin32Error();
-        DebugLog.Write("Shortcuts", "Could not register " + (modifiers == 3 ? "Ctrl+Alt+" : modifiers == 2 ? "Ctrl+" : "") + key +
+        DebugLog.Write("Shortcuts", "Could not register " + (modifiers == 6 ? "Ctrl+Shift+" : modifiers == 3 ? "Ctrl+Alt+" : modifiers == 2 ? "Ctrl+" : "") + key +
             ". Windows error " + error + (error == 1409 ? " (shortcut already registered)." : "."));
         return false;
     }

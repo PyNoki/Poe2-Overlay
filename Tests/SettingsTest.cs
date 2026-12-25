@@ -369,6 +369,11 @@ internal static class SettingsTest
             SlotCopyTest.Run();
             SellerKeyInputTest.Run();
             SellerRotationTest.Run();
+            TradePreferencesTest.Run();
+            TradeLinkTest.Run();
+            TradeHudTest.Run();
+            TradeControlsTest.Run();
+            Console.WriteLine("PASS  Local trade connection, preferences, in-game controls and shortcut ownership.");
             Console.WriteLine("PASS  Plain scan key recovery, shortcut diagnostics, fresh slot copies and duplicate prevention.");
             InvalidShortcuts(root);
             Shortcuts();

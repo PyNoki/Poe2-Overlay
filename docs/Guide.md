@@ -93,7 +93,7 @@ The default route matches the stats. To reproduce the desecration, choose the st
 
 ## Game shortcuts
 
-Open **Hotkeys** in the overlay or tray. Changes save immediately. Each function key belongs to one action, including its Ctrl+Alt alternative. If a selection conflicts, the old bindings stay in place. **Restore defaults** resets all five shortcuts and enables plain F6. This guide uses the defaults.
+Open **Hotkeys** in the overlay or tray. Changes save immediately. Each plain function key belongs to one action, including its Ctrl+Alt alternative. If a selection conflicts, the old bindings stay in place. **Restore defaults** resets the shortcuts, enables plain F6 and turns off the browser link. This guide uses the defaults.
 
 - **Stash and rewards** changes the scan key and its Ctrl+Alt alternative together. For example, choosing **F8** enables **F8** and **Ctrl+Alt+F8**. Uncheck **Use F8 without Ctrl+Alt** to keep only the combination.
 - **Verify slot** defaults to **Ctrl+C**. To use a single key, choose a different function key, such as **F9**. While stash, vendor or Ritual prices are visible, hover a slot and press it once. The overlay sends one Ctrl+C to the focused game and looks for fresh item text. You can still use Ctrl+C directly. The extra key is released when the results close.
@@ -102,6 +102,18 @@ Open **Hotkeys** in the overlay or tray. Changes save immediately. Each function
 - **Pause / resume** defaults to **Ctrl+Space** during a [Chat Seller](#chat-seller) rotation. You can assign a free function key or a listed Ctrl+Alt shortcut independently of the paste and send key.
 
 The function key lists cover **F1** through **F11**. With PoE2 focused the overlay can capture the configured plain keys directly. A registered stash scan also has a device and key-state backup. If two overlays use the same key, set one to a different binding.
+
+## Trade browser
+
+This optional panel needs a browser integration that supports the [local trade link](TradeLink.md). The trade website by itself and the Trade Tiers userscript do not supply it.
+
+1. In **Hotkeys → Trade browser**, check **Enable local browser link**. Leave **Arm / disarm** on **Ctrl+Space**, pick another combination, or select **Off** for mouse controls only.
+2. Open the search you want in your browser and choose **Link this tab** in the compatible integration. Allow access to the local app if the browser prompts you. Keep the tab open. To switch searches in another tab, unlink the first one.
+3. Return to PoE2. The panel appears at the top center while the game has focus. **Arm / Disarm** changes the tab's armed state. **Start live / Stop live** controls Live Search separately. The linked tab decides whether arming should also start Live Search or disarming should stop it.
+
+The panel shows the last state reported by the tab, including any cooldown or rate-limit pause. **Updating** means a request is waiting for confirmation. An unanswered request expires without a retry. If the panel disappears, check **Hotkeys** for connection status and **Debug Log** for trade events. Suspended or closed tabs stop reporting. Turn off the link to close the local listener.
+
+If both features use Ctrl+Space, Chat Seller keeps that key during its entire rotation, including while paused. The trade buttons still work. Choose **Ctrl+Shift+Space** for the trade shortcut to use both at once.
 
 ## Debug Log
 

@@ -29,11 +29,14 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | **F5** or **Ctrl+Alt+F5** | Find the vendor search box and open [saved filters](docs/Guide.md#vendor-filters) |
 | **Space** during an enabled [Chat Seller](docs/Guide.md#chat-seller) rotation | Paste a draft, then press again to send after checking the text |
 | **Ctrl+Space** during a Chat Seller rotation | Pause to use Space in game. Press again to resume at the same channel and step. |
+| **Ctrl+Space** with a linked trade tab | Arm or disarm the [trade panel](docs/Guide.md#trade-browser). Chat Seller has priority during a rotation. |
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
 | **Ctrl+V** in the overlay | Paste into **Master Crafter** or the active **Price check** tab. Editable fields retain ordinary paste. |
 
 Open **[Hotkeys](docs/Guide.md#game-shortcuts)** to change the default keys for vendor filters, Chat Seller, stash and reward scans, or slot verification. **Pause / resume** has its own binding. To troubleshoot, repeat the issue with PoE2 focused, then open **[Debug Log](docs/Guide.md#debug-log) → Copy log** before exiting.
+
+The optional **Trade browser** panel needs a [compatible browser integration](docs/TradeLink.md) in one open trade tab. Enable **Hotkeys → Trade browser → Enable local browser link**, link the tab in the browser and return to PoE2. Use **Arm** and **Start live** independently without switching windows. The installer includes the Windows controls only. The separate Trade Tiers script below does not provide this link.
 
 Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. The **Sand timer** shows a large countdown next to the rings and turns red for the final five seconds. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
 
@@ -79,6 +82,7 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 - After opening the planner, each explicit roll paste into Master Crafter replaces the last message in the adjacent `MasterCrafter.Roll.html`. The latest dashboard checks this local file while visible. It ignores messages older than ten minutes. Closing the overlay normally, clearing the item or starting a new session clears the message. **Continue craft** uses local browser storage for the latest parsed selections, values and roll history per league and dataset. Use **Forget** on the resume banner to remove it.
 - **Debug Log** keeps the latest 400 events in memory. You choose whether to copy or save the text. It excludes screenshots, clipboard contents, chat messages, file paths and account names.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
+- The optional trade link listens on `127.0.0.1:47831` only while enabled. One compatible local tab reports its armed state, live status and timer. The overlay can request arm, disarm, start and stop. No listing details, search text, browser credentials or game input are needed by the link.
 - The updater requests public release metadata from GitHub using the app name and version. It sends no settings, screenshots or game credentials. When you choose to update, it checks the selected version, installer size and SHA-256 digest against GitHub's release data. The installer is unsigned.
 
 This is an unofficial community project. Review [Grinding Gear Games’ developer policy](https://www.pathofexile.com/developer/docs/index#policy) before using third-party tools.

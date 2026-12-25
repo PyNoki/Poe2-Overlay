@@ -12,6 +12,13 @@ internal sealed class HotkeysPanel : UserControl
     private readonly ComboBox vendor = Picker("VendorKey", "Vendor filters");
     private readonly ComboBox seller = Picker("SellerKey", "Chat Seller");
     private readonly ComboBox pause = Picker("SellerPauseKey", "Pause or resume Chat Seller");
+    private readonly ComboBox trade = Picker("TradeArmKey", "Arm or disarm the linked trade tab");
+    private readonly CheckBox tradeLink = new CheckBox
+    {
+        Name = "TradeLinkEnabled", Text = "Enable local browser link", AutoSize = true, Anchor = AnchorStyles.Left
+    };
+    private readonly Label tradeHint = Note("TradeHint");
+    private readonly Label tradeStatus = Note("TradeStatus");
     private readonly CheckBox plainScan = new CheckBox
     {
         Name = "PlainScanKey", AutoSize = true, Anchor = AnchorStyles.Left
@@ -51,7 +58,8 @@ internal sealed class HotkeysPanel : UserControl
         restore.Click += delegate
         {
             Apply(OverlayShortcuts.DefaultScan, OverlayShortcuts.DefaultVerify,
-                OverlayShortcuts.DefaultVendor, OverlayShortcuts.DefaultSeller, OverlayShortcuts.DefaultSellerPause, true);
+                OverlayShortcuts.DefaultVendor, OverlayShortcuts.DefaultSeller, OverlayShortcuts.DefaultSellerPause,
+                true, false, OverlayShortcuts.DefaultTradeKey);
         };
         layout.Controls.Add(restore, 2, 0);
         var intro = Note("HotkeysIntro");
@@ -69,6 +77,7 @@ internal sealed class HotkeysPanel : UserControl
         foreach (string key in OverlayShortcuts.VendorKeys) vendor.Items.Add(key);
         foreach (string key in OverlayShortcuts.SellerKeys) seller.Items.Add(key);
         foreach (string key in OverlayShortcuts.SellerPauseKeys) pause.Items.Add(key);
+        foreach (string key in OverlayShortcuts.TradeKeys) trade.Items.Add(key);
 
         AddRow(layout, 2, "Stash and rewards", scan, plainScan);
         AddRow(layout, 3, "Verify slot", verify, verifyHint);
@@ -84,8 +93,17 @@ internal sealed class HotkeysPanel : UserControl
         shortcutHint.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         layout.Controls.Add(shortcutHint, 0, 7);
         layout.SetColumnSpan(shortcutHint, 3);
+        var tradeHeading = Heading("Trade browser");
+        layout.Controls.Add(tradeHeading, 0, 8);
+        layout.SetColumnSpan(tradeHeading, 2);
+        layout.Controls.Add(tradeLink, 2, 8);
+        AddRow(layout, 9, "Arm / disarm", trade, tradeHint);
+        layout.Controls.Add(tradeStatus, 0, 10);
+        layout.SetColumnSpan(tradeStatus, 3);
+        SetTradeStatus("Enable the link, then connect one compatible trade tab in your browser.");
+
         var fixedHeading = Heading("Fixed shortcuts");
-        layout.Controls.Add(fixedHeading, 0, 8);
+        layout.Controls.Add(fixedHeading, 0, 11);
         layout.SetColumnSpan(fixedHeading, 3);
         var reference = new TableLayoutPanel
         {
@@ -100,13 +118,19 @@ internal sealed class HotkeysPanel : UserControl
         AddFixed(reference, "Ctrl+Alt+J", "Retry channel join");
         AddFixed(reference, "Ctrl+Alt+P", "Price copied item");
         AddFixed(reference, "Ctrl+Alt+K", "Skip channel");
-        layout.Controls.Add(reference, 0, 9);
+        layout.Controls.Add(reference, 0, 12);
         layout.SetColumnSpan(reference, 3);
 
         RefreshKeys();
-        foreach (var picker in new[] { scan, verify, vendor, seller, pause })
+        foreach (var picker in new[] { scan, verify, vendor, seller, pause, trade })
             picker.SelectedIndexChanged += ChangeShortcut;
         plainScan.CheckedChanged += ChangeShortcut;
+        tradeLink.CheckedChanged += ChangeShortcut;
+    }
+
+    internal void SetTradeStatus(string message)
+    {
+        if (tradeStatus.Text != message) tradeStatus.Text = message;
     }
 
     private static Label Heading(string text)
@@ -159,6 +183,14 @@ internal sealed class HotkeysPanel : UserControl
             vendor.SelectedItem = settings.VendorKey;
             seller.SelectedItem = settings.SellerKey;
             pause.SelectedItem = settings.SellerPauseKey;
+            tradeLink.Checked = settings.TradeLinkEnabled;
+            trade.Enabled = tradeLink.Checked;
+            trade.SelectedItem = settings.TradeArmKey;
+            tradeHint.Text = !settings.TradeLinkEnabled
+                ? "Link one compatible trade tab to control Live Search in game."
+                : settings.TradeArmKey == settings.SellerPauseKey
+                ? "Chat Seller takes priority during rotations. Pick another key to use both."
+                : "Use the in-game panel to control the linked trade tab.";
             plainScan.Text = "Use " + settings.ScanKey + " without Ctrl+Alt";
             plainScan.Checked = settings.ExpeditionF6;
             verifyHint.Text = settings.VerifyKey == OverlayShortcuts.DefaultVerify
@@ -180,12 +212,14 @@ internal sealed class HotkeysPanel : UserControl
     {
         if (!refreshing)
             Apply((string)scan.SelectedItem, (string)verify.SelectedItem, (string)vendor.SelectedItem,
-                (string)seller.SelectedItem, (string)pause.SelectedItem, plainScan.Checked);
+                (string)seller.SelectedItem, (string)pause.SelectedItem, plainScan.Checked, tradeLink.Checked,
+                (string)trade.SelectedItem);
     }
 
-    private void Apply(string scanKey, string verifyKey, string vendorKey, string sellerKey, string pauseKey, bool allowPlain)
+    private void Apply(string scanKey, string verifyKey, string vendorKey, string sellerKey, string pauseKey,
+        bool allowPlain, bool linkEnabled, string tradeKey)
     {
-        if (scanKey == null || verifyKey == null || vendorKey == null || sellerKey == null || pauseKey == null)
+        if (scanKey == null || verifyKey == null || vendorKey == null || sellerKey == null || pauseKey == null || tradeKey == null)
         {
             RefreshKeys();
             return;
@@ -199,8 +233,11 @@ internal sealed class HotkeysPanel : UserControl
         string oldScan = settings.ScanKey, oldVerify = settings.VerifyKey;
         string oldVendor = settings.VendorKey, oldSeller = settings.SellerKey, oldPause = settings.SellerPauseKey;
         bool oldPlain = settings.ExpeditionF6;
+        string oldTrade = settings.TradeArmKey;
+        bool oldLink = settings.TradeLinkEnabled;
         if (scanKey == oldScan && verifyKey == oldVerify && vendorKey == oldVendor &&
-            sellerKey == oldSeller && pauseKey == oldPause && allowPlain == oldPlain)
+            sellerKey == oldSeller && pauseKey == oldPause && allowPlain == oldPlain &&
+            linkEnabled == oldLink && tradeKey == oldTrade)
         {
             RefreshKeys();
             return;
@@ -211,6 +248,8 @@ internal sealed class HotkeysPanel : UserControl
         settings.SellerKey = sellerKey;
         settings.SellerPauseKey = pauseKey;
         settings.ExpeditionF6 = allowPlain;
+        settings.TradeLinkEnabled = linkEnabled;
+        settings.TradeArmKey = tradeKey;
         if (!save())
         {
             settings.ScanKey = oldScan;
@@ -219,6 +258,8 @@ internal sealed class HotkeysPanel : UserControl
             settings.SellerKey = oldSeller;
             settings.SellerPauseKey = oldPause;
             settings.ExpeditionF6 = oldPlain;
+            settings.TradeLinkEnabled = oldLink;
+            settings.TradeArmKey = oldTrade;
             RefreshKeys("Could not save shortcuts. Your previous keys are still in use.");
             return;
         }

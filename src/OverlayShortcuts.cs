@@ -11,6 +11,7 @@ internal static class OverlayShortcuts
     internal const string DefaultVendor = "F5";
     internal const string DefaultSeller = "Space";
     internal const string DefaultSellerPause = "Ctrl+Space";
+    internal const string DefaultTradeKey = "Ctrl+Space";
     internal const string Combo = "Ctrl+Alt+";
 
     internal static readonly ReadOnlyCollection<Keys> FunctionKeys = Array.AsReadOnly(new[]
@@ -26,6 +27,9 @@ internal static class OverlayShortcuts
         new[] { DefaultSeller }.Concat(VendorKeys).ToArray());
     internal static readonly ReadOnlyCollection<string> SellerPauseKeys = Array.AsReadOnly(
         new[] { DefaultSellerPause }.Concat(VendorKeys).ToArray());
+    internal static readonly ReadOnlyCollection<string> TradeKeys = Array.AsReadOnly(
+        new[] { "Off", DefaultTradeKey, "Ctrl+Shift+Space" }
+            .Concat(FunctionKeys.Select(key => "Ctrl+Shift+" + key)).ToArray());
 
     internal static Keys FunctionKey(string name)
     {
@@ -80,8 +84,14 @@ internal static class OverlayShortcuts
         return choices.FirstOrDefault(s => String.Equals(s, (saved ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? fallback;
     }
 
+    internal static string TradeKey(string value)
+    {
+        return Choice(TradeKeys, value, DefaultTradeKey);
+    }
+
     internal static void Normalize(ShopSettings settings)
     {
+        settings.TradeArmKey = TradeKey(settings.TradeArmKey);
         Keys scan = FunctionKey(settings.ScanKey);
         Keys verify = FunctionKey(settings.VerifyKey);
         settings.ScanKey = scan == Keys.None ? DefaultScan : scan.ToString();
