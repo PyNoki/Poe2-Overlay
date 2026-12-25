@@ -124,13 +124,23 @@ internal static class StashOverlay
             using (var light = new SolidBrush(Ice))
                 g.FillPolygon(light, new[]{new Point(26,17),new Point(30,23),new Point(26,29),new Point(22,23)});
         }
-        RitualOverlay.Text(g,"STASH   /   " + (gems ? "GEMS" : kind.ToUpperInvariant()),43,8,178,29,14,true,Gold);
+        string title = gems ? "GEMS" : kind.ToUpperInvariant();
+        if (kind != "Kalguuran Runes") title = "STASH   /   " + title;
+        RitualOverlay.Text(g,title,43,8,178,29,14,true,Gold);
         RitualOverlay.Text(g,gems ? "VISIBLE SUBTOTAL" : v.Partial ? "FRESH SUBTOTAL" : "ESTIMATED VALUE",203,9,166,28,12,true,v.Partial?Amber:Quiet,true);
         RitualOverlay.Text(g,v.Display,17,44,239,48,v.Display.Length > 12 ? 23:31,true,v.Total.HasValue?Ice:Amber);
         if (v.Divines.HasValue)
             RitualOverlay.Text(g,v.Divines < .01m ? "<0.01 div" : "≈ " + v.Divines.Value.ToString("#,0.##") + " div",
                 252,52,117,36,17,true,Ink,true);
-        string unit = gems ? "gems" : kind == "Runes" ? "runes" : kind == "Essence" ? "essences" : "items";
+        string unit;
+        switch (kind)
+        {
+            case "Gem": unit = "gems"; break;
+            case "Essence": unit = "essences"; break;
+            case "Kalguuran Runes": unit = "runes"; break;
+            case "Runes": case "Idols": case "Soul Cores": unit = kind.ToLowerInvariant(); break;
+            default: unit = "items"; break;
+        }
         RitualOverlay.Text(g,v.Quantity.ToString("N0") + " " + unit + " priced",19,86,178,28,14,false,Quiet);
         RitualOverlay.Text(g,gems ? v.Stacks+" gems in view" : v.Priced.Length+" / "+v.Stacks+" stacks",198,86,171,28,14,false,Quiet,true);
         RitualOverlay.Text(g,v.Stacks==0 ? "No stored items detected" : v.Priced.Length==0 ? "No fresh quotes" :

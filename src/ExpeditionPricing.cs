@@ -135,11 +135,12 @@ internal sealed class ExpeditionPricing
             return null;
         // A named Kalguuran gem can contain "Runes" or "Verisium".
         if (RuneshapeCatalog.IsNamedGem(name)) return "Expedition";
-        // The local catalogue groups both families under Expedition, but
-        // poe.ninja publishes their exchange quotes in two other feeds.
+        // The local catalogue groups these families under Expedition, but
+        // poe.ninja publishes their exchange quotes in separate feeds.
         if (key.EndsWith("saga")) return "Ritual";
         if (key.StartsWith("emergent")) return "Runes";
         string known = RuneshapeCatalog.Category(key);
+        if (known == "Expedition" && key.StartsWith("carved")) return "Idols";
         if (known != null) return known;
         // Named outliers in the exchange catalogue, including runes whose
         // titles have no "rune" suffix. These are categories, never prices.
@@ -212,14 +213,19 @@ internal sealed class ExpeditionPricing
         decimal divisor = (decimal)exalted[0].CurrentPrice;
         var divine = valid.Where(i => String.Equals(i.Text, "Divine Orb", StringComparison.OrdinalIgnoreCase)).ToArray();
         decimal? rate = divine.Length == 1 ? (decimal)divine[0].CurrentPrice / divisor : (decimal?)null;
-        foreach (var group in valid.GroupBy(i => Key(String.IsNullOrWhiteSpace(i.Name) ? i.Text : i.Name)))
+        var byName = valid.ToLookup(i => Key(String.IsNullOrWhiteSpace(i.Name) ? i.Text : i.Name));
+        foreach (var group in byName)
         {
             // Multiple bases or variants with the same display name need a manual check.
             if (group.Count() != 1)
                 continue;
             var item = group.First();
-            Add(String.IsNullOrWhiteSpace(item.Name) ? item.Text : item.Name,
-                (decimal)item.CurrentPrice / divisor, "POE2 Scout", stamp, rate);
+            decimal unit = (decimal)item.CurrentPrice / divisor;
+            Add(String.IsNullOrWhiteSpace(item.Name) ? item.Text : item.Name, unit, "POE2 Scout", stamp, rate);
+            // The renamed rune kept its trade ID (rune-of-acrobatics).
+            // Some Scout snapshots still label it with the pre-1.0 name.
+            if (group.Key == "runeofacrobatics" && !byName.Contains("runeofliberation"))
+                Add("Rune of Liberation", unit, "POE2 Scout", stamp, rate);
         }
     }
 

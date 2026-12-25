@@ -289,6 +289,23 @@ fragments	Simulacrum Splinter
 fragments	Tertiary Calamity Fragment
 fragments	Victorious Fate
 fragments	Weathered Crisis Fragment
+idol	Bear Idol
+idol	Boar Idol
+idol	Cat Idol
+idol	Fox Idol
+idol	Idol of Eeshta
+idol	Idol of Egrin
+idol	Idol of Grold
+idol	Idol of Maxarius
+idol	Idol of Ralakesh
+idol	Idol of Sirrius
+idol	Idol of Thruldana
+idol	Owl Idol
+idol	Ox Idol
+idol	Primate Idol
+idol	Rabbit Idol
+idol	Stag Idol
+idol	Wolf Idol
 incursion	Ancient Infuser
 incursion	Architect's Orb
 incursion	Citaqualotl's Thesis
@@ -378,7 +395,9 @@ lineagesupportgems	Xoph's Pyre
 lineagesupportgems	Zarokh's Refrain
 lineagesupportgems	Zarokh's Revolt
 lineagesupportgems	Zerphi's Infamy
+ritual	Bat Idol
 ritual	Call of the Shadows
+ritual	Hawk Idol
 ritual	Head of the King
 ritual	Idol of Alira
 ritual	Idol of Eramir
@@ -435,10 +454,12 @@ ritual	Omen of the Hunt
 ritual	Omen of the Liege
 ritual	Omen of the Sovereign
 ritual	Omen of Whittling
+ritual	Panther Idol
 ritual	Petition Splinter
 ritual	Raven-Touched Shard
 ritual	Sacred Bloom
 ritual	Snake Idol
+ritual	Stoat Idol
 runes	Adept Rune
 runes	Aldur's Legacy
 runes	Ancient Rune of Animosity
@@ -602,11 +623,11 @@ runes	Rebirth Rune
 runes	Resolve Rune
 runes	Robust Rune
 runes	Rune of Accumulation
-runes	Rune of Acrobatics
 runes	Rune of Confrontation
 runes	Rune of Consistency
 runes	Rune of Culmination
 runes	Rune of Foundations
+runes	Rune of Liberation
 runes	Rune of Reach
 runes	Rune of Renown
 runes	Rune of the Blossom
@@ -739,6 +760,7 @@ vaal	Jiquani's Soul Core of Targeting
 vaal	Jiquani's Soul Core of Thundering
 vaal	Kamasa's Orb of Sacrifice
 vaal	Kopec's Orb of Sacrifice
+vaal	Soul Core of Vizoma
 vaal	Vaal Arcanist's Infuser
 vaal	Vaal Armourer's Infuser
 vaal	Vaal Blacksmith's Infuser

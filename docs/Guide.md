@@ -158,7 +158,12 @@ Choose your league in Poe2 Overlay. Open a supported stash tab in the English ke
 | Ritual | 33 slots for fragments and omens. The scanner ignores the small currency symbols on empty groups. |
 | Essence | 82 fixed positions, including special essences, and four flexible slots |
 | Gems | Visible uncut Skill, Spirit and Support Gems grouped by type and level |
-| Augments | 67 storage positions on the **Runes** page, the first of the five icons |
+| Augments → Runes | 67 storage slots on the first page |
+| Augments → Kalguuran Runes | 61 slots on the second page, including the separate Aldur's Legacy slot at bottom right |
+| Augments → Soul Cores | 48 slots on the third page, including Jiquani's and Atziri's Soul Cores |
+| Augments → Idols | 32 slots on the fourth page, marked with a skull |
+
+On **Augments**, select the page you want to price and press **F6**. Each scan replaces the previous page's estimate. The scanner uses both the icon and its position to tell apart Ancient Runes that share artwork. Dim outlines in empty slots do not count toward the total.
 
 Prices on items cover the whole stack. The card shows the three highest values, the total in Exalted Orbs and a Divine equivalent when a current conversion is available. The scanner skips crafting and upgrade slots. Flexible slots require a recognizable item icon. A **Fresh subtotal** excludes stale quotes, missing prices and uncertain items. Small UI scales and tooltips can interfere with recognition.
 

@@ -109,4 +109,6 @@ To replay the three reference screenshots locally, build with `.\Build.ps1 -Ritu
 
 For the updated storage layouts, run `.\Tests\RitualTest.exe --storage <currency.png> <delirium.png> <catalysts.png> <abyss.png> <omens.png>`. Use full, unobscured pages with at least one recognizable stack apiece. Check the printed native slot names and quantities against each capture. The replay compares ten translated and scaled layouts to each original, prices each unit at one Exalted Orb for the subtotal check, and tests closing the panel and switching tabs. Keep screenshots local.
 
+To replay the Augments pages, run `.\Tests\RitualTest.exe --augments <idols.png> <soul-cores.png> <kalguuran-runes.png>`. The same checks apply across all 11 sizes. Empty pages are valid and should return zero stacks. Check the last rune slot after the gap, the staggered Soul Core rows and the three Idols along the bottom.
+
 To replay the seven-item vendor reference capture, build with `.\Build.ps1 -RitualTest` and run `.\Tests\RitualTest.exe --vendor <screenshot>`. Use `--zen <screenshot>` for the nine-item Moment of Zen capture.

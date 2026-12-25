@@ -22,6 +22,7 @@ internal static class StashMarketTest
 
     internal static void Run()
     {
+        Augments();
         Stack("Breachstone", 1, "Breach");
         Stack("Breach Splinter", 1, "Breach");
         Stack("Breachlord Sac", 1, "Fragments");
@@ -72,5 +73,43 @@ internal static class StashMarketTest
         Check(subtotal.Priced.Length == 7 && subtotal.Total == 50.25m && subtotal.Quantity == 36 &&
             subtotal.Stale == 1 && subtotal.Missing == 1 && subtotal.Verify == 1,
             "Fresh subtotal, quantities or missing stack counts.");
+    }
+
+    private static void Augments()
+    {
+        // Page names and Scout categories do not necessarily match the
+        // exchange feed. Check both recognized and clipboard-only names.
+        foreach (string kind in new[] { "Idols", "Soul Cores", "Kalguuran Runes" })
+        {
+            int count = SpecialStashCatalog.Count(kind);
+            Check(count > 0, "Empty catalogue for " + kind);
+            string feed = kind == "Idols" ? "Idols" : kind == "Soul Cores" ? "SoulCores" : "Runes";
+            for (int i = 0; i < count; i++)
+                Stack(SpecialStashCatalog.NameAt(i, kind), 1, feed);
+        }
+        Stack("Carved Majesty", 1, "Idols");
+        Stack("Jiquani's Thesis", 1, "SoulCores");
+        Stack("Vaal Arcanist's Infuser", 1, "Currency");
+        Stack("Core Destabiliser", 1, "Currency");
+
+        var rows = new[] {
+            Stack("Bear Idol", 7, "Idols"),
+            Stack("Soul Core of Vizoma", 2, "SoulCores"),
+            Stack("Rune of Liberation", 1, "Runes")
+        };
+        var stamp = MarketStamp.Read(new NameValueCollection { { "Age", "0" } }, DateTime.UtcNow);
+        var unit = new MarketItem { Text = "Exalted Orb", CurrentPrice = 2 };
+        var legacy = new MarketItem { Text = "Rune of Acrobatics", CurrentPrice = 6 };
+        var market = new ExpeditionPricing("Test", rows);
+        market.AddScout(new[] { unit, legacy, new MarketItem { Text = "Bear Idol", CurrentPrice = 4 } }, stamp);
+        market.Add("Soul Core of Vizoma", 1.5m, "poe.ninja", stamp);
+        var results = market.Evaluate();
+        var subtotal = new StashValue(results);
+        Check(results[0].Total == 14m && results[1].Total == 3m && results[2].Total == 3m &&
+            results[2].Name == "Rune of Liberation" && subtotal.Quantity == 10 && subtotal.Total == 20m,
+            "Augment stack values or renamed rune");
+        market = new ExpeditionPricing("Test", rows);
+        market.AddScout(new[] { unit, legacy, new MarketItem { Text = "Rune of Liberation", CurrentPrice = 8 } }, stamp);
+        Check(market.Evaluate()[2].Total == 4m, "Legacy Scout name displaced the current rune quote");
     }
 }

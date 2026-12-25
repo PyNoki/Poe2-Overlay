@@ -10,7 +10,7 @@ Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, s
 2. Use PoE2 in **Windowed** or **Windowed Fullscreen** with the English keyboard and mouse interface. Confirm your league under **Price check**.
 3. With PoE2 focused, press **F6** over a pile of visible loot, an open stash or a reward grid. Check the results under **Rewards**.
 
-For [stash values](docs/Guide.md#stash-values), press **F6** on each visible page. The scanner supports Currency, Delirium, Breach Catalysts, Abyss, Ritual Omens, Essence, uncut Gems and Runes. Hover a stack marked for verification and press **Ctrl+C** to check its identity and count.
+For [stash values](docs/Guide.md#stash-values), press **F6** on each visible page. The scanner supports Currency, Delirium, Breach Catalysts, Abyss, Ritual Omens, Essence and uncut Gems. On the Augments tab, scan **Runes**, **Kalguuran Runes**, **Soul Cores** and **Idols** separately. Hover a stack marked for verification and press **Ctrl+C** to check its identity and count.
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
 

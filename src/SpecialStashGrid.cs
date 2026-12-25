@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 
 // These tabs have different artwork and fixed storage positions, but share
-// a row of small framed slots near the bottom. Fit the pitch there, then
+// a wide row of framed slots near the bottom. Fit the pitch there, then
 // require the other rows to match before using their positions as identities.
 internal static class SpecialStashGrid
 {
@@ -11,19 +11,26 @@ internal static class SpecialStashGrid
     {
         internal readonly string Kind;
         internal readonly Point Panel;
-        internal readonly int BottomCount;
+        internal readonly int AnchorCount, TrailingSlots;
         internal readonly List<Rectangle> Slots = new List<Rectangle>();
+        internal readonly List<Rectangle> Gaps = new List<Rectangle>();
 
-        internal Layout(string kind, int x, int y, int bottomCount)
+        internal Layout(string kind, int x, int y, int anchorCount, int trailingSlots = 0)
         {
             Kind = kind;
             Panel = new Point(x, y);
-            BottomCount = bottomCount;
+            AnchorCount = anchorCount;
+            TrailingSlots = trailingSlots;
         }
 
         internal void Row(int y, params int[] columns)
         {
             foreach (int x in columns) Slots.Add(new Rectangle(x - 38, y - 38, 76, 76));
+        }
+
+        internal void Gap(int y, params int[] columns)
+        {
+            foreach (int x in columns) Gaps.Add(new Rectangle(x - 38, y - 38, 76, 76));
         }
     }
 
@@ -58,6 +65,7 @@ internal static class SpecialStashGrid
         abyss.Row(611, 314, 397, 480);
         abyss.Row(694, 397);
         abyss.Row(819, 106, 189, 273, 356, 439, 523, 606, 689);
+        abyss.Gap(235, 106, 189, 273, 523, 606, 689);
 
         var omens = new Layout("Omens", 12, 117, 7);
         omens.Row(187, 285);
@@ -70,11 +78,41 @@ internal static class SpecialStashGrid
         omens.Row(723, 187, 264);
         omens.Row(850, 165, 242, 319, 429, 506, 582, 659);
 
+        // Use the wider rows above the short final groups for a more
+        // precise scale. The subtab buttons may be outside the capture.
+        var idols = new Layout("Idols", 8, 35, 7, 3);
+        idols.Row(196, 112, 197, 282, 367, 452, 537, 622, 707);
+        foreach (int y in new[] { 298, 443, 587 })
+            idols.Row(y, 154, 239, 324, 409, 494, 579, 664);
+        idols.Row(732, 324, 409, 494);
+
+        var cores = new Layout("Soul Cores", -8, 1, 7, 10);
+        foreach (int y in new[] { 145, 230, 341 })
+            cores.Row(y, 96, 181, 266, 351, 436, 521, 606, 691);
+        foreach (int y in new[] { 426, 537 })
+            cores.Row(y, 138, 223, 308, 393, 478, 563, 648);
+        cores.Row(622, 181, 266, 351, 436, 521, 606);
+        cores.Row(732, 266, 351, 436, 521);
+
+        var kalguuran = new Layout("Kalguuran Runes", 2, -60, 8);
+        int[] full = { 63, 148, 233, 318, 403, 488, 573, 658, 743 };
+        kalguuran.Row(71, full);
+        kalguuran.Row(156, 63, 148, 233, 318, 403, 488, 616, 701);
+        kalguuran.Row(250, full);
+        kalguuran.Row(335, 63, 148, 233, 318, 403, 488, 573);
+        kalguuran.Row(420, full);
+        kalguuran.Row(505, 63, 148, 233, 318);
+        kalguuran.Gap(505, 403, 488, 573, 658, 743);
+        kalguuran.Row(598, 148, 233, 318, 403, 488, 573, 658);
+        // Aldur's Legacy sits one slot beyond the seven adjacent frames.
+        kalguuran.Row(684, 63, 148, 233, 318, 403, 488, 573, 743);
+        kalguuran.Gap(684, 658);
+
         // The textured Currency background can merge the old upper-row
         // anchors. Its free-storage row remains distinct.
         var currency = new Layout("Currency", 29, 87, 7);
         foreach (Point slot in ExtraStashGrid.Currency) currency.Row(slot.Y, slot.X);
-        return new[] { deli, breach, abyss, omens, currency };
+        return new[] { deli, breach, abyss, omens, currency, idols, cores, kalguuran };
     }
 
     private static readonly Layout[] Tabs = Layouts();
@@ -108,15 +146,16 @@ internal static class SpecialStashGrid
             for (int b = a + 3; b < count; b++)
             {
                 double span = centers[b] - centers[a];
-                if (span > lengths[a] * 10) break;
+                if (span > lengths[a] * 12) break;
                 if (span < 120 || Math.Abs(lengths[b] - lengths[a]) > 5 || lengths[a] > span * .23)
                     continue;
                 // Allow a pointer to cover either end of the anchor row.
                 foreach (Layout tab in Tabs)
                 for (int missing = 0; missing <= 2; missing++)
                 {
-                    int first = tab.Slots.Count - tab.BottomCount + (missing == 1 ? 1 : 0);
-                    int last = tab.Slots.Count - 1 - (missing == 2 ? 1 : 0);
+                    int end = tab.Slots.Count - tab.TrailingSlots;
+                    int first = end - tab.AnchorCount + (missing == 1 ? 1 : 0);
+                    int last = end - 1 - (missing == 2 ? 1 : 0);
                     Rectangle start = tab.Slots[first];
                     double scale = span / (tab.Slots[last].X - start.X);
                     // At low resolution the lower edge may disappear. Require
@@ -216,23 +255,31 @@ internal static class SpecialStashGrid
         return Math.Abs(offset) <= 1 ? left : left + offset;
     }
 
-    // A uniform inventory grid may supply horizontal edges at the right
-    // heights, but its columns do not follow the staggered storage pattern.
+    // At low resolution a uniform inventory grid can fit even the staggered
+    // rows. Reject it if frames continue through a known gap.
     private static bool ConfirmSides(byte[] bronze, int width, Layout tab, double left, double top, double scale)
+    {
+        int hits = CountSides(bronze, width, tab.Slots, left, top, scale);
+        if (hits * 4 < tab.Slots.Count * 3) return false;
+        int extra = CountSides(bronze, width, tab.Gaps, left, top, scale);
+        return extra >= 0 && extra * 2 <= tab.Gaps.Count;
+    }
+
+    private static int CountSides(byte[] bronze, int width, List<Rectangle> slots, double left, double top, double scale)
     {
         int hits = 0, radius = 2 + (int)Math.Round(2 * scale);
         int step = (int)Math.Round(14 * scale) * width;
-        foreach (Rectangle r in tab.Slots)
+        foreach (Rectangle r in slots)
         {
             int y = (int)Math.Round(top + (r.Top + r.Height / 2) * scale);
             int a = (int)Math.Floor(left + (r.Left + 2.5) * scale);
             int b = (int)Math.Floor(left + (r.Right - 2.5) * scale);
             if (a < radius || b + radius >= width || left + r.Left * scale < 0 || left + r.Right * scale > width)
-                return false;
+                return -1;
             if (Rim(bronze, y * width + a, step, radius, 1) >= 20 &&
                 Rim(bronze, y * width + b, step, radius, 1) >= 20) hits++;
         }
-        return hits * 4 >= tab.Slots.Count * 3;
+        return hits;
     }
 
     private static StashGrid Fit(Layout tab, double left, double top, double scale, int width, int height)

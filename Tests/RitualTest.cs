@@ -831,8 +831,8 @@ internal static class RitualTest
             {
                 using (var source = new Bitmap(args[1])) VendorScreenshot(source);
             }
-            else if (args.Length > 0 && args[0] == "--storage")
-                SpecialStashTest.Replay(args.Skip(1).ToArray());
+            else if (args.Length > 0 && (args[0] == "--storage" || args[0] == "--augments"))
+                SpecialStashTest.Replay(args.Skip(1).ToArray(), args[0] == "--augments");
             else if (args.Length > 0 && args[0] == "--tabs")
             {
                 Check(args.Length==4, "Usage: --tabs currency.png essence.png gems.png");

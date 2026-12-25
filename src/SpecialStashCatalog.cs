@@ -61,7 +61,7 @@ internal static class SpecialStashCatalog
             case "Catalysts": return Catalysts;
             case "Abyss": return Abyss;
             case "Omens": return Omens;
-            default: return null;
+            default: return AugmentStashCatalog.Slots(kind);
         }
     }
 
@@ -88,7 +88,7 @@ internal static class SpecialStashCatalog
             case "Catalysts": return index < 3 ? "fragments" : "breach";
             case "Abyss": return index == 0 ? "fragments" : index < 13 ? "abyss" : "ritual";
             case "Omens": return index == 0 ? "fragments" : "ritual";
-            default: return null;
+            default: return AugmentStashCatalog.CategoryAt(index, kind);
         }
     }
 

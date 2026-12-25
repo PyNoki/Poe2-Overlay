@@ -238,7 +238,12 @@ internal sealed class RitualItem
                 if (ritual == "raventouchedshard") return "SoulCores";
                 if (ritual.StartsWith("idolof") || ritual.EndsWith("idol")) return "Idols";
                 return "Ritual";
-            case "currency": case "incursion": case "vaal": return "Currency";
+            case "ultimatum": return "SoulCores";
+            case "vaal": return Name != null && Name.IndexOf("Soul Core of ", StringComparison.OrdinalIgnoreCase) >= 0
+                ? "SoulCores" : "Currency";
+            case "incursion": return Name != null && Name.EndsWith(" Thesis", StringComparison.OrdinalIgnoreCase)
+                ? "SoulCores" : "Currency";
+            case "currency": return "Currency";
             case "essences": return "Essences";
             case "fragments":
                 string fragment = ExpeditionPricing.Key(Name);

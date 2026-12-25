@@ -7,8 +7,10 @@ using System.Linq;
 
 internal static class SpecialStashTest
 {
-    private static readonly string[] Kinds = { "Currency", "Delirium", "Catalysts", "Abyss", "Omens" };
-    private static readonly int[] Counts = { 51, 29, 29, 21, 33 };
+    private static readonly string[] Kinds = {
+        "Currency", "Delirium", "Catalysts", "Abyss", "Omens", "Idols", "Soul Cores", "Kalguuran Runes"
+    };
+    private static readonly int[] Counts = { 51, 29, 29, 21, 33, 32, 48, 61 };
 
     private static void Check(bool valid, string message)
     {
@@ -21,6 +23,8 @@ internal static class SpecialStashTest
         {
             string kind = Kinds[i];
             Check(SpecialStashCatalog.Count(kind) == Counts[i], kind + " slot count");
+            Check(Enumerable.Range(0, Counts[i]).Select(j => StashReader.NameAt(j, kind)).Distinct().Count() ==
+                Counts[i], kind + " duplicate slot name");
             for (int j = 0; j < Counts[i]; j++)
             {
                 string name = StashReader.NameAt(j, kind);
@@ -33,8 +37,15 @@ internal static class SpecialStashTest
             StashReader.NameAt(13,"Delirium") == "Ancient Diluted Liquid Ire" &&
             StashReader.NameAt(4,"Catalysts") == "Neural Catalyst" &&
             StashReader.NameAt(17,"Catalysts") == "Refined Neural Catalyst" &&
-            StashReader.NameAt(8,"Omens") == "Omen of Greater Exaltation", "Fixed tiers or page order");
+            StashReader.NameAt(8,"Omens") == "Omen of Greater Exaltation" &&
+            StashReader.NameAt(8,"Idols") == "Stag Idol" &&
+            StashReader.NameAt(28,"Idols") == "Idol of Silk" &&
+            StashReader.NameAt(15,"Soul Cores") == "Soul Core of Vizoma" &&
+            StashReader.NameAt(47,"Soul Cores") == "Atziri's Soul Core of Inoculation" &&
+            StashReader.NameAt(15,"Kalguuran Runes") == "Warding Rune of Bodyguards" &&
+            StashReader.NameAt(35,"Kalguuran Runes") == "Rune of Liberation", "Fixed tiers or page order");
         Geometry();
+        AugmentGeometry();
         VerifyCopy();
         Console.WriteLine("PASS  Storage frames, fixed tiers, empty slots, copy verification and market feeds.");
     }
@@ -85,6 +96,54 @@ internal static class SpecialStashTest
         }
     }
 
+    private static void AugmentGeometry()
+    {
+        using (var frame = new Bitmap(1240,1140))
+        using (var g = Graphics.FromImage(frame))
+        using (var rim = new Pen(Color.FromArgb(140,126,106), 2))
+        {
+            // An inventory grid can mimic the long rows on a small UI.
+            for (int y=22; y<1040; y+=85)
+            for (int x=92; x<1110; x+=85)
+                g.DrawRectangle(rim,x,y,72,72);
+            using (var small = new Bitmap(620,570,PixelFormat.Format24bppRgb))
+            using (var scaled = Graphics.FromImage(small))
+            {
+                scaled.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                scaled.PixelOffsetMode = PixelOffsetMode.Half;
+                scaled.DrawImage(frame,new Rectangle(Point.Empty,small.Size));
+                Check(ExtraStashGrid.Find(small)==null,"Downscaled inventory mistaken for fixed storage");
+            }
+
+            // Draw offset rows with dim, unoccupied placeholders. Check every
+            // projected cell, especially the split rows and short final groups.
+            g.TranslateTransform(107,58);
+            Action<string, int[][]> page = (kind, rows) => {
+                g.Clear(Color.Black);
+                var centers = new System.Collections.Generic.List<Point>();
+                foreach (var row in rows)
+                for (int j=0; j<row[2]; j++)
+                {
+                    int x = row[0]+85*j, y = row[1];
+                    centers.Add(new Point(x+107,y+58));
+                    g.DrawRectangle(rim,x-35,y-36,70,71);
+                    g.FillRectangle(Brushes.DarkSlateGray,x-7,y-7,14,14);
+                }
+                var grid = ExtraStashGrid.Find(frame);
+                Check(grid!=null && grid.Kind==kind && grid.Cells.Length==centers.Count &&
+                    grid.Cells.Select((cell,i)=>cell.Contains(centers[i])).All(v=>v),kind+" slot positions");
+                Check(StashReader.Read(frame,grid).Length==0,kind+" phantom stacks");
+            };
+            page("Idols",new[] { new[]{112,196,8},new[]{154,298,7},new[]{154,443,7},
+                new[]{154,587,7},new[]{324,732,3} });
+            page("Soul Cores",new[] { new[]{96,145,8},new[]{96,230,8},new[]{96,341,8},
+                new[]{138,426,7},new[]{138,537,7},new[]{181,622,6},new[]{266,732,4} });
+            page("Kalguuran Runes",new[] { new[]{63,71,9},new[]{63,156,6},new[]{616,156,2},
+                new[]{63,250,9},new[]{63,335,7},new[]{63,420,9},new[]{63,505,4},
+                new[]{148,598,7},new[]{63,684,7},new[]{743,684,1} });
+        }
+    }
+
     private static void VerifyCopy()
     {
         var grid = new StashGrid { Kind = "Abyss", Cells = new Rectangle[21] };
@@ -108,17 +167,28 @@ internal static class SpecialStashTest
             replaced[0].Ritual.Category == "abyss" && replaced[0].Ritual.Confirmed &&
             StashReader.ExpectedCopyName(grid, new ExpeditionPricing("Example", replaced).Evaluate(), slot) == null,
             "Copy duplicated a slot or lost the confirmed tier");
+
+        // These two Ancient Runes use the same icon but have different prices.
+        grid = new StashGrid { Kind="Kalguuran Runes", Cells=new Rectangle[61] };
+        grid.Cells[17] = slot;
+        Check(Poe2ClipboardItem.TryParse(header+"Ancient Rune of Extraction"+count,out copy) &&
+            StashReader.ApplyCopy(grid,scan,slot.Location,copy)==null,"Shared icon allowed the wrong rune");
+        Check(Poe2ClipboardItem.TryParse(header+"Ancient Rune of Splinters"+count,out copy) &&
+            StashReader.ApplyCopy(grid,scan,slot.Location,copy).Single().Ritual.Quantity==12,
+            "Correct shared-icon rune rejected");
     }
 
     // Optional private captures. Check complete slot identities, quantities,
     // rendering and tab dismissal against each native scan at other UI sizes.
-    internal static void Replay(string[] paths)
+    internal static void Replay(string[] paths, bool augments)
     {
-        Check(paths.Length == Kinds.Length, "Expected Currency, Delirium, Catalysts, Abyss and Omens captures");
-        for (int i=0; i<paths.Length; i++)
-        using (var source = new Bitmap(paths[i]))
-        using (var other = new Bitmap(paths[(i+1)%paths.Length]))
+        Check(paths.Length == (augments ? 3 : 5), augments ? "Expected Idols, Soul Cores and Kalguuran Runes captures" :
+            "Expected Currency, Delirium, Catalysts, Abyss and Omens captures");
+        for (int p=0; p<paths.Length; p++)
+        using (var source = new Bitmap(paths[p]))
+        using (var other = new Bitmap(paths[(p+1)%paths.Length]))
         {
+            int i = p + (augments ? 5 : 0);
             string[] baseline = null;
             foreach (double scale in new[]{1, .72, .75, .8, .81, .94, 1.065, 1.0667, 1.25, 1.5, 1.6})
             {
@@ -138,7 +208,8 @@ internal static class SpecialStashTest
                     var grid = StashGrid.FindAnyAsync(frame).GetAwaiter().GetResult();
                     Check(grid != null && grid.Kind==Kinds[i] && grid.Cells.Length==Counts[i], label+" grid");
                     var rows = StashReader.Read(frame, grid);
-                    Check(rows.Length>0 && rows.All(r=>!r.Ritual.Verify && r.Ritual.Quantity>0), label+" uncertain stacks");
+                    Check((augments || rows.Length>0) && rows.All(r=>!r.Ritual.Verify && r.Ritual.Quantity>0),
+                        label+" uncertain stacks "+String.Join(", ",rows.Where(r=>r.Ritual.Verify).Select(r=>r.Ritual.Slot)));
                     var stacks = rows.Select(r=>r.Ritual.Slot+" "+r.Ritual.Name+" x"+r.Ritual.Quantity).ToArray();
                     if (native)
                     {
