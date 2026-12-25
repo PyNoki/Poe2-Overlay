@@ -12,20 +12,29 @@ internal static class TradePreferencesTest
     internal static void Run()
     {
         var settings = ShopSettings.CreateDefault();
-        Check(!settings.TradeLinkEnabled && settings.TradeArmKey == "Ctrl+Space", "Trade link must be opt-in.");
+        Check(!settings.TradeLinkEnabled && settings.ShowTradePanel && !settings.TradePanelActive &&
+            settings.TradeArmKey == "Ctrl+Space",
+            "The trade link must be opt-in and show the panel when enabled.");
         string path = Path.GetTempFileName();
         try
         {
             File.WriteAllText(path, "<ShopSettings><SellerPauseKey>F8</SellerPauseKey></ShopSettings>");
             settings = ShopSettings.Load(path);
-            Check(!settings.TradeLinkEnabled && settings.TradeArmKey == "Ctrl+Space" && settings.SellerPauseKey == "F8",
+            Check(!settings.TradeLinkEnabled && settings.ShowTradePanel && settings.TradeArmKey == "Ctrl+Space" &&
+                settings.SellerPauseKey == "F8",
                 "Migration must preserve Chat Seller without enabling the link.");
-            settings.TradeLinkEnabled = true;
-            settings.TradeArmKey = " ctrl+shift+f11 ";
+            File.WriteAllText(path, "<ShopSettings><TradeLinkEnabled>true</TradeLinkEnabled>" +
+                "<TradeArmKey> ctrl+shift+f11 </TradeArmKey><SellerPauseKey>F8</SellerPauseKey></ShopSettings>");
+            settings = ShopSettings.Load(path);
+            Check(settings.TradeLinkEnabled && settings.ShowTradePanel && settings.TradePanelActive &&
+                settings.TradeArmKey == "Ctrl+Shift+F11",
+                "Existing linked profiles must keep the panel visible after upgrading.");
+            settings.ShowTradePanel = false;
             settings.Save(path);
             var saved = ShopSettings.Load(path);
-            Check(saved.TradeLinkEnabled && saved.TradeArmKey == "Ctrl+Shift+F11" && saved.SellerPauseKey == "F8",
-                "Trade link setting or shortcut failed to round trip.");
+            Check(saved.TradeLinkEnabled && !saved.ShowTradePanel && !saved.TradePanelActive &&
+                saved.TradeArmKey == "Ctrl+Shift+F11" && saved.SellerPauseKey == "F8",
+                "Hidden trade panel or shortcuts failed to round trip.");
         }
         finally { File.Delete(path); }
         foreach (string invalid in new[] { null, "", "Space", "F5", "Ctrl+Alt+J", "Ctrl+Shift+F12", "Ctrl+Shift+P" })
@@ -38,16 +47,17 @@ internal static class TradePreferencesTest
         {
             panel.ShortcutsChanged += delegate { changes++; };
             var link = (CheckBox)panel.Controls.Find("TradeLinkEnabled", true)[0];
+            var show = (CheckBox)panel.Controls.Find("ShowTradePanel", true)[0];
             var key = (ComboBox)panel.Controls.Find("TradeArmKey", true)[0];
             var hint = panel.Controls.Find("TradeHint", true)[0];
             var reset = (Button)panel.Controls.Find("RestoreDefaults", true)[0];
-            Check(!link.Checked && !key.Enabled && (string)key.SelectedItem == "Ctrl+Space" &&
+            Check(!link.Checked && show.Checked && !show.Enabled && !key.Enabled && (string)key.SelectedItem == "Ctrl+Space" &&
                 key.DropDownStyle == ComboBoxStyle.DropDownList && key.Items.Count == 14 &&
                 key.Items.Contains("Off") && key.Items.Contains("Ctrl+Shift+Space"), "Trade shortcut defaults.");
             foreach (Keys function in OverlayShortcuts.FunctionKeys)
                 Check(key.Items.Contains("Ctrl+Shift+" + function), "Missing trade shortcut for " + function);
             link.Checked = true;
-            Check(changes == 1 && settings.TradeLinkEnabled && key.Enabled && hint.Text.Contains("Chat Seller") &&
+            Check(changes == 1 && settings.TradeLinkEnabled && show.Enabled && key.Enabled && hint.Text.Contains("Chat Seller") &&
                 settings.SellerPauseKey == "Ctrl+Space", "Show priority without changing Chat Seller.");
             panel.SetTradeStatus("Connected");
             key.SelectedItem = "Off";
@@ -61,9 +71,31 @@ internal static class TradePreferencesTest
             Check(changes == 2 && settings.TradeLinkEnabled && link.Checked && settings.TradeArmKey == "Off" &&
                 (string)key.SelectedItem == "Off", "Trade settings must roll back failed saves.");
             canSave = true;
+            key.SelectedItem = "Ctrl+Shift+F7";
+            show.Checked = false;
+            Check(changes == 4 && !settings.ShowTradePanel && settings.TradeLinkEnabled && link.Checked &&
+                !settings.TradePanelActive && !key.Enabled && settings.TradeArmKey == "Ctrl+Shift+F7",
+                "Hiding the panel must pause the link and preserve the selected shortcut.");
+            link.Checked = false;
+            Check(changes == 5 && !show.Enabled && !show.Checked && !settings.ShowTradePanel && !settings.TradePanelActive,
+                "Disabling the link lost the saved visibility preference.");
+            link.Checked = true;
+            Check(changes == 6 && show.Enabled && !show.Checked && !settings.TradePanelActive &&
+                !key.Enabled && settings.TradeArmKey == "Ctrl+Shift+F7",
+                "Re-enabling the link must remember a hidden panel.");
+            canSave = false;
+            show.Checked = true;
+            Check(changes == 6 && !settings.ShowTradePanel && !show.Checked && !key.Enabled && settings.TradeLinkEnabled &&
+                settings.TradeArmKey == "Ctrl+Shift+F7", "Failed panel save must roll back without notifying listeners.");
+            canSave = true;
+            show.Checked = true;
+            Check(changes == 7 && settings.ShowTradePanel && settings.TradePanelActive && key.Enabled &&
+                (string)key.SelectedItem == "Ctrl+Shift+F7", "Showing the panel must restore its previous shortcut.");
+            show.Checked = false;
             reset.PerformClick();
-            Check(changes == 3 && !settings.TradeLinkEnabled && !link.Checked && !key.Enabled &&
-                settings.TradeArmKey == "Ctrl+Space", "Restore defaults must also turn off the trade link.");
+            Check(changes == 9 && !settings.TradeLinkEnabled && !link.Checked && !key.Enabled && settings.ShowTradePanel &&
+                show.Checked && !show.Enabled && settings.TradeArmKey == "Ctrl+Space",
+                "Restore defaults must turn off the link and reset panel visibility.");
         }
     }
 }

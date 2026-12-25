@@ -35,6 +35,8 @@ public sealed class ShopSettings
     public string SellerKey { get; set; }
     public string SellerPauseKey { get; set; }
     public bool TradeLinkEnabled { get; set; }
+    public bool ShowTradePanel { get; set; }
+    internal bool TradePanelActive { get { return TradeLinkEnabled && ShowTradePanel; } }
     public string TradeArmKey { get; set; }
     public bool ExpeditionTradeGems { get; set; }
     public decimal RitualHighlightEx { get; set; }
@@ -54,6 +56,7 @@ public sealed class ShopSettings
         VendorKey = OverlayShortcuts.DefaultVendor;
         SellerKey = OverlayShortcuts.DefaultSeller;
         SellerPauseKey = OverlayShortcuts.DefaultSellerPause;
+        ShowTradePanel = true;
         TradeArmKey = OverlayShortcuts.DefaultTradeKey;
         ExpeditionTradeGems = true;
         RitualHighlightEx = 5m;

@@ -66,14 +66,18 @@ internal sealed partial class OverlayApp
 
     private void ConfigureTradeLink()
     {
-        ReleaseTradeKey();
-        tradeBinding = OverlayShortcuts.TradeKey(settings.TradeArmKey);
-        if (!settings.TradeLinkEnabled)
+        // Hiding the panel is a full pause. Keep the saved binding, but no
+        // listener, game window or shortcut may outlive an active panel.
+        if (!settings.TradePanelActive)
         {
             if (tradeLink != null) CloseTradeLink();
-            SetTradeStatus("Off. No local connection is open.");
+            SetTradeStatus(settings.TradeLinkEnabled
+                ? "Paused. Browser link closed and trade shortcut released."
+                : "Off. No local connection is open.");
             return;
         }
+        ReleaseTradeKey();
+        tradeBinding = OverlayShortcuts.TradeKey(settings.TradeArmKey);
         if (tradeLink != null) return;
         tradeLink = new TradeLink();
         try { tradeLink.Start(); }

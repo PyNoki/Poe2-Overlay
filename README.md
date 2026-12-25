@@ -38,6 +38,8 @@ Open **[Hotkeys](docs/Guide.md#game-shortcuts)** to change the default keys for 
 
 The optional **Trade browser** panel needs a [compatible browser integration](docs/TradeLink.md) in one open trade tab. Enable **Hotkeys → Trade browser → Enable local browser link**, link the tab in the browser and return to PoE2. Use **Arm** and **Start live** independently without switching windows. The installer includes the Windows controls only. The separate Trade Tiers script below does not provide this link.
 
+To take a break, uncheck **Show in-game trade panel** under the link setting. This closes the local connection and releases the trade shortcut. Check it again to resume with the same key. The browser keeps its own Arm and Live Search states.
+
 Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. The **Sand timer** shows a large countdown next to the rings and turns red for the final five seconds. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
 
 See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallback shortcuts. Check results before trading. Text recognition can miss items and market estimates can be stale.
