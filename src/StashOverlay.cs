@@ -25,30 +25,44 @@ internal static class StashOverlay
         float scale = grid.Width / (gems ? 724f : 801f);
         const int width = 388;
         int height = 207 + Math.Min(3,highlights.Length) * 32;
-        int x = grid.Right + (int)(scale * 306);
-        if (x + (width + 8) * scale > client.Width) x = grid.Right + (int)(scale * 16);
-        if (x + (width + 8) * scale > client.Width) x = grid.Right - (int)((width + 12) * scale);
-        int y = Math.Min(grid.Top + (int)(scale * 85), client.Height - (int)((height + 12) * scale));
-        var card = new Rectangle(x,y,(int)Math.Ceiling(width * scale),(int)Math.Ceiling(height * scale));
+        // The summary has room to use the screen's scale even when the
+        // player has shrunk the stash. Keep the slot markers on the grid.
+        float cardScale = Math.Max(scale, Math.Max(1f, client.Height / 1080f));
+        int gap = (int)Math.Ceiling(16 * scale);
+        float beside = (client.Width - grid.Right - gap - 8) / (float)width;
+        if (beside >= .8f) cardScale = Math.Min(cardScale, beside);
+        cardScale = Math.Min(cardScale, Math.Min(client.Width / (width + 12f), client.Height / (height + 12f)));
+        int w = (int)Math.Ceiling(width * cardScale), h = (int)Math.Ceiling(height * cardScale);
+        int x = Math.Min(grid.Right + (int)(scale * 306), client.Width - w - 8);
+        int y = Math.Min(grid.Top + (int)(scale * 85), client.Height - h - 8);
+        if (x < grid.Right + gap)
+        {
+            if (grid.Bottom + gap + h + 8 <= client.Height) y = grid.Bottom + gap;
+            else if (grid.Top >= h + gap + 8) y = grid.Top - h - gap;
+        }
+        var card = new Rectangle(Math.Max(0,x), Math.Max(0,y), w, h);
+        bool compact = scale < .82f;
         frame = Rectangle.Union(card, grid);
         frame.Inflate(6,6);
         frame.Intersect(new Rectangle(Point.Empty, client));
         var layer = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(layer))
-        using (var font = new Font("Segoe UI", 12.5f * scale, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var small = new Font("Segoe UI", 10.5f * scale, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center,
-            FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+        using (var font = new Font("Segoe UI", Math.Max(11, 13 * scale), FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var marker = new Font("Segoe UI", 13, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var centered = StringFormat.GenericTypographic)
         {
+            centered.Alignment = centered.LineAlignment = StringAlignment.Center;
+            centered.FormatFlags |= StringFormatFlags.NoWrap;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.TranslateTransform(-frame.X, -frame.Y);
             if (gems) DrawLevels(g,stash,rows,scale);
             foreach (var r in rows)
             {
-                if (gems && r.Total.HasValue && !r.Stale) continue;
+                if (r.Row.Bounds.IsEmpty || (gems && r.Total.HasValue && !r.Stale)) continue;
                 bool check = r.Row.Ritual.Verify;
-                string label = check ? verifyKey : r.Stale ? "STALE" : r.Total.HasValue ? RitualOverlay.Format(r,true) : "No price";
+                string label = check ? (compact ? "?" : verifyKey) : r.Stale ? "STALE" :
+                    r.Total.HasValue ? RitualOverlay.Format(r,true) : "No price";
                 bool best = r.Best && !r.Stale;
                 bool top = value.Priced.Take(3).Contains(r);
                 Color tone = check ? Lilac : r.Stale ? Amber : best ? Ice : top ? Gold : Quiet;
@@ -64,9 +78,11 @@ internal static class StashOverlay
                     }
                     RitualOverlay.Corners(g,slot,tone,9*scale,(best?3:2)*scale);
                 }
-                Font face = label.Length > 7 ? small : font;
-                float w = Math.Min(slot.Width, Math.Max(41*scale,g.MeasureString(label,face).Width + 8*scale));
-                RectangleF box = new RectangleF(slot.Left+(slot.Width-w)/2,slot.Bottom-19*scale,w,19*scale);
+                Font face = compact && check ? marker : font;
+                var text = g.MeasureString(label, face, Int32.MaxValue, centered);
+                float badgeWidth = Math.Min(slot.Width, Math.Max(41*scale,text.Width + 8*scale));
+                float badgeHeight = Math.Min(slot.Height * .45f, Math.Max(17, 20 * scale));
+                var box = new RectangleF(slot.Left+(slot.Width-badgeWidth)/2,slot.Bottom-badgeHeight,badgeWidth,badgeHeight);
                 using (var ink = new SolidBrush(tone))
                 using (var edge = new Pen(Color.FromArgb(top || check || r.Stale ? 198 : 71,tone), scale))
                 using (var fill = new SolidBrush(best ? Color.FromArgb(5,47,52) : top ?
@@ -74,12 +90,18 @@ internal static class StashOverlay
                 {
                     g.FillRectangle(fill,box);
                     g.DrawRectangle(edge,box.X,box.Y,box.Width,box.Height);
-                    g.DrawString(label,face,ink,box,centered);
+                    // Fit the entire quote, including its currency, instead
+                    // of truncating the amount on a reduced-size interface.
+                    var state = g.Save();
+                    g.TranslateTransform(box.Left + box.Width / 2, box.Top + box.Height / 2);
+                    g.ScaleTransform(Math.Min(1, (box.Width - 2) / text.Width), Math.Min(1, box.Height / text.Height));
+                    g.DrawString(label, face, ink, PointF.Empty, centered);
+                    g.Restore(state);
                 }
             }
             g.TranslateTransform(card.X,card.Y);
-            g.ScaleTransform(scale,scale);
-            DrawCard(g,value,highlights,kind,width,height,verifyKey);
+            g.ScaleTransform(cardScale,cardScale);
+            DrawCard(g,value,highlights,kind,width,height,verifyKey,compact && value.Verify > 0);
         }
         return layer;
     }
@@ -103,7 +125,7 @@ internal static class StashOverlay
         }
     }
 
-    private static void DrawCard(Graphics g, StashValue v, ExpeditionResult[] highlights, string kind, int w, int h, string verifyKey)
+    private static void DrawCard(Graphics g, StashValue v, ExpeditionResult[] highlights, string kind, int w, int h, string verifyKey, bool compact)
     {
         bool gems = kind == "Gem";
         Rectangle box = new Rectangle(0,0,w,h);
@@ -159,6 +181,6 @@ internal static class StashOverlay
         string note = gems ? "Visible groups only" : kind == "Runes" ? "Upgrade slot excluded" :
             SpecialStashCatalog.Supports(kind) ? "Visible storage only" : "Crafting slot excluded";
         RitualOverlay.Text(g,v.Partial ? excluded : note,18,h-39,235,31,12,false,v.Partial?Amber:Quiet);
-        RitualOverlay.Text(g,"Hover + " + verifyKey,250,h-39,119,31,12,false,Quiet,true);
+        RitualOverlay.Text(g,(compact ? "Hover ? + " : "Hover + ") + verifyKey,250,h-39,119,31,12,true,compact ? Lilac : Quiet,true);
     }
 }

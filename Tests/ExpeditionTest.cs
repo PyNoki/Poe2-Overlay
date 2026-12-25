@@ -282,6 +282,40 @@ internal static class ExpeditionTest
         if (wrapped) CheckRecovery(original);
     }
 
+    private static void RewardBadges()
+    {
+        // Six engravings put the reward below the icons. Shorter recipes
+        // put it on the same line. Both layouts can occur on one page.
+        var tall = new Rectangle(58, 184, 620, 92);
+        var single = new Rectangle(58, 286, 620, 50);
+        var rows = new[] {
+            new ExpeditionResult { Row = new ExpeditionRow(tall, "3x Greater Regal Orb"), Total = 3m },
+            new ExpeditionResult { Row = new ExpeditionRow(single, "1x Greater Exalted Orb"), Total = 5m }
+        };
+        Rectangle frame;
+        using (var layer = ExpeditionOverlay.Render(new Size(1920, 1080), rows, out frame))
+        {
+            int x = tall.Right + 140 - frame.X;
+            Check(frame.Right >= tall.Right + 230 &&
+                layer.GetPixel(x, tall.Top + 20 - frame.Y).A == 0 &&
+                layer.GetPixel(x, tall.Bottom - 22 - frame.Y).A > 200 &&
+                layer.GetPixel(x, single.Top + 25 - frame.Y).A > 200,
+                "Runeshape price column must align with each reward label");
+        }
+        var narrow = new Size(700, 720);
+        using (var layer = ExpeditionOverlay.Render(narrow, rows, out frame))
+        {
+            Check(new Rectangle(Point.Empty, narrow).Contains(frame), "Runeshape badges outside the client");
+            Check(layer.GetPixel(tall.Right - 100 - frame.X, tall.Top + 24 - frame.Y).A > 200 &&
+                layer.GetPixel(single.Left + 75 - frame.X, single.Top + 25 - frame.Y).A > 200,
+                "Missing narrow Runeshape badges");
+            foreach (var label in new[] { new Rectangle(65, 235, 600, 35), new Rectangle(220, 292, 445, 38) })
+                for (int y = label.Top; y < label.Bottom; y++)
+                for (int x = label.Left; x < label.Right; x++)
+                    Check(layer.GetPixel(x - frame.X, y - frame.Y).A == 0, "Badge covering a reward name");
+        }
+    }
+
     private static void PageVisibility()
     {
         var rows = Rows(Runeshapes);
@@ -527,6 +561,7 @@ internal static class ExpeditionTest
             var fresh = MarketStamp.Read(new NameValueCollection { { "Date", now.ToString("R") } }, now);
             CheckFreshness(now, fresh, items);
             TradeLimitsTest.Run();
+            RewardBadges();
             PageVisibility();
             RuneshapeMarketTest.Run();
             CheckListingQueue(fresh);

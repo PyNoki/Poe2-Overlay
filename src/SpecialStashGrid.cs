@@ -265,10 +265,29 @@ internal static class SpecialStashGrid
         return extra >= 0 && extra * 2 <= tab.Gaps.Count;
     }
 
+    // Parchment and scenery can match several isolated bronze samples.
+    // A slot has a straight metal edge with a contrasting interior along
+    // most of the same column. Allow gaps for artwork and stack counts.
+    private static bool FramedSide(byte[] bronze, int center, int step, int radius, int inset)
+    {
+        for (int d = -radius; d <= radius; d++)
+        {
+            int hits = 0;
+            for (int j = -4; j <= 4; j++)
+            {
+                int p = center + d + j * step;
+                if (bronze[p] != 0 && bronze[p + inset] == 0) hits++;
+            }
+            if (hits >= 6) return true;
+        }
+        return false;
+    }
+
     private static int CountSides(byte[] bronze, int width, List<Rectangle> slots, double left, double top, double scale)
     {
         int hits = 0, radius = 2 + (int)Math.Round(2 * scale);
-        int step = (int)Math.Round(14 * scale) * width;
+        int step = (int)Math.Round(5 * scale) * width;
+        int inset = (int)Math.Round(7 * scale);
         foreach (Rectangle r in slots)
         {
             int y = (int)Math.Round(top + (r.Top + r.Height / 2) * scale);
@@ -276,8 +295,8 @@ internal static class SpecialStashGrid
             int b = (int)Math.Floor(left + (r.Right - 2.5) * scale);
             if (a < radius || b + radius >= width || left + r.Left * scale < 0 || left + r.Right * scale > width)
                 return -1;
-            if (Rim(bronze, y * width + a, step, radius, 1) >= 20 &&
-                Rim(bronze, y * width + b, step, radius, 1) >= 20) hits++;
+            if (FramedSide(bronze, y * width + a, step, radius, inset) &&
+                FramedSide(bronze, y * width + b, step, radius, -inset)) hits++;
         }
         return hits;
     }

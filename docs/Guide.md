@@ -183,7 +183,7 @@ On **Augments**, select the page you want to price and press **F6**. Each scan r
 
 Prices on items cover the whole stack. The card shows the three highest values, the total in Exalted Orbs and a Divine equivalent when a current conversion is available. The scanner skips crafting and upgrade slots. Flexible slots require a recognizable item icon. A **Fresh subtotal** excludes stale quotes, missing prices and uncertain items. Small UI scales and tooltips can interfere with recognition.
 
-Scan each page separately. **Ctrl+C** on a badge means the scanner needs confirmation of the item or quantity. **No price** means the item was identified but the overlay has no usable quote for that exact item and tier. Check the league and the item under **Rewards** before trading.
+Scan each page separately. A purple **?** or a verification key on a badge means the scanner needs confirmation of the item or quantity. Hover that stack and press the key shown on the summary card (default **Ctrl+C**). **No price** means the item was identified but the overlay has no usable quote for that exact item and tier. Check the league and the item under **Rewards** before trading.
 
 On the **Gems** tab, group by level and keep at least two English **Level** headings visible. Each heading shows a subtotal for the complete rows in view under it, including rows that wrap. **Visible subtotal** covers only the scanned groups. It leaves out cut gems, hidden rows and groups whose heading is offscreen. Scroll and press **F6** again to replace the scan. Overlapping pages may contain the same gems.
 
@@ -215,7 +215,7 @@ The scanner uses local icon fingerprints and visible stack counts. It checks red
 ## Expedition rewards
 
 1. Check your league in **Price check** or **Price favorites**. In PoE2, use the English keyboard and mouse interface in **Windowed** or **Windowed Fullscreen** mode.
-2. Open **Runeshape Combinations** and press **F6** once. Keep the list still and clear of tooltips. Poe2 Overlay reads the name and count beside or below the rune symbols. It skips clipped and **Undiscovered** rows. To check the next page, scroll and press **F6** again.
+2. Open **Runeshape Combinations** and press **F6** once. Keep the list still and clear of tooltips. Poe2 Overlay reads the name and count beside or below the rune symbols. Prices line up with the reward names beside the book. In a narrow window, prices move inside the rows to keep the names visible. The scanner skips clipped and **Undiscovered** rows. To check the next page, scroll and press **F6** again.
 3. Poe2 Overlay automatically checks trade listings for recognized skill and support gems missing a fresh bulk price. **LV 20** uses that exact level. **ANY LV** compares all levels when the recipe doesn't specify one. **≈** marks an estimate from current asking prices. A Verisium pile shows the price per unit because the list omits the quantity.
 4. Once the checks finish, cyan marks the highest fresh total in Exalted Orbs (ex). Equal winners show **TIE**. **TOP FRESH** or **FRESH TIE** means only some totals qualified. At least two current totals are needed. Stale quotes, single-seller estimates and prices without a stack size cannot win. You select the reward yourself.
 

@@ -100,7 +100,8 @@ internal static class SpecialStashTest
     {
         using (var frame = new Bitmap(1240,1140))
         using (var g = Graphics.FromImage(frame))
-        using (var rim = new Pen(Color.FromArgb(140,126,106), 2))
+        using (var bronze = new SolidBrush(Color.FromArgb(140,126,106)))
+        using (var rim = new Pen(bronze, 2))
         {
             // An inventory grid can mimic the long rows on a small UI.
             for (int y=22; y<1040; y+=85)
@@ -117,15 +118,30 @@ internal static class SpecialStashTest
 
             // Draw offset rows with dim, unoccupied placeholders. Check every
             // projected cell, especially the split rows and short final groups.
-            g.TranslateTransform(107,58);
             Action<string, int[][]> page = (kind, rows) => {
                 g.Clear(Color.Black);
                 var centers = new System.Collections.Generic.List<Point>();
                 foreach (var row in rows)
                 for (int j=0; j<row[2]; j++)
                 {
-                    int x = row[0]+85*j, y = row[1];
-                    centers.Add(new Point(x+107,y+58));
+                    int x = row[0]+85*j+107, y = row[1]+58;
+                    centers.Add(new Point(x,y));
+                    // A Runeshape list can line up with all 32 Idols slots.
+                    // Simulate every horizontal rim plus isolated patches
+                    // or broad stripes of bronze, without actual side edges.
+                    g.DrawLine(rim,x-35,y-36,x+35,y-36);
+                    g.DrawLine(rim,x-35,y+35,x+35,y+35);
+                    foreach (int side in new[]{x-35,x+35})
+                        if (j%2==0)
+                            foreach (int dy in new[]{-14,0,14}) g.DrawLine(rim,side-2,y+dy,side+2,y+dy);
+                        else
+                            g.FillRectangle(bronze,side-11,y-23,23,46);
+                }
+                Check(ExtraStashGrid.Find(frame)==null,kind+" detected on unframed bronze patches");
+                g.Clear(Color.Black);
+                foreach (Point center in centers)
+                {
+                    int x = center.X, y = center.Y;
                     g.DrawRectangle(rim,x-35,y-36,70,71);
                     g.FillRectangle(Brushes.DarkSlateGray,x-7,y-7,14,14);
                 }

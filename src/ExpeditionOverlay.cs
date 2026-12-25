@@ -31,26 +31,33 @@ internal sealed class ExpeditionOverlay : GameOverlay
     internal static Bitmap Render(Size client, ExpeditionResult[] rows, out Rectangle frame, string progress = null)
     {
         Rectangle list = rows.Select(r => r.Row.Bounds).Aggregate(Rectangle.Union);
-        float scale = Math.Max(.66f, Math.Min(2.5f, list.Width / 620f));
+        // A small in-game interface can leave a lot of room beside the
+        // parchment. Size the column for the client and fit each line to
+        // its own row, including short rows next to wrapped rewards.
+        float scale = Math.Max(.82f, Math.Min(2.5f, Math.Max(client.Height / 1080f, list.Width / 620f)));
         int margin = (int)Math.Ceiling(6 * scale);
         bool hasTrade = rows.Any(r => r.Lookup != null || r.Sellers > 0 || r.UnitOnly);
-        int width = (int)Math.Ceiling((hasTrade ? 198 : 183) * scale);
-        int gap = (int)Math.Ceiling(8 * scale);
-        if (rows.Length > 5 && list.Right + list.Width / 10 + width + margin <= client.Width)
-            gap = list.Width / 10;
-        bool outside = list.Right + gap + width + margin <= client.Width;
-        int badgeX = outside ? list.Right + gap : list.Left + gap;
-        int hint = hasTrade && outside && list.Bottom + 46 * scale < client.Height ? (int)(40 * scale) : 0;
-        frame = Rectangle.FromLTRB(Math.Max(0, list.Left - margin), Math.Max(0, list.Top - margin),
+        int width = (int)Math.Ceiling((hasTrade ? 256 : 232) * scale);
+        int gap = (int)Math.Ceiling(10 * scale);
+        int right = client.Width - list.Right, left = list.Left;
+        bool onLeft = right < width + margin + gap && left > right;
+        int room = (onLeft ? left : right) - margin;
+        if (rows.Length > 5 && room >= list.Width / 10 + width)
+            gap = Math.Max(gap, list.Width / 10);
+        bool outside = room - gap >= 125 * scale;
+        width = Math.Min(width, outside ? room - gap : list.Width);
+        int badgeX = !outside ? list.Left : onLeft ? list.Left - gap - width : list.Right + gap;
+        int hint = hasTrade && outside && list.Bottom + 50 * scale < client.Height ? (int)(44 * scale) : 0;
+        frame = Rectangle.FromLTRB(Math.Max(0, Math.Min(list.Left, badgeX) - margin), Math.Max(0, list.Top - margin),
             Math.Min(client.Width, Math.Max(list.Right, badgeX + width) + margin),
             Math.Min(client.Height, list.Bottom + margin + hint));
         bool incomplete = rows.Any(r => r.Stale || !r.Total.HasValue || r.Sellers == 1);
         bool tied = rows.Count(r => r.Best && !r.Stale) > 1;
         var image = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppPArgb);
         using (Graphics g = Graphics.FromImage(image))
-        using (var priceFont = new Font("Segoe UI", 17 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var tagFont = new Font("Segoe UI", Math.Max(10, 13 * scale), FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var noteFont = new Font("Segoe UI", 15 * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var priceFont = new Font("Segoe UI", 23 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var tagFont = new Font("Segoe UI", 15 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var noteFont = new Font("Segoe UI", 18 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center,
             FormatFlags = StringFormatFlags.NoWrap })
         {
@@ -69,7 +76,7 @@ internal sealed class ExpeditionOverlay : GameOverlay
                     string caption = progress ?? (priced > 0 ? "≈ Listed prices" :
                         rows.Any(r => r.Lookup == "Trade off") ? "Bulk prices only" :
                         rows.Any(r => r.Lookup == "Rate limit") ? "Trade limit reached" : "No fresh gem asks");
-                    g.DrawString(caption, tagFont, ink, box, format);
+                    DrawFitted(g, caption, tagFont, ink, box, format);
                     if (progress != null)
                     {
                         int count = rows.Count(r => r.Lookup != null || r.Sellers > 0);
@@ -84,8 +91,16 @@ internal sealed class ExpeditionOverlay : GameOverlay
             foreach (var row in rows)
             {
                 Rectangle box = row.Row.Bounds;
-                float h = Math.Min(box.Height - 3, 40 * scale);
-                var badge = new RectangleF(badgeX, box.Top + (box.Height - h) / 2, width, h);
+                // Align the price with the name below a long row of runes.
+                // On extremely narrow clients use the empty space after
+                // the six tiles, or the first three tiles of a single line.
+                bool stacked = box.Height >= box.Width * .115;
+                float band = stacked ? box.Height / 2f : box.Height;
+                float h = Math.Max(1, Math.Min(band - 2 * scale, 46 * scale));
+                float badgeWidth = outside ? width : Math.Min(width, box.Width / (stacked ? 2f : 4f) - margin * 2);
+                float x = outside ? badgeX : stacked ? box.Right - margin - badgeWidth : box.Left + margin;
+                float y = outside && stacked ? box.Bottom - band : box.Top;
+                var badge = new RectangleF(x, y + (band - h) / 2, badgeWidth, h);
                 Color cyan = Color.FromArgb(95, 233, 255);
                 Color gold = Color.FromArgb(255, 214, 139);
                 Color amber = Color.FromArgb(255, 180, 65);
@@ -119,15 +134,15 @@ internal sealed class ExpeditionOverlay : GameOverlay
                         (incomplete ? (tied ? "FRESH TIE" : "TOP FRESH") : tied ? "TIE" : "BEST") :
                         row.Sellers == 1 ? "1 ASK" : row.GemLevel.HasValue ? "LV " + row.GemLevel :
                         support ? "SUPPORT" : "ANY LV";
-                    float tagWidth = (row.Stale ? 64 : row.UnitOnly ? 55 : best && incomplete ? 91 : gem ? 78 : 53) * scale;
+                    float tagWidth = Math.Min(badge.Width * .43f, (hasTrade || incomplete ? 100 : 70) * scale);
                     var tag = new RectangleF(badge.X, badge.Y, tagWidth, h);
                     Color accent = row.Stale || row.Sellers == 1 ? amber : best ? cyan : row.GemLevel.HasValue ? gold :
                         support ? Color.FromArgb(202, 172, 255) : row.UnitOnly ? Color.FromArgb(137, 225, 187) : cyan;
                     using (var ink = new SolidBrush(accent))
                     using (var bar = new Pen(Color.FromArgb(135, accent), scale))
                     {
-                        g.DrawString(text, tagFont, ink, tag, format);
-                        g.DrawLine(bar, tag.Right, tag.Y + 8 * scale, tag.Right, tag.Bottom - 8 * scale);
+                        DrawFitted(g, text, tagFont, ink, tag, format);
+                        g.DrawLine(bar, tag.Right, tag.Y + h / 5, tag.Right, tag.Bottom - h / 5);
                     }
                     badge.X += tagWidth;
                     badge.Width -= tagWidth;
@@ -135,13 +150,26 @@ internal sealed class ExpeditionOverlay : GameOverlay
                 string value = row.Total.HasValue ? (row.Sellers > 0 ? "≈ " : "") + Format(row.Total.Value) :
                     row.UnitOnly && row.UnitPrice.HasValue ? Format(row.UnitPrice.Value) + "/ea" :
                     row.Lookup ?? (row.Source == "Unreadable" ? "Text unclear" : "No quote");
-                Font font = row.Stale || !row.Total.HasValue || value.Length * 10 * scale > badge.Width ? noteFont : priceFont;
+                Font font = row.Total.HasValue || row.UnitPrice.HasValue ? priceFont : noteFont;
                 using (var ink = new SolidBrush(row.Stale ? Color.FromArgb(225, 196, 162) : best ? Color.White :
                     row.Total.HasValue || row.UnitPrice.HasValue ? gold : row.Lookup == "Checking" ? cyan : Color.LightGray))
-                    g.DrawString(value, font, ink, badge, format);
+                    DrawFitted(g, value, font, ink, badge, format);
             }
         }
         return image;
+    }
+
+    private static void DrawFitted(Graphics g, string text, Font font, Brush ink, RectangleF box, StringFormat format)
+    {
+        // Use glyph widths rather than character counts. In particular,
+        // long listings and per-unit prices need to retain their suffixes.
+        SizeF size = g.MeasureString(text, font, Int32.MaxValue, format);
+        float fit = Math.Min((box.Width - 6) / size.Width, (box.Height - 2) / size.Height);
+        if (fit >= 1)
+            g.DrawString(text, font, ink, box, format);
+        else
+            using (var small = new Font(font.FontFamily, Math.Max(1, font.Size * fit), font.Style, GraphicsUnit.Pixel))
+                g.DrawString(text, small, ink, box, format);
     }
 
     private static string Format(decimal amount)

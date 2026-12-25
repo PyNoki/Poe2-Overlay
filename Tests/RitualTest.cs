@@ -128,8 +128,31 @@ internal static class RitualTest
             !results.Any(r=>r.Best), "Expiry did not clear highlighted winner");
     }
 
+    private static void CompactStash()
+    {
+        var slot = new Rectangle(94, 180, 38, 38);
+        var grid = new StashGrid { Kind = "Idols", Bounds = new Rectangle(35, 65, 400, 400), Cells = new[] { slot } };
+        var item = new RitualItem { Name = "Check item", Verify = true };
+        var rows = new[] { item.Result(new ExpeditionRow(slot, "", item)) };
+        foreach (var client in new[] { new Size(1280, 720), new Size(1920, 1080), new Size(680, 800) })
+        {
+            Rectangle area;
+            using (var layer = StashOverlay.Render(client, grid.Bounds, rows, out area, grid, "F9"))
+            {
+                Check(new Rectangle(Point.Empty, client).Contains(area), "Stash card outside the client");
+                Check(area.Right - grid.Bounds.Right >= 380 || area.Bottom - grid.Bounds.Bottom >= 200,
+                    "Reduced stash UI shrank the summary or covered slots");
+                int x = slot.Left + slot.Width / 2 - area.Left;
+                Check(layer.GetPixel(x, slot.Top + slot.Height / 2 - area.Top).A == 0 &&
+                    layer.GetPixel(x, slot.Bottom - 10 - area.Top).A > 200,
+                    "Compact verification marker missing or covering the slot artwork");
+            }
+        }
+    }
+
     private static void StashChecks()
     {
+        CompactStash();
         CheckOwnerlessSlots();
         CheckEssenceCopy();
         var grid = new StashGrid { Bounds = new Rectangle(16,53,801,801),
