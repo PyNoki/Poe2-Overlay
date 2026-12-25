@@ -65,7 +65,7 @@ style.textContent=`
 `;
 document.head.append(style);
 
-let index, pools, current, pending=0, better=false;
+let index, pools, current, pending=0, better=true;
 const state=new WeakMap();
 function node(tag,cls='',text='') {
   const el=document.createElement(tag);
@@ -388,7 +388,7 @@ function makeBar(body) {
     return field;
   }
   bar.scope=select('p2tt-scope','Filters to change',[['group','This group'],['all','All groups']]);
-  bar.mode=select('p2tt-exact','Bulk range mode',[['exact','Exact tier'],['better','Tier or better']]);
+  bar.mode=select('p2tt-exact','Bulk range mode',[['better','Tier or better'],['exact','Exact tier']]);
   bar.gear=select('p2tt-gear','Equipment for rows without a chosen range');
   bar.rank=select('p2tt-rank','Apply another tier');
   const top=button('p2tt-t1','Make all T1',()=>applyBulk(bar,1));
@@ -514,12 +514,12 @@ function openMenu(s) {
     const scope=many?button('p2tt-back','‹  '+g.label,groups):note(g.label);
     scope.title=g.pools.join(', ');
     const modes=node('div','p2tt-mode');
-    const exact=button('','Exact tier',()=>{better=false;draw();});
     const plus=button('','Tier or better',()=>{better=true;draw();});
-    modes.append(exact,plus);
+    const exact=button('','Exact tier',()=>{better=false;draw();});
+    modes.append(plus,exact);
     function draw() {
-      exact.setAttribute('aria-pressed',String(!better));
       plus.setAttribute('aria-pressed',String(better));
+      exact.setAttribute('aria-pressed',String(!better));
       list.replaceChildren(...g.tiers.map(t=>{
         const value=bounds(g,t,better), range=display(...value);
         const caption='T'+t.tier+(better?'+':'');

@@ -48,7 +48,7 @@ See the [full guide](docs/Guide.md) for price favorites, Chat Seller and fallbac
 
 [Install the separate userscript](https://raw.githubusercontent.com/PyNoki/Poe2-Overlay/main/Userscripts/PoE2-Trade-Tiers.user.js) with Tampermonkey, then refresh the English PoE2 trade page. It runs independently of the Windows overlay. Add a numeric **Stat Filter** and click **Tier** beside Min and Max. Pick an item category or base on the site first to narrow the choices, or choose a matching equipment or affix group in the dropdown.
 
-**Exact tier** fills both bounds. **Tier or better** fills the matching threshold and clears the opposite bound. Reopen the picker for **Undo** or **Clear range**, or type directly in the fields. Press Search yourself when ready. The script bundles its data and makes no requests.
+The picker and bulk controls default to **Tier or better**, which fills the matching threshold and clears the opposite bound. The second option, **Exact tier**, fills both bounds. Reopen the picker for **Undo** or **Clear range**, or type directly in the fields. Press Search yourself when ready. The script bundles its data and makes no requests.
 
 When you open a price-check link or saved search, the picker reads the restored filters and highlights matching tiers without changing any values. **T6** on a Min of 14 means that 14 falls within T6. Higher rolls can also pass. **T1/T2** means those tiers overlap, and **≈T1** marks a threshold between damage tiers where the nearest qualifying average is T1. Hover for details. The original item's exact affix cannot always be recovered from a search threshold.
 

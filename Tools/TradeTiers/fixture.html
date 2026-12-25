@@ -98,8 +98,16 @@ async function check() {
   await frame();
   assert(document.querySelectorAll('.p2tt-open').length===4&&!el('total').querySelector('.p2tt-slot'),'COUNT header');
   assert(side('fire')==='P'&&side('local')==='S','affix side before choosing gear');
+  open('fire');click('.p2tt-group');
+  const [better,exact]=document.querySelectorAll('.p2tt-mode button');
+  assert(better.textContent==='Tier or better'&&better.getAttribute('aria-pressed')==='true','first tab defaults to tier or better');
+  assert(exact.textContent==='Exact tier'&&exact.getAttribute('aria-pressed')==='false','second tab is exact');
+  choose(1);
+  assert(values('fire')==='110.5/'&&el('fire').querySelector('.p2tt-open').textContent==='T1+','default threshold');
+  open('fire');click('.p2tt-mode button:last-child');
+  assert(values('fire')==='110.5/','switching tabs preserves the current filter');
+  choose(1);
   // Adding a stat mutates the second bar without an input/change event.
-  open('fire');click('.p2tt-group');choose(1);
   await frame();
   const originalChanges=changes;
   row('countRows','cold','Adds # to # Cold Damage');
@@ -118,6 +126,10 @@ async function check() {
   count.value='1';
   const top='110.5/127.5 91/102 101.5/123', second='81.5/107 69/87.5 79/103';
   assert(document.querySelectorAll('.p2tt-bulk').length===2,'one bar per group');
+  assert(bulk('exact').value==='better'&&bulk('exact').options[1].value==='exact','bulk mode order and default');
+  bulk('t1').click();
+  assert(damages()==='110.5/ 91/ 101.5/','default bulk thresholds');
+  select('exact','exact');
   select('rank','2');
   assert(damages()===second && count.value==='1' && values('speed')==='/','T2 for Count only');
   bulk('t1').click();
@@ -177,9 +189,9 @@ async function check() {
   assert(values('elemental')==='87/100','elemental');
   open('fire');choose(1);
   assert(values('fire')==='110.5/127.5'&&values('total')==='/','average');
-  open('fire');click('.p2tt-mode button:last-child');choose(1);
+  open('fire');click('.p2tt-mode button:first-child');choose(1);
   assert(values('fire')==='110.5/','tier or better');
-  open('fire');click('.p2tt-mode button:first-child');click('#p2tt-menu footer button:first-child');
+  open('fire');click('.p2tt-mode button:last-child');click('#p2tt-menu footer button:first-child');
   assert(values('fire')==='/','clear');
   el('category').textContent='Any';
   el('base').textContent='Imperial Sword';

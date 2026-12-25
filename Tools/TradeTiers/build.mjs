@@ -33,7 +33,7 @@ const header = [
   '// ==UserScript==',
   '// @name         PoE2 Trade Tiers',
   '// @namespace    https://github.com/PyNoki/Poe2-Overlay',
-  '// @version      1.3.0',
+  '// @version      1.3.1',
   '// @description  Detect tiers on price-check links, see affix sides and set individual or bulk tiers in English PoE2 trade filters. All data is included.',
   '// @match        https://pathofexile2.com/trade/*',
   '// @match        https://www.pathofexile2.com/trade/*',
