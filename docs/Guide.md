@@ -111,11 +111,17 @@ This optional panel needs a browser integration that supports the [local trade l
 2. Open the search you want in your browser and choose **Link this tab** in the compatible integration. Allow access to the local app if the browser prompts you. Keep the tab open. To switch searches in another tab, unlink the first one.
 3. Return to PoE2. The panel appears at the top center while the game has focus. **Arm / Disarm** changes the tab's armed state. **Start live / Stop live** controls Live Search separately. The linked tab decides whether arming should also start Live Search or disarming should stop it.
 
-The panel shows the last state reported by the tab, including any cooldown or rate-limit pause. **Updating** means a request is waiting for confirmation. An unanswered request expires without a retry. If the panel disappears, check **Hotkeys** for connection status and **Debug Log** for trade events. Suspended or closed tabs stop reporting.
+The panel shows the last state reported by the tab, including any cooldown or rate-limit pause. **Updating** means a request is waiting for confirmation. An unanswered request expires without a retry.
 
-To pause the Windows controls, uncheck **Show in-game trade panel** directly below **Enable local browser link**. The overlay removes the panel, closes the local listener and releases the trade shortcut. Your choice survives a restart. Check it again to accept connections using the saved shortcut. Allow a few seconds for the tab to reconnect, or link it again if needed.
+### Show or hide the trade bar
 
-Hiding the panel leaves Arm and Live Search unchanged in the browser. If you want those off too, use **Disarm** and **Stop live** before hiding it.
+- Click the **eye** at the right end of the bar to hide it.
+- Click the **Poe2 Overlay icon** above the flasks to open the wheel. Choose **Show Trade** or **Hide Trade**. Click the **×** in the center or move away to cancel.
+- The overlay remembers the bar's visibility across restarts. The browser stays linked and your trade shortcut still works. Hiding the bar leaves Arm and Live Search unchanged.
+
+If both the bar and the wheel disappear, check **Hotkeys** for connection status and **Debug Log** for trade events. Suspended or closed tabs stop reporting.
+
+To pause the Windows controls, uncheck **Show in-game trade panel** directly below **Enable local browser link**. The overlay removes both controls, closes the local listener and releases the trade shortcut. Your choice survives a restart. Check it again to show the bar and wheel with the saved shortcut. Allow a few seconds for the tab to reconnect, or link it again if needed. Use **Disarm** and **Stop live** first if you want those off in the browser too.
 
 If both features use Ctrl+Space, Chat Seller keeps that key during its entire rotation, including while paused. The trade buttons still work. Choose **Ctrl+Shift+Space** for the trade shortcut to use both at once.
 

@@ -1,42 +1,38 @@
 using System;
-using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
-using System.Windows.Forms;
 
 // The browser is authoritative. Neither a click nor a shortcut changes the
 // displayed arm or search state until the linked tab reports the change.
-internal sealed class TradeHud : GameOverlay
+internal sealed class TradeHud : InteractiveHud
 {
-    internal enum Hit { None, Arm, Live }
-    private const int WidthUnits = 410, HeightUnits = 58;
+    private const int WidthUnits = 452, HeightUnits = 58;
     private static readonly Rectangle ArmButton = new Rectangle(239, 11, 72, 36);
     private static readonly Rectangle LiveButton = new Rectangle(317, 11, 84, 36);
-    private IntPtr game;
-    private Rectangle client;
+    private static readonly Rectangle EyeButton = new Rectangle(407, 11, 36, 36);
     private float scale;
     private bool armed, live;
     private string state, shortcut;
     private int tenths;
-    private Hit hover, pressed;
     internal event Action ToggleArm;
     internal event Action ToggleLive;
+    internal event Action HideRequested;
 
     internal TradeHud() : base("Live Search controls") { }
 
-    protected override CreateParams CreateParams
+    protected override Hit TargetAt(Point point)
     {
-        get
-        {
-            CreateParams p = base.CreateParams;
-            // Keep WS_EX_NOACTIVATE and per-pixel transparency, but receive
-            // clicks over our painted controls instead of passing them to PoE2.
-            p.ExStyle &= ~0x20;
-            return p;
-        }
+        return HitTest(point, scale, state, live);
+    }
+
+    protected override void SelectTarget(Hit hit)
+    {
+        if (hit == Hit.Arm && ToggleArm != null) ToggleArm();
+        if (hit == Hit.Live && ToggleLive != null) ToggleLive();
+        if (hit == Hit.HideBar && HideRequested != null) HideRequested();
     }
 
     private static bool EnabledFor(Hit hit, string state, bool live)
@@ -48,86 +44,9 @@ internal sealed class TradeHud : GameOverlay
     {
         if (scale <= 0) return Hit.None;
         var p = new Point((int)Math.Floor(point.X / scale), (int)Math.Floor(point.Y / scale));
+        if (EyeButton.Contains(p)) return Hit.HideBar;
         Hit hit = ArmButton.Contains(p) ? Hit.Arm : LiveButton.Contains(p) ? Hit.Live : Hit.None;
         return EnabledFor(hit, state, live) ? hit : Hit.None;
-    }
-
-    private bool StillFocused()
-    {
-        Rectangle area;
-        return Visible && game != IntPtr.Zero && GameWindows.Foreground == game &&
-            GameWindows.TryGetGameArea(game, out area) && area == client;
-    }
-
-    // Handle the press directly so WinForms never tries to focus a child button.
-    protected override void WndProc(ref Message m)
-    {
-        const int mouseActivate = 0x21, leftDown = 0x201, leftUp = 0x202, doubleClick = 0x203;
-        if (m.Msg == mouseActivate)
-        {
-            m.Result = new IntPtr(3); // MA_NOACTIVATE
-            return;
-        }
-        if (m.Msg == doubleClick) return;
-        if (m.Msg == leftDown || m.Msg == leftUp)
-        {
-            if (!StillFocused()) { Hide(); return; }
-            Hit hit = HitTest(new Point(unchecked((int)m.LParam.ToInt64())), scale, state, live);
-            if (m.Msg == leftDown)
-            {
-                pressed = hit;
-                Capture = hit != Hit.None;
-                UpdatePointer();
-                return;
-            }
-            Hit start = pressed;
-            pressed = Hit.None;
-            Capture = false;
-            UpdatePointer();
-            if (start == hit && StillFocused())
-            {
-                if (hit == Hit.Arm && ToggleArm != null) ToggleArm();
-                if (hit == Hit.Live && ToggleLive != null) ToggleLive();
-            }
-            return;
-        }
-        base.WndProc(ref m);
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-        Hit next = HitTest(e.Location, scale, state, live);
-        if (hover == next) return;
-        hover = next;
-        Cursor = hover == Hit.None ? Cursors.Default : Cursors.Hand;
-        UpdatePointer();
-    }
-
-    protected override void OnMouseLeave(EventArgs e)
-    {
-        base.OnMouseLeave(e);
-        if (hover == Hit.None) return;
-        hover = Hit.None;
-        Cursor = Cursors.Default;
-        UpdatePointer();
-    }
-
-    protected override void OnMouseCaptureChanged(EventArgs e)
-    {
-        if (!Capture) pressed = Hit.None;
-        base.OnMouseCaptureChanged(e);
-    }
-
-    protected override void OnVisibleChanged(EventArgs e)
-    {
-        if (!Visible)
-        {
-            pressed = hover = Hit.None;
-            if (Capture) Capture = false;
-            Cursor = Cursors.Default;
-        }
-        base.OnVisibleChanged(e);
     }
 
     internal static bool Fits(Rectangle client)
@@ -135,28 +54,15 @@ internal sealed class TradeHud : GameOverlay
         return client.Width >= 360 && client.Height >= 220;
     }
 
-    internal void Present(Rectangle client, bool armed, bool live, string state, int leftMs, string shortcut)
+    internal void Present(IntPtr window, Rectangle client, bool armed, bool live, string state, int leftMs, string shortcut)
     {
         if (IsDisposed) return;
-        IntPtr window = GameWindows.Foreground;
-        Rectangle area;
-        if (!Fits(client) ||
-            !GameWindows.TryGetGameArea(window, out area) || area != client)
-        {
-            if (Visible) Hide();
-            return;
-        }
+        Attach(window, client);
         int next = state == "pause" ? (int)Math.Ceiling(Math.Max(0, leftMs) / 100.0) : 0;
-        if (Visible && game == window && this.client == client && this.armed == armed && this.live == live &&
+        if (Visible && this.armed == armed && this.live == live &&
             this.state == state && this.shortcut == shortcut && tenths == next) return;
-        if (game != window || this.client != client || this.armed != armed || this.live != live || state == "pending")
-        {
-            pressed = hover = Hit.None;
-            if (Capture) Capture = false;
-            Cursor = Cursors.Default;
-        }
-        game = window;
-        this.client = client;
+        if (pressed != Hit.HideBar && (this.armed != armed || this.live != live || state == "pending"))
+            ResetPointer();
         this.armed = armed;
         this.live = live;
         this.state = state;
@@ -166,19 +72,12 @@ internal sealed class TradeHud : GameOverlay
         Repaint();
     }
 
-    private void UpdatePointer()
-    {
-        if (!Visible) return;
-        try { Repaint(); }
-        catch (Win32Exception) { Hide(); }
-    }
-
-    private void Repaint()
+    protected override void Repaint()
     {
         using (Bitmap image = Render(scale, armed, live, state, tenths, shortcut, hover, pressed))
         {
-            var location = new Point(client.Left + (client.Width - image.Width) / 2,
-                client.Top + (int)Math.Round(10 * scale));
+            var location = new Point(ClientArea.Left + (ClientArea.Width - image.Width) / 2,
+                ClientArea.Top + (int)Math.Round(10 * scale));
             PaintLayer(image, location, 255);
         }
         if (!Visible) Show();
@@ -263,6 +162,16 @@ internal sealed class TradeHud : GameOverlay
                     g.DrawString(label, body, fill, box, format);
                 }
             }
+            if (hover == Hit.HideBar)
+            {
+                using (var button = RoundBox(EyeButton, 8))
+                {
+                    fill.Color = pressed == Hit.HideBar ? Color.FromArgb(84, 51, 110) : Color.FromArgb(60, 47, 79);
+                    g.FillPath(fill, button);
+                }
+            }
+            DrawEye(g, EyeButton.Left + EyeButton.Width / 2, HeightUnits / 2,
+                hover == Hit.HideBar ? Color.White : lilac, hover == Hit.HideBar);
         }
         return image;
     }

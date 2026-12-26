@@ -63,7 +63,7 @@ internal sealed class HotkeysPanel : UserControl
         {
             Apply(OverlayShortcuts.DefaultScan, OverlayShortcuts.DefaultVerify,
                 OverlayShortcuts.DefaultVendor, OverlayShortcuts.DefaultSeller, OverlayShortcuts.DefaultSellerPause,
-                true, false, true, OverlayShortcuts.DefaultTradeKey);
+                true, false, true, OverlayShortcuts.DefaultTradeKey, resetTradeBar: true);
         };
         layout.Controls.Add(restore, 2, 0);
         var intro = Note("HotkeysIntro");
@@ -227,7 +227,7 @@ internal sealed class HotkeysPanel : UserControl
     }
 
     private void Apply(string scanKey, string verifyKey, string vendorKey, string sellerKey, string pauseKey,
-        bool allowPlain, bool linkEnabled, bool showPanel, string tradeKey)
+        bool allowPlain, bool linkEnabled, bool showPanel, string tradeKey, bool resetTradeBar = false)
     {
         if (scanKey == null || verifyKey == null || vendorKey == null || sellerKey == null || pauseKey == null || tradeKey == null)
         {
@@ -246,9 +246,12 @@ internal sealed class HotkeysPanel : UserControl
         string oldTrade = settings.TradeArmKey;
         bool oldLink = settings.TradeLinkEnabled;
         bool oldPanel = settings.ShowTradePanel;
+        bool oldCollapsed = settings.TradeBarCollapsed;
+        // Restarting the link or panel brings the bar back, even if it was hidden in game.
+        bool collapsed = oldCollapsed && !resetTradeBar && linkEnabled == oldLink && showPanel == oldPanel;
         if (scanKey == oldScan && verifyKey == oldVerify && vendorKey == oldVendor &&
             sellerKey == oldSeller && pauseKey == oldPause && allowPlain == oldPlain &&
-            linkEnabled == oldLink && showPanel == oldPanel && tradeKey == oldTrade)
+            linkEnabled == oldLink && showPanel == oldPanel && tradeKey == oldTrade && collapsed == oldCollapsed)
         {
             RefreshKeys();
             return;
@@ -261,6 +264,7 @@ internal sealed class HotkeysPanel : UserControl
         settings.ExpeditionF6 = allowPlain;
         settings.TradeLinkEnabled = linkEnabled;
         settings.ShowTradePanel = showPanel;
+        settings.TradeBarCollapsed = collapsed;
         settings.TradeArmKey = tradeKey;
         if (!save())
         {
@@ -272,6 +276,7 @@ internal sealed class HotkeysPanel : UserControl
             settings.ExpeditionF6 = oldPlain;
             settings.TradeLinkEnabled = oldLink;
             settings.ShowTradePanel = oldPanel;
+            settings.TradeBarCollapsed = oldCollapsed;
             settings.TradeArmKey = oldTrade;
             RefreshKeys("Could not save shortcuts. Your previous keys are still in use.");
             return;

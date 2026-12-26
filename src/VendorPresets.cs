@@ -36,6 +36,7 @@ public sealed class ShopSettings
     public string SellerPauseKey { get; set; }
     public bool TradeLinkEnabled { get; set; }
     public bool ShowTradePanel { get; set; }
+    public bool TradeBarCollapsed { get; set; }
     internal bool TradePanelActive { get { return TradeLinkEnabled && ShowTradePanel; } }
     public string TradeArmKey { get; set; }
     public bool ExpeditionTradeGems { get; set; }
