@@ -1,0 +1,604 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.IO;
+using System.Windows.Forms;
+
+internal sealed class LootInspector : UserControl
+{
+    internal static readonly Size MinimumLogicalSize = new Size(366, 340);
+    internal event Action<Action<LootRule>> ApplyEdit;
+
+    private readonly string root;
+    private readonly Panel page = new Panel { Dock = DockStyle.Top };
+    private readonly DropPreview preview = new DropPreview();
+    private readonly Label appearance = LootTheme.Label("Appearance", 10, true);
+    private readonly Label styleHint = LootTheme.Label("");
+    private readonly Button[] presets = new Button[4], swatches = new Button[3];
+    private readonly Label sizeLabel = LootTheme.Label("Size");
+    private readonly NumericUpDown fontSize = Number("Label size", 1, 45);
+    private readonly Label beamLabel = LootTheme.Label("Beam");
+    private readonly Label iconLabel = LootTheme.Label("Map icon");
+    private readonly Label colorLabel = LootTheme.Label("Icon color");
+    private readonly ComboBox beam = LootTheme.Picker(), icon = LootTheme.Picker(), iconColor = LootTheme.Picker();
+    private readonly Label audio = LootTheme.Label("Alert sound", 10, true);
+    private readonly CheckBox mute = new CheckBox { Text = "Mute drop sound", AutoSize = true };
+    private readonly ComboBox sound = LootTheme.Picker();
+    private readonly Label volumeLabel = LootTheme.Label("Volume");
+    private readonly NumericUpDown volume = Number("Alert volume", 0, 300);
+    private readonly Label conditions = LootTheme.Label("Conditions", 10, true);
+    private readonly Label rarityLabel = LootTheme.Label("Rarity");
+    private readonly ComboBox rarity = LootTheme.Picker();
+    private readonly ComboBox threshold = LootTheme.Picker();
+    private readonly Label minimumLabel = LootTheme.Label("");
+    private readonly NumericUpDown minimum = Number("Minimum stack", 1, 5000);
+    private readonly ToolTip tips = new ToolTip();
+    private bool syncing;
+    private float scale = 1;
+    private FilterEntry item;
+    private LootRule current;
+    private int count;
+
+    internal bool Picking
+    {
+        get { return beam.DroppedDown || icon.DroppedDown || iconColor.DroppedDown ||
+            sound.DroppedDown || rarity.DroppedDown || threshold.DroppedDown; }
+    }
+
+    internal LootInspector(string filterRoot)
+    {
+        root = filterRoot;
+        AutoScaleMode = AutoScaleMode.None;
+        AutoScroll = true;
+        Font = new Font("Segoe UI", 9f);
+        BackColor = LootTheme.Panel;
+        ForeColor = LootTheme.Text;
+        page.Controls.AddRange(new Control[] { preview, appearance, styleHint, sizeLabel, fontSize, beamLabel,
+            beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, volumeLabel, volume, conditions,
+            rarityLabel, rarity, threshold, minimumLabel, minimum });
+        int order = presets.Length + swatches.Length;
+        foreach (Control control in page.Controls)
+        {
+            control.TabIndex = order++;
+            var label = control as Label;
+            if (label == null) continue;
+            label.AutoSize = false;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            label.ForeColor = label.Font.SizeInPoints >= 10 ? LootTheme.Text : LootTheme.Muted;
+        }
+        styleHint.TextAlign = ContentAlignment.MiddleRight;
+        volume.Increment = 10;
+        Preset(0, "Classic", new LootRule());
+        Preset(1, "Gold", new LootRule { TextColor = "#FFECAB", BorderColor = "#FFC754", BackgroundColor = "#492609", FontSize = 45 });
+        Preset(2, "Frost", new LootRule { TextColor = "#BAF7FF", BorderColor = "#69DFEB", BackgroundColor = "#0E3540", FontSize = 42 });
+        Preset(3, "Violet", new LootRule { TextColor = "#FAE4FF", BorderColor = "#EE98FB", BackgroundColor = "#401854", FontSize = 42 });
+        Swatch(0, "Text", (r, color) => r.TextColor = color);
+        Swatch(1, "Border", (r, color) => r.BorderColor = color);
+        Swatch(2, "Fill", (r, color) => r.BackgroundColor = color);
+        fontSize.ValueChanged += delegate
+        {
+            int size = (int)fontSize.Value;
+            Edit(r => r.FontSize = size);
+        };
+        Options(beam, "Beam color", LootRules.Colors, (r, value) => r.Beam = value);
+        Options(icon, "Map icon", LootRules.Shapes, (r, value) => r.Icon = value);
+        Options(iconColor, "Map icon color", LootRules.Colors, (r, value) => r.IconColor = value);
+        sound.AccessibleName = "Alert sound";
+        sound.Items.Add("No alert");
+        for (int i = 1; i <= 16; i++) sound.Items.Add("Alert " + i);
+        sound.Items.Add("Custom file…");
+        sound.SelectedIndexChanged += ChangeSound;
+        mute.CheckedChanged += delegate
+        {
+            bool muted = mute.Checked;
+            Edit(r => r.Mute = muted);
+        };
+        volume.ValueChanged += delegate
+        {
+            int level = (int)volume.Value;
+            Edit(r => r.Volume = level);
+        };
+        tips.SetToolTip(mute, "Mute the normal item drop sound. The selected alert can still play.");
+        tips.SetToolTip(volume, "Alert volume from 0 to 300.");
+        Options(rarity, "Gear rarity", new[] { "Any", "Normal", "Magic", "Rare" }, (r, value) => r.Rarity = value);
+        tips.SetToolTip(rarity, "Any matches normal, magic and rare gear. Unique items are excluded.");
+        threshold.AccessibleName = "Stack comparison";
+        threshold.Items.AddRange(new[] { "At least", "Below" });
+        threshold.SelectedIndexChanged += delegate
+        {
+            bool below = threshold.SelectedIndex == 1;
+            Edit(r =>
+            {
+                r.BelowStack = below;
+                if (r.BelowStack) r.MinStack = Math.Max(2, r.MinStack);
+            }, false);
+        };
+        minimum.ValueChanged += delegate
+        {
+            bool gear = item != null && item.Gear;
+            int value = (int)minimum.Value;
+            Edit(r =>
+            {
+                if (gear) r.MinLevel = value;
+                else r.MinStack = r.BelowStack ? Math.Max(2, value) : value;
+            }, false);
+        };
+        page.Paint += delegate(object sender, PaintEventArgs e)
+        {
+            using (var line = new Pen(LootTheme.Edge))
+                foreach (int y in new[] { 320, 405 })
+                    e.Graphics.DrawLine(line, Px(14), Px(y), page.Width - Px(14), Px(y));
+        };
+        page.Resize += delegate { Arrange(); };
+        Controls.Add(page);
+        Inspect(null, null, 0);
+    }
+
+    private static NumericUpDown Number(string name, int min, int max)
+    {
+        return new NumericUpDown { AccessibleName = name, Minimum = min, Maximum = max, Value = min,
+            BorderStyle = BorderStyle.FixedSingle, BackColor = LootTheme.Bg, ForeColor = LootTheme.Text,
+            TextAlign = HorizontalAlignment.Center };
+    }
+
+    private void Options(ComboBox box, string name, string[] values, Action<LootRule, string> set)
+    {
+        box.AccessibleName = name;
+        if (box == beam || box == icon) box.Items.Add("None");
+        box.Items.AddRange(values);
+        box.SelectedIndexChanged += delegate
+        {
+            string choice = (string)box.SelectedItem;
+            bool style = box != rarity;
+            if (choice != null) Edit(r => set(r, choice), style);
+        };
+    }
+
+    private void Preset(int index, string name, LootRule style)
+    {
+        var button = presets[index] = LootTheme.Button(name);
+        button.TabIndex = index;
+        button.BackColor = ColorTranslator.FromHtml(style.BackgroundColor);
+        button.ForeColor = ColorTranslator.FromHtml(style.TextColor);
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = ColorTranslator.FromHtml(style.BorderColor);
+        button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(button.BackColor, .15f);
+        button.Click += delegate
+        {
+            Edit(r =>
+            {
+                r.FontSize = style.FontSize;
+                r.TextColor = style.TextColor;
+                r.BorderColor = style.BorderColor;
+                r.BackgroundColor = style.BackgroundColor;
+            });
+        };
+        page.Controls.Add(button);
+    }
+
+    private void Swatch(int index, string name, Action<LootRule, string> set)
+    {
+        var button = swatches[index] = LootTheme.Button(name);
+        button.TabIndex = index + presets.Length;
+        button.AccessibleName = name + " color";
+        button.TextImageRelation = TextImageRelation.ImageBeforeText;
+        button.Click += delegate
+        {
+            using (var picker = new ColorDialog { FullOpen = true, Color = (Color)button.Tag })
+                if (picker.ShowDialog(this) == DialogResult.OK)
+                {
+                    string hex = "#" + (picker.Color.ToArgb() & 0xFFFFFF).ToString("X6");
+                    Edit(r => set(r, hex));
+                }
+        };
+        page.Controls.Add(button);
+    }
+
+    private void ShowColor(Button button, string hex)
+    {
+        Color color = ColorTranslator.FromHtml(hex);
+        int side = Px(13);
+        if (color.Equals(button.Tag) && button.Image.Width == side) return;
+        button.Tag = color;
+        tips.SetToolTip(button, button.AccessibleName + "  " + hex);
+        var chip = new Bitmap(side, side);
+        using (var g = Graphics.FromImage(chip))
+        {
+            g.Clear(color);
+            g.DrawRectangle(Pens.LightGray, 0, 0, side - 1, side - 1);
+        }
+        var previous = button.Image;
+        button.Image = chip;
+        if (previous != null) previous.Dispose();
+    }
+
+    // Inspect also runs synchronously if the editor refreshes a selection during ApplyEdit.
+    internal void Inspect(FilterEntry entry, LootRule rule, int selectionCount, bool baseSample = false)
+    {
+        syncing = true;
+        try
+        {
+            item = entry;
+            count = selectionCount;
+            current = rule == null ? new LootRule() : rule.Copy();
+            bool gear = item != null && item.Gear, stack = item != null && item.Stackable;
+            preview.UpdateSample(item, current, rule == null, count, baseSample);
+            foreach (Control control in page.Controls)
+                if (control != preview && control != rarity && control != rarityLabel && control != minimum &&
+                    control != minimumLabel && control != threshold) control.Visible = item != null;
+            styleHint.Text = rule == null || baseSample ? "Edits switch to Show" : rule.Hidden ? "Style edits switch to Show" : "";
+            ShowColor(swatches[0], current.TextColor);
+            ShowColor(swatches[1], current.BorderColor);
+            ShowColor(swatches[2], current.BackgroundColor);
+            fontSize.Value = current.FontSize;
+            beam.SelectedItem = current.Beam;
+            icon.SelectedItem = current.Icon;
+            iconColor.SelectedItem = current.IconColor;
+            iconColor.Enabled = item != null && current.Icon != "None";
+            bool custom = !String.IsNullOrEmpty(current.CustomSound);
+            if (sound.Items.Count > 18 && !Equals(sound.Items[18], current.CustomSound)) sound.Items.RemoveAt(18);
+            if (custom && sound.Items.Count == 18) sound.Items.Add(current.CustomSound);
+            sound.SelectedIndex = custom ? 18 : current.Sound;
+            tips.SetToolTip(sound, custom ? current.CustomSound : "Choose a game alert or a local MP3 or WAV file.");
+            volume.Value = current.Volume;
+            volume.Enabled = item != null && (custom || current.Sound > 0);
+            mute.Checked = current.Mute;
+            rarityLabel.Visible = gear || stack;
+            rarityLabel.Text = gear ? "Rarity" : "Stack";
+            rarity.Visible = gear;
+            rarity.SelectedItem = current.Rarity;
+            threshold.Visible = stack;
+            threshold.SelectedIndex = current.BelowStack ? 1 : 0;
+            minimumLabel.Visible = minimum.Visible = gear || stack;
+            minimumLabel.Text = minimum.AccessibleName = gear ? "Min. item level" : "Quantity";
+            minimum.Minimum = stack && current.BelowStack ? 2 : 1;
+            minimum.Maximum = gear ? 100 : stack && item.Key == "Gold" ? 1000000 : 5000;
+            minimum.Value = gear ? current.MinLevel : Math.Min(minimum.Maximum, current.MinStack);
+            conditions.Text = gear ? "Gear conditions" : stack ? "Stack condition" : "";
+            Arrange();
+        }
+        finally { syncing = false; }
+    }
+
+    private void Edit(Action<LootRule> apply, bool style = true)
+    {
+        if (syncing || item == null) return;
+        // Apply just this property change, preserving other settings across a selection.
+        Action<LootRule> change = rule =>
+        {
+            if (style) rule.Hidden = false;
+            apply(rule);
+        };
+        var next = current.Copy();
+        change(next);
+        Inspect(item, next, count);
+        if (ApplyEdit != null) ApplyEdit(change);
+    }
+
+    private void ChangeSound(object sender, EventArgs args)
+    {
+        if (syncing || item == null) return;
+        int selected = sound.SelectedIndex;
+        if (selected < 0 || selected > 17) return;
+        string name = "";
+        if (selected == 17)
+        {
+            syncing = true;
+            try { sound.SelectedIndex = String.IsNullOrEmpty(current.CustomSound) ? current.Sound : 18; }
+            finally { syncing = false; }
+            using (var picker = new OpenFileDialog { InitialDirectory = root, RestoreDirectory = true,
+                Title = "Choose a sound in the filter folder", Filter = "Alert sounds (*.mp3, *.wav)|*.mp3;*.wav" })
+            {
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                name = Path.GetFileName(picker.FileName);
+                if (!LootRules.SoundName(name) || !String.Equals(picker.FileName,
+                    Path.GetFullPath(Path.Combine(root, name)), StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this, "Choose a WAV or MP3 file directly inside the filter folder.\n\n" + root,
+                        "Custom alert", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+            }
+        }
+        Edit(r => { r.Sound = selected == 17 ? 0 : selected; r.CustomSound = name; });
+    }
+
+    private int Px(float units) { return (int)Math.Round(units * scale); }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        using (var g = CreateGraphics()) SetScale(g.DpiX / 96f);
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        SetScale(DeviceDpi / 96f);
+    }
+
+    internal void SetScale(float dpi)
+    {
+        scale = dpi;
+        foreach (var box in new[] { beam, icon, iconColor, rarity, threshold }) box.DropDownWidth = Px(160);
+        if (current != null)
+        {
+            ShowColor(swatches[0], current.TextColor);
+            ShowColor(swatches[1], current.BorderColor);
+            ShowColor(swatches[2], current.BackgroundColor);
+        }
+        Arrange();
+    }
+
+    private void Place(Control control, float x, float y, float w, float h = 29)
+    {
+        int height = control is ComboBox || control is NumericUpDown || control is CheckBox ? control.Height : Px(h);
+        control.SetBounds(Px(x), Px(y) + (Px(h) - height) / 2, Px(x + w) - Px(x), height);
+    }
+
+    private void Arrange()
+    {
+        // Changing height can add a vertical scrollbar and immediately change the available width.
+        page.Height = Px(item == null ? 152 : item.Gear || item.Stackable ? 490 : 405);
+        const int left = 14;
+        float right = page.Width / scale - left, width = right - left;
+        if (width < 280) return;
+        page.SuspendLayout();
+        Place(preview, left, 14, width, 124);
+        Place(appearance, left, 148, 110);
+        Place(styleHint, left + 110, 148, width - 110);
+        float cell = (width + 7) / 4;
+        for (int i = 0; i < presets.Length; i++) Place(presets[i], left + i * cell, 182, cell - 7);
+        cell = (width - 91) / 3;
+        for (int i = 0; i < swatches.Length; i++) Place(swatches[i], left + i * cell, 219, cell - 7);
+        Place(sizeLabel, right - 88, 219, 32);
+        Place(fontSize, right - 55, 219, 55);
+        cell = (width - 139) / 2;
+        Place(beamLabel, left, 257, cell - 9, 20);
+        Place(iconLabel, left + cell, 257, 139, 20);
+        Place(colorLabel, left + cell + 148, 257, cell - 9, 20);
+        Place(beam, left, 278, cell - 9);
+        Place(icon, left + cell, 278, 139);
+        Place(iconColor, left + cell + 148, 278, cell - 9);
+        Place(audio, left, 330, 145);
+        Place(mute, right - mute.PreferredSize.Width / scale, 330, mute.PreferredSize.Width / scale);
+        Place(sound, left, 361, width - 138);
+        Place(volumeLabel, right - 125, 361, 58);
+        Place(volume, right - 67, 361, 67);
+        Place(conditions, left, 414, width);
+        Place(rarityLabel, left, 445, 48);
+        Place(rarity, left + 48, 445, width - 222);
+        Place(threshold, left + 48, 445, width - 222);
+        float numberWidth = item != null && item.Stackable ? 92 : 67;
+        Place(minimumLabel, right - 162, 445, 162 - numberWidth);
+        Place(minimum, right - numberWidth, 445, numberWidth);
+        page.ResumeLayout();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            tips.Dispose();
+            foreach (var button in swatches)
+                if (button.Image != null) button.Image.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    // A fixed, locally drawn sample scene keeps style changes comparable without capturing the game.
+    private sealed class DropPreview : Control
+    {
+        private readonly Bitmap ground = MakeGround();
+        private LootRule style;
+        private string name, status, selection;
+        private Color indicator;
+
+        internal DropPreview()
+        {
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            AccessibleRole = AccessibleRole.Graphic;
+        }
+
+        internal void UpdateSample(FilterEntry item, LootRule rule, bool inherited, int count, bool baseSample)
+        {
+            style = item == null ? null : rule;
+            int quantity = rule.BelowStack ? rule.MinStack - 1 : rule.MinStack;
+            name = item == null ? "Select an item to preview" :
+                (item.Stackable && quantity > 1 ? quantity.ToString("N0") + "× " : "") + item.Name;
+            status = baseSample ? "Base style sample" : inherited ? "Inherited  ·  sample style" :
+                rule.Hidden ? "Hidden  ·  style preview" : "Shown";
+            selection = count > 1 ? count.ToString("N0") + " selected" : "";
+            indicator = inherited || baseSample ? LootTheme.Accent : rule.Hidden ? LootTheme.Gold : LootTheme.Mint;
+            AccessibleName = style == null ? name : name + ", " + status;
+            Invalidate();
+        }
+
+        private static Bitmap MakeGround()
+        {
+            var image = new Bitmap(840, 272);
+            var rng = new Random(1309);
+            using (var g = Graphics.FromImage(image))
+            using (var brush = new SolidBrush(Color.Black))
+            using (var rim = new Pen(Color.FromArgb(42, 220, 208, 160), 1.3f))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.FromArgb(22, 24, 24));
+                // Broken paving, with lighter edges and small patches of moss and gravel.
+                g.TranslateTransform(420, 136);
+                g.RotateTransform(-14);
+                for (int row = -5; row <= 5; row++)
+                for (int col = -5; col <= 4; col++)
+                {
+                    int x = col * 119 + (row % 2) * 58, y = row * 59;
+                    int t = rng.Next(41, 73);
+                    var slab = new[] { new Point(x + 2, y + rng.Next(6, 18)), new Point(x + rng.Next(9, 23), y + 2),
+                        new Point(x + 98, y + 1), new Point(x + 117, y + rng.Next(8, 20)), new Point(x + 115, y + 44),
+                        new Point(x + rng.Next(88, 113), y + 57), new Point(x + 7, y + 55) };
+                    brush.Color = Color.FromArgb(t - 4, t, t - 2);
+                    g.FillPolygon(brush, slab);
+                    g.DrawLines(rim, new[] { slab[0], slab[1], slab[2], slab[3] });
+                }
+                g.ResetTransform();
+                for (int i = 0; i < 7500; i++)
+                {
+                    int x = rng.Next(840), y = rng.Next(272), size = rng.Next(1, 5);
+                    int light = rng.Next(3) == 0 ? 180 : 3;
+                    brush.Color = Color.FromArgb(rng.Next(15, 90), light, light, light * 4 / 5);
+                    g.FillEllipse(brush, x, y, size * 1.5f, size);
+                }
+                for (int k = 0; k < 30; k++)
+                {
+                    int u = rng.Next(2) == 0 ? rng.Next(180) : 840 - rng.Next(180), v = rng.Next(272);
+                    for (int n = 0; n < 35; n++)
+                    {
+                        int x = u + rng.Next(-37, 38), y = v + rng.Next(-24, 25);
+                        int t = rng.Next(28, 98);
+                        brush.Color = Color.FromArgb(178, t, t + 5, t / 2);
+                        g.FillPolygon(brush, new[] { new Point(x, y), new Point(x + 4, y),
+                            new Point(x + rng.Next(-10, 17), y - rng.Next(4, 18)) });
+                    }
+                }
+                using (var shade = new LinearGradientBrush(new Rectangle(0, 0, 840, 272), Color.Black,
+                    Color.Black, LinearGradientMode.Vertical))
+                {
+                    shade.InterpolationColors = new ColorBlend { Positions = new[] { 0f, .42f, .74f, 1f },
+                        Colors = new[] { Color.FromArgb(166, 12, 10, 18), Color.FromArgb(25, 13, 11, 19),
+                            Color.FromArgb(85, 12, 10, 18), Color.FromArgb(236, 10, 9, 14) } };
+                    g.FillRectangle(shade, 0, 0, 840, 272);
+                }
+            }
+            return image;
+        }
+
+        private static Color EffectColor(string value)
+        {
+            switch (value)
+            {
+                case "Grey": return Color.Silver;
+                case "Purple": return Color.FromArgb(216, 114, 255);
+                case "Blue": return Color.FromArgb(87, 146, 255);
+                case "Green": return Color.FromArgb(112, 251, 112);
+                case "Brown": return Color.Peru;
+                default: return Color.FromName(value);
+            }
+        }
+
+        private static void DrawBeam(Graphics g, float x, Color hue)
+        {
+            using (var glow = new LinearGradientBrush(new RectangleF(x - 33, -1, 66, 80), hue, hue, 0f))
+            {
+                glow.InterpolationColors = new ColorBlend { Positions = new[] { 0f, .4f, .49f, .51f, .6f, 1f },
+                    Colors = new[] { Color.FromArgb(0, hue), Color.FromArgb(95, hue), Color.FromArgb(242, hue),
+                        Color.FromArgb(242, hue), Color.FromArgb(95, hue), Color.FromArgb(0, hue) } };
+                g.FillRectangle(glow, x - 33, -1, 66, 67);
+            }
+            using (var brush = new SolidBrush(Color.FromArgb(220, hue)))
+            {
+                var rng = new Random(935);
+                for (int n = 0; n < 20; n++) g.FillEllipse(brush, x + rng.Next(-21, 22), rng.Next(0, 49), 1.4f, 2);
+                brush.Color = Color.FromArgb(206, Color.White);
+                g.FillRectangle(brush, x - .5f, 0, 1, 64);
+            }
+        }
+
+        private static void DrawMarker(Graphics g, float x, string shape, Color color)
+        {
+            var saved = g.Save();
+            g.TranslateTransform(x, 20);
+            using (var brush = new SolidBrush(Color.FromArgb(220, 12, 10, 16)))
+            using (var path = new GraphicsPath())
+            {
+                g.FillEllipse(brush, -14, -14, 28, 28);
+                g.DrawEllipse(Pens.DimGray, -14, -14, 28, 28);
+                brush.Color = color;
+                if (shape == "Circle") path.AddEllipse(-8, -8, 16, 16);
+                else if (shape == "Cross")
+                {
+                    path.AddRectangle(new Rectangle(-3, -9, 6, 18));
+                    path.AddRectangle(new Rectangle(-9, -3, 18, 6));
+                    path.FillMode = FillMode.Winding;
+                }
+                else if (shape == "Moon")
+                {
+                    path.AddArc(-9, -9, 18, 18, 65, 230);
+                    path.AddBezier(4, -8, -6, -6, -6, 6, 4, 8);
+                }
+                else if (shape == "Raindrop")
+                {
+                    path.AddBezier(0, -10, -23, 14, 23, 14, 0, -10);
+                }
+                else if (shape == "Kite")
+                    path.AddPolygon(new[] { new Point(0, -9), new Point(7, -3), new Point(0, 10), new Point(-7, -3) });
+                else if (shape == "UpsideDownHouse")
+                    path.AddPolygon(new[] { new Point(-7, -8), new Point(7, -8), new Point(7, 2), new Point(0, 9), new Point(-7, 2) });
+                else
+                {
+                    int n = shape == "Star" ? 10 : shape == "Hexagon" ? 6 : shape == "Pentagon" ? 5 : shape == "Triangle" ? 3 : 4;
+                    var points = new PointF[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        double a = 2 * Math.PI * i / n - (shape == "Square" ? Math.PI / 4 : Math.PI / 2);
+                        int radius = n == 10 && i % 2 == 1 ? 5 : 10;
+                        points[i] = new PointF((float)Math.Cos(a) * radius, (float)Math.Sin(a) * radius);
+                    }
+                    path.AddPolygon(points);
+                }
+                g.FillPath(brush, path);
+            }
+            g.Restore(saved);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.DrawImage(ground, ClientRectangle);
+            float dpi = Height / 124f, w = Width / dpi;
+            g.ScaleTransform(dpi, dpi);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            using (var caption = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var brush = new SolidBrush(Color.WhiteSmoke))
+            using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+            {
+                if (style == null)
+                {
+                    g.DrawString(name, caption, brush, new PointF(w / 2, 61), center);
+                    return;
+                }
+                if (style.Beam != "None") DrawBeam(g, w / 2, EffectColor(style.Beam));
+                if (style.Icon != "None") DrawMarker(g, w - 21, style.Icon, EffectColor(style.IconColor));
+                using (var face = new Font("Cambria", Math.Max(1, style.FontSize * .57f), FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var edge = new Pen(ColorTranslator.FromHtml(style.BorderColor), 1.5f))
+                {
+                    var text = g.MeasureString(name, face);
+                    float width = Math.Min(w - 24, text.Width + 16), height = text.Height + 5;
+                    var box = new RectangleF((w - width) / 2, 60 - height / 2, width, height);
+                    brush.Color = Color.FromArgb(127, Color.Black);
+                    g.FillRectangle(brush, box.X - 2, box.Y, width + 4, height + 3);
+                    brush.Color = ColorTranslator.FromHtml(style.BackgroundColor);
+                    g.FillRectangle(brush, box);
+                    g.DrawRectangle(edge, box.X, box.Y, width, height);
+                    box.Inflate(-5, 0);
+                    brush.Color = ColorTranslator.FromHtml(style.TextColor);
+                    g.DrawString(name, face, brush, box, center);
+                }
+                brush.Color = indicator;
+                g.FillEllipse(brush, 13, 106, 7, 7);
+                brush.Color = Color.WhiteSmoke;
+                g.DrawString(status, caption, brush, 24, 101);
+                center.Alignment = StringAlignment.Far;
+                g.DrawString(selection, caption, brush, new PointF(w - 10, 109), center);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) ground.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

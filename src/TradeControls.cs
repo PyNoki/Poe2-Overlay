@@ -57,6 +57,23 @@ internal sealed partial class OverlayApp
     private DateTime retryTradeKey;
     private string tradeStatus;
 
+    private void InitializeOverlayWheel()
+    {
+        overlayWheel = new OverlayWheel(desk.Icon);
+        overlayWheel.OpenLootFilter += delegate
+        {
+            if (!desk.IsDisposed && !filters.Visible && game != IntPtr.Zero && GameWindows.Foreground == game)
+                OpenLootEditor();
+        };
+        overlayWheel.ToggleTradeBar += ToggleTradeBar;
+    }
+
+    private void DisposeOverlayWheel()
+    {
+        if (overlayWheel != null) overlayWheel.Dispose();
+        overlayWheel = null;
+    }
+
     private void SetTradeStatus(string status)
     {
         if (tradeStatus == status) return;
@@ -93,8 +110,6 @@ internal sealed partial class OverlayApp
         tradeHud.ToggleArm += delegate { SendTradeCommand(true); };
         tradeHud.ToggleLive += delegate { SendTradeCommand(false); };
         tradeHud.HideRequested += ToggleTradeBar;
-        overlayWheel = new OverlayWheel(desk.Icon);
-        overlayWheel.ToggleTradeBar += ToggleTradeBar;
         SetTradeStatus("Waiting for a trade tab. Choose Link this tab in the browser.");
     }
 
@@ -109,7 +124,7 @@ internal sealed partial class OverlayApp
             settings.TradeBarCollapsed = !settings.TradeBarCollapsed;
             if (!SaveSettings()) settings.TradeBarCollapsed = !settings.TradeBarCollapsed;
         }
-        RefreshTradePanel(client);
+        RefreshOverlayControls(client);
     }
 
     private void CloseTradeLink()
@@ -119,8 +134,6 @@ internal sealed partial class OverlayApp
         tradeLink = null;
         if (tradeHud != null) tradeHud.Dispose();
         tradeHud = null;
-        if (overlayWheel != null) overlayWheel.Dispose();
-        overlayWheel = null;
         tradeDisplayed = null;
         tradeCommands.Refresh(null, false, false, Environment.TickCount);
     }
@@ -193,28 +206,39 @@ internal sealed partial class OverlayApp
         if (command == null || !tradeLink.TrySend(state, command)) return;
         tradeCommands.Sent(state.Id, command, Environment.TickCount);
         DebugLog.Write("Trade", "Sent " + command + " to the linked tab.");
-        RefreshTradePanel(client);
+        RefreshOverlayControls(client);
     }
 
     private void HideTradeControls()
     {
         if (tradeTarget != IntPtr.Zero) ReleaseTradeKey();
         if (tradeHud.Visible) tradeHud.Hide();
-        if (overlayWheel.Visible) overlayWheel.Hide();
         tradeDisplayed = null;
     }
 
-    private void RefreshTradePanel(Rectangle client)
+    private void RefreshOverlayControls(Rectangle client)
     {
-        var state = tradeLink.Current;
+        if (overlayWheel == null) return;
+        var state = tradeLink == null ? null : tradeLink.Current;
+        bool inGame = game != IntPtr.Zero && TradeHud.Fits(client) && !filters.Visible && GameWindows.Foreground == game;
+        // Loot filters stay available even with the browser link off or waiting for a tab.
+        try
+        {
+            if (inGame)
+                overlayWheel.Present(game, client, state == null ? null : state.Id, settings.TradeBarCollapsed);
+            else if (overlayWheel.Visible) overlayWheel.Hide();
+        }
+        catch (Win32Exception) { overlayWheel.Hide(); }
+        if (tradeLink == null) return;
         if (!tradeCommands.Refresh(state == null ? null : state.Id, state != null && state.Armed,
             state != null && state.Live, Environment.TickCount))
             DebugLog.Write("Trade", "No change confirmed by the tab. Check the trade page.");
-        if (state == null || !TradeHud.Fits(client) || filters.Visible || GameWindows.Foreground != game)
+        if (state == null || !inGame || !overlayWheel.Visible)
         {
             HideTradeControls();
             SetTradeStatus(state == null ? "Waiting for a trade tab. Choose Link this tab in the browser." :
-                "Tab linked. Focus PoE2 to show the controls.");
+                !inGame ? "Tab linked. Focus PoE2 to show the controls." :
+                "Game panel unavailable. Check your display settings.");
             return;
         }
         if (tradeDisplayed != null && tradeDisplayed.Id != state.Id)
@@ -234,7 +258,6 @@ internal sealed partial class OverlayApp
         string keyLabel = blocked ? "Chat Seller key" : keyReady ? tradeBinding : "";
         try
         {
-            overlayWheel.Present(game, client, settings.TradeBarCollapsed);
             if (!settings.TradeBarCollapsed)
                 tradeHud.Present(game, client, state.Armed, state.Live, mode, state.LeftMs, keyLabel);
             else if (tradeHud.Visible) tradeHud.Hide();

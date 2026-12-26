@@ -8,7 +8,7 @@ using System.Windows.Forms;
 // take mouse input, and neither window can take focus from the game.
 internal abstract class InteractiveHud : GameOverlay
 {
-    internal enum Hit { None, Arm, Live, HideBar, Hub, Trade }
+    internal enum Hit { None, Arm, Live, HideBar, Hub, LootFilter, Trade }
     private IntPtr game;
     protected Rectangle ClientArea { get; private set; }
     protected Hit hover, pressed;

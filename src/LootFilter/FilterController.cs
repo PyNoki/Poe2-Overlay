@@ -1,21 +1,20 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Web.Script.Serialization;
-using System.Windows.Forms;
 
 internal sealed class FilterStore
 {
     internal const string FileName = "Poe2 Overlay.filter";
+    internal const int MaxBytes = 8000000;
     internal readonly string Root, StatePath, Output;
     private static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
+    private static readonly Regex Import = new Regex(@"^Import[ \t]+""([^""]+)""(?:[ \t]+(Optional))?[ \t]*(?:#.*)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal FilterStore(string root, string statePath)
     {
@@ -25,13 +24,13 @@ internal sealed class FilterStore
     internal static FilterStore Local()
     {
         return new FilterStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "My Games","Path of Exile 2"),Path.Combine(AppInfo.DataDirectory,"filter.json"));
+            "My Games","Path of Exile 2"),Path.Combine(AppInfo.DataDirectory,"loot-editor.json"));
     }
 
-    private static bool Regular(string path)
+    internal static bool Regular(string path)
     {
         var info = new FileInfo(path);
-        return info.Exists && (info.Attributes & FileAttributes.ReparsePoint)==0 && info.Length<8000000;
+        return info.Exists && (info.Attributes & FileAttributes.ReparsePoint)==0 && info.Length<MaxBytes;
     }
 
     internal FilterSource[] Sources()
@@ -42,7 +41,7 @@ internal sealed class FilterStore
         if (Regular(config))
         {
             string line=File.ReadLines(config).FirstOrDefault(s=>s.StartsWith("item_filter=",StringComparison.Ordinal));
-            if(line!=null) active=line.Substring("item_filter=".Length).Trim();
+            if(line!=null) active=line.Substring("item_filter=".Length).Trim().Trim('"');
         }
         if (Directory.Exists(Root))
         {
@@ -53,7 +52,7 @@ internal sealed class FilterStore
                 sources.Add(new FilterSource {Id="local:"+name,Name=name+" (local)",Path=file});
             }
             string online=Path.Combine(Root,"OnlineFilters");
-            if (Directory.Exists(online))
+            if (Directory.Exists(online) && (File.GetAttributes(online) & FileAttributes.ReparsePoint)==0)
                 foreach (string file in Directory.GetFiles(online))
                 {
                     if(!Regular(file)) continue;
@@ -75,18 +74,70 @@ internal sealed class FilterStore
     {
         if(source==null) throw new IOException("Base filter unavailable. Choose another source.");
         if(source.Id=="standalone")return "";
-        if(!Regular(source.Path)) throw new IOException("The selected base filter is missing or too large.");
-        string text=File.ReadAllText(source.Path,Utf8);
-        if(text.Contains(FilterEngine.Banner) || text.IndexOf('\0')>=0 ||
-           !Regex.IsMatch(text,@"(?m)^[ \t]*(?:Show|Hide|Import)\b") ||
-           Regex.IsMatch(text,@"(?im)^[ \t]*Import\s+""[^""\r\n]*Poe2 Overlay\.filter"""))
-            throw new IOException("Choose a valid PoE2 base filter that does not import Poe2 Overlay.");
+        if(String.IsNullOrEmpty(source.Path)) throw new IOException("Choose an available base filter.");
+        bool online=source.Id.StartsWith("online:",StringComparison.Ordinal);
+        string path=Path.GetFullPath(source.Path);
+        string root=Path.GetDirectoryName(path);
+        if(online) root=Path.GetDirectoryName(root);
+        string text=ReadFilter(path,root,new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         // Ignore changing subscription metadata, but keep the actual filter intact.
-        if(source.Id.StartsWith("online:"))
+        if(online)
             text=Regex.Replace(text,@"\A(?:#(?:Online Item Filter|(?:name|version|realm|errors|hash|filterVersion|filterType|lastUpdate|monthTimeStamp):[^\n]*)\r?\n)+","");
         return text;
     }
 
+    // Preserve Import lines for the game. Check the dependency chain first:
+    // even an Optional import of our not-yet-created file would recurse.
+    private static string ReadFilter(string path,string root,HashSet<string> visiting,HashSet<string> visited)
+    {
+        if(visiting.Count>=32 || !visiting.Add(path))
+            throw new IOException("The base filter has a circular or excessively deep import.");
+        if(!Regular(path)) throw new IOException("A filter is missing, too large or linked to another file.");
+        string text=File.ReadAllText(path,Utf8);
+        ValidateSource(text);
+        using(var reader=new StringReader(text))
+        {
+            string line;
+            while((line=reader.ReadLine())!=null)
+            {
+                line=line.TrimStart();
+                if(!line.StartsWith("Import",StringComparison.OrdinalIgnoreCase)) continue;
+                Match match=Import.Match(line);
+                if(!match.Success) throw new IOException("Invalid Import in the base filter.");
+                string name=match.Groups[1].Value;
+                string imported=root;
+                foreach(string part in name.Split('\\','/'))
+                {
+                    if(String.IsNullOrWhiteSpace(part) || part.EndsWith(".",StringComparison.Ordinal) ||
+                        part!=part.Trim() || part.IndexOfAny(Path.GetInvalidFileNameChars())>=0)
+                        throw new IOException("Imports must stay inside the PoE2 filter folder.");
+                    imported=Path.Combine(imported,part);
+                    if(Directory.Exists(imported) && (File.GetAttributes(imported)&FileAttributes.ReparsePoint)!=0)
+                        throw new IOException("The base filter imports a linked folder.");
+                }
+                if(!name.EndsWith(".filter",StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(imported,Path.Combine(root,FileName),StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Choose a .filter base that does not import Poe2 Overlay.");
+                if(visited.Contains(imported) || match.Groups[2].Success && !File.Exists(imported)) continue;
+                ReadFilter(imported,root,visiting,visited);
+            }
+        }
+        visiting.Remove(path);
+        visited.Add(path);
+        return text;
+    }
+
+    internal static void ValidateSource(string text)
+    {
+        if(String.IsNullOrWhiteSpace(text) || text.Contains(LootRules.Banner) || text.IndexOf('\0')>=0 ||
+           !Regex.IsMatch(text,@"(?m)^[ \t]*(?:Show|Hide|Import)(?:[ \t#\r]|$)") ||
+           Regex.IsMatch(text,@"(?im)^[ \t]*Import[ \t]+""[^""\r\n]*Poe2 Overlay\.filter"""))
+            throw new IOException("Choose a valid PoE2 base filter that does not import Poe2 Overlay.");
+    }
+
+#if LOOT_FILTER
+    // Legacy price-based generation is exercised only in the offline test build.
     internal FilterState Load(FilterSource[] sources)
     {
         if (!File.Exists(StatePath))
@@ -113,8 +164,12 @@ internal sealed class FilterStore
         Atomic(StatePath,new JavaScriptSerializer().Serialize(state),false);
     }
 
-    private static void Atomic(string path,string text,bool backup)
+#endif
+
+    internal static void Atomic(string path,string text,bool backup)
     {
+        if(Utf8.GetByteCount(text)>=MaxBytes) throw new IOException("The filter or its settings are too large.");
+        if(File.Exists(path) && !Regular(path)) throw new IOException("Cannot replace a linked or oversized file.");
         string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
@@ -125,11 +180,12 @@ internal sealed class FilterStore
         finally { if(File.Exists(tmp)) File.Delete(tmp); }
     }
 
-    private static string Digest(string text)
+    internal static string Digest(string text)
     {
         using(var hash=SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(Utf8.GetBytes(text)));
     }
 
+#if LOOT_FILTER
     internal bool Publish(FilterState state, FilterRun result, string league)
     {
         if(!Directory.Exists(Root))throw new IOException("Open Path of Exile 2 once to create the filter folder.");
@@ -153,163 +209,5 @@ internal sealed class FilterStore
         Save(state);
         return changed;
     }
-}
-
-internal sealed partial class OverlayApp
-{
-    private readonly System.Windows.Forms.Timer filterTimer=new System.Windows.Forms.Timer {Interval=30000};
-    private readonly CancellationTokenSource filterStop=new CancellationTokenSource();
-    private FilterStore filterStore;
-    private FilterState filterState;
-    private FilterSource[] filterSources;
-    private FilterMarket filterMarket;
-    private string filterLeague="", filterMessage="";
-    private DateTime nextFilter, nextRequest;
-    private bool filterBusy,filterQueued,filterStopped,filterExpired,filterFailed,filterDialog;
-
-    private void StartLootFilter()
-    {
-        try
-        {
-            filterStore=FilterStore.Local();
-            filterSources=filterStore.Sources();
-            filterState=filterStore.Load(filterSources);
-            if (!filterSources.Any(s=>s.Id==filterState.Options.Source))
-                filterSources=filterSources.Concat(new[]{new FilterSource {Id=filterState.Options.Source,Name="Unavailable · select a base"}}).ToArray();
-            desk.LootFilter.Setup(filterState.Options,filterSources,FilterCatalog.Build(null,null));
-        }
-        catch(Exception error)
-        {
-            desk.LootFilter.ShowStatus("Loot filter unavailable. "+error.Message,true,false);
-            return;
-        }
-        desk.LootFilter.Apply+=delegate(FilterOptions options) {
-            filterState.Options=options;
-            UpdateFilter(true);
-        };
-        desk.LootFilter.JackpotRequested+=delegate{
-            if(filterBusy) return;
-            filterDialog=true;
-            try
-            {
-                using(var form=new FilterJackpot(filterState,filterMarket))
-                {
-                    if(form.ShowDialog(desk)!=DialogResult.OK || filterBusy || filterStopped)return;
-                    filterState.Jackpot=form.Result;
-                }
-            }
-            finally { filterDialog=false; }
-            UpdateFilter(true);
-        };
-        desk.LootFilter.UpdateNow+=delegate{ UpdateFilter(true); };
-        desk.Favorites.LeagueResolved+=FilterLeagueChanged;
-        desk.Favorites.LeagueChanged+=delegate{FilterLeagueChanged();};
-        desk.Price.LeagueChanged+=delegate{FilterLeagueChanged();};
-        filterTimer.Tick+=delegate{
-            if (filterBusy || filterStopped || filterDialog)return;
-            if (filterState.Options.Enabled && DateTime.UtcNow>=nextFilter) UpdateFilter(false);
-            else if (!filterExpired && filterMarket!=null && !filterMarket.Fresh)
-            {
-                filterExpired=true;
-                desk.LootFilter.ShowStatus("STALE quotes · "+filterMessage,true,false);
-            }
-        };
-        desk.Shown+=delegate{
-            filterTimer.Start();
-            FilterLeagueChanged();
-            if(!filterState.Options.Enabled)desk.LootFilter.ShowStatus("Hourly updates paused. Apply to build your filter.",false,false);
-        };
-    }
-
-    private void FilterLeagueChanged()
-    {
-        string league=desk.Favorites.ResolvedLeague??"";
-        if (String.Equals(filterLeague,league,StringComparison.OrdinalIgnoreCase)) return;
-        filterLeague=league;
-        filterMarket=null; nextRequest=DateTime.MinValue;
-        desk.LootFilter.RefreshEntries(FilterCatalog.Build(null,null));
-        if(filterState.Options.Enabled && league.Length>0) UpdateFilter(false);
-        else desk.LootFilter.ShowStatus("Select a league and update to price these items.",true,filterBusy);
-    }
-
-    private async void UpdateFilter(bool manual)
-    {
-        if(filterStopped)return;
-        if(filterBusy){filterQueued=true;return;}
-        filterBusy=true; filterExpired=false;
-        string league=filterLeague;
-        bool alert=filterState.Options.Notify;
-        var token=filterStop.Token;
-        try
-        {
-            if(manual)filterStore.Save(filterState);
-            if (String.IsNullOrWhiteSpace(league))throw new IOException("Select your league in Price check.");
-            var source=filterSources.FirstOrDefault(s=>s.Id==filterState.Options.Source);
-            if(source==null || source.Id!="standalone" && source.Path.Length==0)
-                throw new IOException("Choose an available base filter.");
-            desk.LootFilter.ShowStatus("Checking "+league+" prices and listing ranges…",false,true);
-            string original=await Task.Run(()=>FilterStore.ReadSource(source),token);
-            token.ThrowIfCancellationRequested();
-            if(league!=filterLeague)return;
-            FilterMarket data=filterMarket;
-            if(data==null || data.League!=league || !data.Fresh || DateTime.UtcNow>=data.CheckedUtc.AddMinutes(5))
-            {
-                if(DateTime.UtcNow < nextRequest)
-                    throw new IOException("Market refresh paused briefly. Try again at "+nextRequest.ToLocalTime().ToString("HH:mm")+".");
-                nextRequest=DateTime.UtcNow.AddMinutes(2);
-                data=await FilterMarket.Fetch(league,desk.Scout,token);
-            }
-            token.ThrowIfCancellationRequested();
-            if(league!=filterLeague)return;
-            var run=await Task.Run(()=>FilterEngine.Generate(filterState,data,original),token);
-            token.ThrowIfCancellationRequested();
-            if(league!=filterLeague)return;
-            if (!manual && run.Partial && filterState.League==league &&
-                ((data.Bases.Length==0 && filterState.Signals.Any(s=>s.Key.StartsWith("Gear:") &&
-                  (s.Value.StartsWith("B")||s.Value.StartsWith("P")))) ||
-                 (data.Uniques.Length==0 && filterState.Signals.Any(s=>s.Key.StartsWith("Unique:") && s.Value=="Potential"))))
-                throw new IOException("STALE or missing gear data. Previous filter kept.");
-            bool first=String.IsNullOrEmpty(filterState.OutputHash)||!File.Exists(filterStore.Output);
-            bool changed=filterStore.Publish(filterState,run,league);
-            filterMarket=data;
-            desk.LootFilter.RefreshEntries(run.Entries);
-            string action=first?"Select Poe2 Overlay in PoE2":changed?"Reload in PoE2":"Unchanged";
-            filterMessage=DateTime.Now.ToString("HH:mm")+" · "+action+" · "+run.Summary;
-            desk.LootFilter.ShowStatus(filterMessage,run.Partial,false);
-            if(alert && changed) Notify(first ? "Loot filter ready. Select Poe2 Overlay under Game → Item Filter." :
-                "Loot filter updated. "+(run.Changed>0?run.Changed+" item rules changed. ":"")+
-                run.JackpotCount+" potential matches. Reload your filter in PoE2.");
-            filterFailed=false;
-        }
-        catch(OperationCanceledException){ }
-        catch(Exception ex)
-        {
-            if(!filterStopped && league==filterLeague)
-            {
-                string reason=ex is IOException || ex is UnauthorizedAccessException ? ex.Message : "Could not build filter. Check your source and try again.";
-                filterMessage="Update paused · "+reason;
-                desk.LootFilter.ShowStatus(filterMessage,true,false);
-                if(alert && !filterFailed) Notify("Loot filter refresh failed. "+reason);
-                filterFailed=true;
-            }
-        }
-        finally
-        {
-            filterBusy=false;
-            nextFilter=DateTime.UtcNow.AddHours(1);
-            if(!filterStopped && filterQueued)
-            {
-                filterQueued=false;
-                if(filterState.Options.Enabled) UpdateFilter(false);
-            }
-        }
-    }
-
-    private void StopLootFilter()
-    {
-        filterStopped=true;
-        filterTimer.Dispose();
-        filterStop.Cancel();
-        filterStop.Dispose();
-    }
+#endif
 }

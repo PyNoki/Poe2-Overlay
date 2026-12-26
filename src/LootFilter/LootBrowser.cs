@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+// Keep the list independent from the draft. Filtering or selecting a row
+// never creates a rule. All bulk operations use the visible selection only.
+internal sealed class LootBrowser : Panel
+{
+    internal enum Choice { Show, Hide, Inherit }
+    internal event Action SelectionChanged;
+    internal event Action<Choice> Choose;
+    internal event Action PasteRequested;
+    private readonly TextBox search = new TextBox { Name = "FindLoot", BorderStyle = BorderStyle.None,
+        BackColor = LootTheme.Raised, ForeColor = LootTheme.Text, Font = new Font("Segoe UI", 10) };
+    private readonly Panel searchBox = new Panel { BackColor = LootTheme.Raised };
+    private readonly Label hint = LootTheme.Label("Find an item, base or category…", 10);
+    private readonly Button paste = LootTheme.Button("Paste item");
+    private readonly Button clear = LootTheme.Button("×");
+    private readonly Button[] tabs = { LootTheme.Button("All"), LootTheme.Button("Currency"),
+        LootTheme.Button("Gear"), LootTheme.Button("My rules") };
+    private readonly ComboBox group = LootTheme.Picker();
+    private readonly Label count = LootTheme.Label("");
+    private readonly Button all = LootTheme.Button("Select all");
+    private readonly Button visible = LootTheme.Button("Show"), hidden = LootTheme.Button("Hide"),
+        inherit = LootTheme.Button("Use base");
+    private readonly Label empty = LootTheme.Label("No matches. Clear your search or change the category.");
+    private readonly ListBox list = new ListBox { Name = "LootItems", DrawMode = DrawMode.OwnerDrawFixed,
+        BackColor = LootTheme.Panel, ForeColor = LootTheme.Text, BorderStyle = BorderStyle.None,
+        IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended };
+    private readonly Font semibold = new Font("Segoe UI Semibold", 9.5f);
+    private readonly ToolTip tips = new ToolTip();
+    private FilterEntry[] entries = new FilterEntry[0];
+    private LootProfile profile;
+    private bool syncing;
+    private int tab;
+    private float scale = 1;
+    private const string Missing = "Unavailable";
+    internal FilterEntry[] Selection { get { return list.SelectedItems.Cast<FilterEntry>().ToArray(); } }
+
+    internal LootBrowser()
+    {
+        BackColor = LootTheme.Panel;
+        DoubleBuffered = true;
+        Controls.AddRange(new Control[] { searchBox, paste, group, list, empty, count, all, visible, hidden, inherit });
+        searchBox.Controls.AddRange(new Control[] { search, clear, hint });
+        hint.ForeColor = count.ForeColor = empty.ForeColor = LootTheme.Muted;
+        hint.Click += delegate { search.Focus(); };
+        empty.AutoSize = count.AutoSize = false;
+        empty.TextAlign = ContentAlignment.MiddleCenter;
+        count.TextAlign = ContentAlignment.MiddleLeft;
+        clear.FlatAppearance.MouseOverBackColor = LootTheme.Edge;
+        search.AccessibleName = "Find loot";
+        clear.AccessibleName = "Clear search";
+        paste.Name = "PasteLoot";
+        group.AccessibleName = "Filter by category or equipment type";
+        tips.SetToolTip(paste, "Copy an item in PoE2, then paste it here with Ctrl+V.");
+        tips.SetToolTip(all, "Select all matching items (Ctrl+A). Use Ctrl or Shift to select several rows.");
+        tips.SetToolTip(inherit, "Remove the selected overrides and use the underlying filter.");
+        tips.SetToolTip(visible, "Always show matching drops with your chosen style.");
+        tips.SetToolTip(hidden, "Hide matching drops. Gear rules leave unique items alone.");
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            int index = i;
+            Controls.Add(tabs[i]);
+            tabs[i].Click += delegate { SwitchTo(index, index == 3 ? "" : null); };
+        }
+        search.TextChanged += delegate { RefreshSearch(); };
+        search.GotFocus += delegate { UpdateHint(); };
+        search.LostFocus += delegate { UpdateHint(); };
+        search.KeyDown += delegate(object sender, KeyEventArgs e) {
+            if (e.KeyCode == Keys.Down || e.KeyCode == Keys.Enter) { list.Focus(); e.SuppressKeyPress = true; }
+        };
+        clear.Click += delegate { search.Clear(); search.Focus(); };
+        paste.Click += delegate { if (PasteRequested != null) PasteRequested(); };
+        group.SelectedIndexChanged += delegate { if (!syncing) Rebuild(); };
+        list.DrawItem += DrawItem;
+        list.SelectedIndexChanged += delegate { if (!syncing) Changed(); };
+        all.Click += delegate { SelectMatches(); };
+        visible.Click += delegate { Request(Choice.Show); };
+        hidden.Click += delegate { Request(Choice.Hide); };
+        inherit.Click += delegate { Request(Choice.Inherit); };
+        visible.ForeColor = LootTheme.Mint;
+        hidden.ForeColor = LootTheme.Rose;
+        Resize += delegate { Arrange(); };
+    }
+
+    private void Request(Choice choice)
+    {
+        if (Choose != null && list.SelectedIndex >= 0) Choose(choice);
+    }
+
+    internal void Find() { search.Focus(); search.SelectAll(); }
+    internal bool Typing { get { return search.Focused; } }
+    internal bool Picking { get { return group.DroppedDown; } }
+
+    internal void RevealSelection()
+    {
+        if (list.SelectedIndex >= 0) list.TopIndex = Math.Max(0, list.SelectedIndex - 3);
+    }
+
+    internal void SelectMatches()
+    {
+        if (list.Items.Count == 0) return;
+        syncing = true;
+        list.BeginUpdate();
+        try { for (int i = 0; i < list.Items.Count; i++) list.SetSelected(i, true); }
+        finally { list.EndUpdate(); syncing = false; }
+        list.Focus();
+        Changed();
+    }
+
+    private int Px(int units) { return (int)Math.Round(units * scale); }
+
+    internal void SetScale(float dpi)
+    {
+        scale = dpi;
+        list.ItemHeight = Px(34);
+        Arrange();
+    }
+
+    private void Arrange()
+    {
+        int pad = Px(12), right = Width - pad, gap = Px(6), footer = Height - Px(45);
+        if (Width < Px(332) || Height < Px(165)) return;
+        int searchWidth = Width - pad * 2 - Px(102);
+        searchBox.SetBounds(pad, pad, searchWidth, Px(34));
+        clear.SetBounds(searchWidth - Px(32), 0, Px(32), Px(34));
+        search.SetBounds(Px(10), (searchBox.Height - search.PreferredHeight) / 2, searchWidth - Px(44), search.PreferredHeight);
+        hint.Location = new Point(Px(8), search.Top);
+        paste.SetBounds(right - Px(96), pad, Px(96), Px(34));
+        int x = pad;
+        int[] widths = { 40, 76, 50, 76 };
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            tabs[i].SetBounds(x, Px(55), Px(widths[i]), Px(29));
+            x += Px(widths[i] + 3);
+        }
+        group.SetBounds(x + gap, Px(58), right - x - gap, group.PreferredHeight);
+        group.DropDownWidth = Math.Max(group.Width, Px(195));
+        list.SetBounds(pad, Px(95), Width - 2 * pad, footer - Px(105));
+        empty.Bounds = list.Bounds;
+        inherit.SetBounds(right - Px(80), footer, Px(80), Px(33));
+        hidden.SetBounds(inherit.Left - Px(63) - gap, footer, Px(63), Px(33));
+        visible.SetBounds(hidden.Left - Px(65) - gap, footer, Px(65), Px(33));
+        all.SetBounds(visible.Left - Px(83) - gap, footer, Px(77), Px(33));
+        count.SetBounds(pad, footer, all.Left - pad, Px(33));
+    }
+
+    internal void Populate(LootProfile current, FilterEntry[] available, bool keep)
+    {
+        profile = current;
+        var valid = new HashSet<string>(available.Select(e => e.Key), StringComparer.OrdinalIgnoreCase);
+        var missing = current.Rules.Keys.Where(k => !valid.Contains(k)).Select(k => new FilterEntry {
+            Key = k, Name = k, Category = Missing
+        }).ToArray();
+        entries = missing.Concat(available).ToArray();
+        if (missing.Length != 0) SwitchTo(3, "", missing[0].Key);
+        else if (keep) SwitchTo(tab, search.Text, null, true);
+        else SwitchTo(0, "", current.Rules.Count == 0 ? "Divine Orb" : current.Rules.Keys.First());
+    }
+
+    internal void Locate(string name)
+    {
+        SwitchTo(0, name, null);
+        if (list.Items.Count != 0) list.Focus();
+    }
+
+    private void SwitchTo(int mode, string query = null, string key = null, bool preserve = false)
+    {
+        string old = preserve ? group.SelectedItem as string : null;
+        syncing = true;
+        try
+        {
+            tab = mode;
+            if (query != null) search.Text = query;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                tabs[i].BackColor = i == mode ? Color.FromArgb(77, 56, 104) : LootTheme.Panel;
+                tabs[i].ForeColor = i == mode ? LootTheme.Text : LootTheme.Muted;
+            }
+            var names = entries.Where(e => mode != 2 || e.Gear)
+                .Select(e => mode == 2 ? LootGear.Family(e) : e.Category).Distinct().OrderBy(n => n);
+            group.Items.Clear();
+            group.Items.Add(mode == 2 ? "All gear" : "All categories");
+            foreach (string name in names) group.Items.Add(name);
+            group.SelectedIndex = old != null && group.Items.Contains(old) ? group.Items.IndexOf(old) : 0;
+            group.Visible = mode != 1;
+        }
+        finally { syncing = false; }
+        UpdateHint();
+        Rebuild(key, preserve);
+    }
+
+    private void UpdateHint()
+    {
+        clear.Visible = search.TextLength != 0;
+        hint.Visible = search.TextLength == 0 && !search.Focused;
+        if (hint.Visible) hint.BringToFront();
+    }
+
+    private void RefreshSearch()
+    {
+        UpdateHint();
+        if (!syncing) Rebuild();
+    }
+
+    private void Rebuild(string key = null, bool preserve = false)
+    {
+        var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (preserve) foreach (var e in Selection) selected.Add(e.Key);
+        if (key != null) selected.Add(key);
+        string category = group.SelectedIndex > 0 ? (string)group.SelectedItem : null;
+        string query = search.Text.Trim();
+        string[] tokens = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var matches = entries.Where(e => (tab != 1 || e.Category == "Currency") && (tab != 2 || e.Gear)
+            && (tab != 3 || profile.Rules.ContainsKey(e.Key))
+            && (category == null || (tab == 2 ? LootGear.Family(e) : e.Category) == category)
+            && tokens.All(t => e.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                LootGear.Family(e).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0))
+            .OrderBy(e => e.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 :
+                e.Category == Missing ? 1 : e.Category == "Currency" ? 2 : 3).ToArray();
+        int top = list.TopIndex;
+        syncing = true;
+        list.BeginUpdate();
+        try
+        {
+            list.Items.Clear();
+            list.Items.AddRange(matches);
+            for (int i = 0; i < matches.Length; i++)
+                if (selected.Contains(matches[i].Key)) list.SetSelected(i, true);
+            if (list.SelectedIndex < 0 && matches.Length != 0) list.SelectedIndex = 0;
+            if (matches.Length > 0) list.TopIndex = preserve ? Math.Min(Math.Max(0, top), matches.Length - 1) :
+                Math.Max(0, list.SelectedIndex - 3);
+        }
+        finally { list.EndUpdate(); syncing = false; }
+        empty.Text = tab == 3 && profile.Rules.Count == 0 ? "No overrides yet. Choose an item and select Show or Hide." :
+            "No matches. Clear your search or change the category.";
+        empty.Visible = matches.Length == 0;
+        list.Visible = matches.Length > 0;
+        Changed();
+    }
+
+    private void Changed()
+    {
+        var selection = Selection;
+        bool any = selection.Length > 0;
+        visible.Enabled = hidden.Enabled = any && !selection.Any(e => e.Category == Missing);
+        inherit.Enabled = selection.Any(e => profile.Rules.ContainsKey(e.Key));
+        all.Enabled = list.Items.Count > 0;
+        count.Text = selection.Length > 1 ? selection.Length + " selected" :
+            list.Items.Count == 1 ? "1 item" : list.Items.Count.ToString("N0") + " items";
+        if (SelectionChanged != null) SelectionChanged();
+    }
+
+    internal void RefreshRows(bool removed)
+    {
+        if (removed && (tab == 3 || entries.Any(e => e.Category == Missing)))
+        {
+            entries = entries.Where(e => e.Category != Missing || profile.Rules.ContainsKey(e.Key)).ToArray();
+            Rebuild(null, true);
+            return;
+        }
+        inherit.Enabled = Selection.Any(e => profile.Rules.ContainsKey(e.Key));
+        list.Invalidate();
+    }
+
+    private void DrawItem(object sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= list.Items.Count) return;
+        var item = (FilterEntry)list.Items[e.Index];
+        var box = e.Bounds;
+        bool active = (e.State & DrawItemState.Selected) != 0;
+        LootRule rule;
+        profile.Rules.TryGetValue(item.Key, out rule);
+        Color ink = rule == null ? LootTheme.Muted : rule.Hidden ? LootTheme.Rose : LootTheme.Mint;
+        using (var brush = new SolidBrush(active ? Color.FromArgb(64, 50, 85) :
+            e.Index % 2 == 0 ? LootTheme.Panel : Color.FromArgb(37, 34, 49)))
+        {
+            e.Graphics.FillRectangle(brush, box);
+            if (active)
+            {
+                brush.Color = LootTheme.Accent;
+                e.Graphics.FillRectangle(brush, 0, box.Top, Px(3), box.Height);
+            }
+            if (rule != null && !rule.Hidden)
+            {
+                brush.Color = ColorTranslator.FromHtml(rule.BackgroundColor);
+                var style = new Rectangle(Px(11), box.Top + (box.Height - Px(11)) / 2, Px(11), Px(11));
+                e.Graphics.FillRectangle(brush, style);
+                using (var edge = new Pen(ColorTranslator.FromHtml(rule.BorderColor), Px(2)))
+                    e.Graphics.DrawRectangle(edge, style);
+            }
+        }
+        int left = Px(rule != null && !rule.Hidden ? 31 : 11);
+        int type = box.Width - Px(177), mode = box.Width - Px(64);
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        TextRenderer.DrawText(e.Graphics, item.Name, semibold, new Rectangle(left, box.Top, type - left - Px(8), box.Height),
+            LootTheme.Text, flags);
+        string detail = LootGear.Family(item);
+        if (rule != null && rule.MinStack > 1)
+            detail = (rule.BelowStack ? "Stack < " : "Stack ≥ ") + rule.MinStack.ToString("N0");
+        if (rule != null && item.Gear && (rule.MinLevel > 1 || rule.Rarity != "Any"))
+            detail = (rule.Rarity == "Any" ? "Gear" : rule.Rarity) + (rule.MinLevel > 1 ? " · iLvl " + rule.MinLevel + "+" : "");
+        TextRenderer.DrawText(e.Graphics, detail, Font, new Rectangle(type, box.Top, mode - type, box.Height),
+            item.Category == Missing ? LootTheme.Rose : LootTheme.Muted, flags);
+        TextRenderer.DrawText(e.Graphics, rule == null ? "Base" : rule.Hidden ? "Hide" : "Show", Font,
+            new Rectangle(mode, box.Top, Px(53), box.Height), ink, flags | TextFormatFlags.Right);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { tips.Dispose(); semibold.Dispose(); }
+        base.Dispose(disposing);
+    }
+}

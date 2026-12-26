@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+// Drafts and history stay separate from the one filter file that PoE2 reads.
+// Only Apply (or the explicit Apply & reload click) publishes anything.
+internal sealed partial class LootEditor : Form
+{
+    private readonly FilterStore store;
+    private readonly LootLibrary library;
+    private readonly LootBook book;
+    private LootProfile Profile { get { return book.Profiles[book.Selected]; } }
+    private readonly List<LootProfile> history = new List<LootProfile>();
+    private readonly Stack<LootProfile> future = new Stack<LootProfile>();
+    private readonly Timer draft = new Timer { Interval = 500 };
+    private readonly LootBrowser browser = new LootBrowser();
+    private readonly LootInspector inspector;
+    private readonly ToolTip tips = new ToolTip { AutoPopDelay = 15000 };
+    private readonly Label title = LootTheme.Label("Loot filter", 16, true);
+    private readonly Label totals = LootTheme.Label("", 9, true);
+    private readonly Button undo = LootTheme.Button("Undo"), redo = LootTheme.Button("Redo");
+    private readonly Button close = LootTheme.Button("Esc    ×");
+    private readonly Label profileLabel = LootTheme.Label("Profile", 9, true), sourceLabel = LootTheme.Label("Base filter", 9, true);
+    private readonly ComboBox profiles = LootTheme.Picker(), sources = LootTheme.Picker();
+    private readonly Button manage = LootTheme.Button("Manage…");
+    private readonly Button refresh = LootTheme.Button("Refresh");
+    private readonly Label status = LootTheme.Label("");
+    private readonly Label guidance = LootTheme.Label("");
+    private readonly Button apply = LootTheme.Button("Apply"), reload = LootTheme.Button("Apply & reload");
+    private FilterEntry[] entries;
+    private Dictionary<string, LootRule> samples;
+    private bool syncing, unsaved, canReload;
+    private float scale = 1;
+    private Point? drag;
+    internal event Action<bool> LeaveEditor;
+
+    internal LootEditor(FilterStore store)
+    {
+        this.store = store;
+        library = new LootLibrary(store);
+        book = library.Load();
+        inspector = new LootInspector(store.Root);
+        AutoScaleMode = AutoScaleMode.None;
+        Font = new Font("Segoe UI", 9f);
+        Text = "Loot filter  ·  " + AppInfo.Name;
+        BackColor = LootTheme.Bg;
+        ForeColor = LootTheme.Text;
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false;
+        DoubleBuffered = true;
+        ClientSize = new Size(1000, 704);
+        Controls.AddRange(new Control[] { title, totals, undo, redo, close, profileLabel, profiles, manage, sourceLabel,
+            sources, refresh, browser, inspector, status, guidance, apply, reload });
+        foreach (Label label in new[] { title, totals, profileLabel, sourceLabel, status, guidance })
+        {
+            label.AutoSize = false;
+            label.AutoEllipsis = true;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+        }
+        totals.ForeColor = LootTheme.Accent;
+        guidance.ForeColor = sourceLabel.ForeColor = profileLabel.ForeColor = LootTheme.Muted;
+        profiles.Name = "Profiles";
+        sources.Name = "BaseFilter";
+        profiles.AccessibleName = "Loot profile";
+        sources.AccessibleName = "Base loot filter";
+        apply.Name = "ApplyLoot";
+        reload.Name = "ReloadLoot";
+        LootTheme.Emphasize(apply, LootTheme.Mint);
+        tips.SetToolTip(apply, "Write Poe2 Overlay.filter and keep the editor open. Ctrl+S");
+        tips.SetToolTip(refresh, "Check the game folder for new or updated filters.");
+        tips.SetToolTip(close, "Save your draft and close. Does not apply changes.");
+        tips.SetToolTip(undo, "Undo the last edit in this profile (Ctrl+Z).");
+        tips.SetToolTip(redo, "Redo an edit (Ctrl+Y).");
+        title.Cursor = Cursors.SizeAll;
+        foreach (Control c in new Control[] { this, title, totals })
+        {
+            c.MouseDown += delegate(object sender, MouseEventArgs e) {
+                if (e.Button == MouseButtons.Left) drag = PointToClient(Cursor.Position);
+            };
+            c.MouseMove += delegate(object sender, MouseEventArgs e) {
+                if (e.Button != MouseButtons.Left) drag = null;
+                if (!drag.HasValue) return;
+                var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+                Location = new Point(Math.Max(area.Left, Math.Min(area.Right - Width, Cursor.Position.X - drag.Value.X)),
+                    Math.Max(area.Top, Math.Min(area.Bottom - Height, Cursor.Position.Y - drag.Value.Y)));
+            };
+            c.MouseUp += delegate { drag = null; };
+        }
+        browser.SelectionChanged += Inspect;
+        browser.Choose += Choose;
+        browser.PasteRequested += delegate { PasteItem(false); };
+        inspector.ApplyEdit += Edit;
+        draft.Tick += delegate { SaveDraft(false); };
+        close.Click += delegate { ExitEditor(false); };
+        undo.Click += delegate { Navigate(false); };
+        redo.Click += delegate { Navigate(true); };
+        apply.Click += delegate { Publish(false); };
+        reload.Click += delegate { Publish(true); };
+        manage.Click += delegate { ShowProfileMenu(); };
+        refresh.Click += delegate { Populate(true); };
+        profiles.SelectedIndexChanged += delegate {
+            if (!syncing && profiles.SelectedIndex >= 0 && book.Selected != profiles.SelectedIndex)
+                SelectProfile(profiles.SelectedIndex);
+        };
+        sources.SelectedIndexChanged += delegate {
+            var source = sources.SelectedItem as FilterSource;
+            if (syncing || source == null || source.Id == Profile.Source) return;
+            Remember();
+            Profile.Source = source.Id;
+            MarkDraft();
+            Populate(true);
+        };
+        Resize += delegate { Arrange(); };
+        Arrange();
+        Populate(false);
+    }
+
+    internal void Open(Rectangle work, bool inGame, bool allowReload)
+    {
+        canReload = allowReload;
+        TopMost = inGame;
+        if (!Visible)
+        {
+            using (var g = CreateGraphics()) scale = g.DpiX / 96f;
+            int width = Math.Min(Px(1020), work.Width - Px(16));
+            int height = Math.Min(Px(704), work.Height - Px(16));
+            // On a small desktop, provide access to both panes without clipping.
+            AutoScroll = width < Px(850) || height < Px(536);
+            AutoScrollMinSize = AutoScroll ? new Size(Px(850), Px(536)) : Size.Empty;
+            Bounds = new Rectangle(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height);
+            Arrange();
+            Show();
+            browser.RevealSelection();
+        }
+        UpdateActions();
+        Activate();
+    }
+
+    private int Px(int value) { return (int)Math.Round(value * scale); }
+    private void Arrange()
+    {
+        if (inspector == null) return;
+        int w = Math.Max(ClientSize.Width, AutoScrollMinSize.Width), h = Math.Max(ClientSize.Height, AutoScrollMinSize.Height);
+        int pad = Px(16), gap = Px(8), right = w - pad;
+        int divider = right - Px(w < Px(940) ? 370 : 416);
+        SuspendLayout();
+        title.SetBounds(pad + Px(36), Px(4), Px(132), Px(46));
+        totals.SetBounds(title.Right, Px(6), w - Px(468), Px(42));
+        close.SetBounds(right - Px(76), Px(12), Px(76), Px(30));
+        redo.SetBounds(close.Left - Px(85), Px(12), Px(66), Px(30));
+        undo.SetBounds(redo.Left - Px(70), Px(12), Px(66), Px(30));
+        profileLabel.SetBounds(pad, Px(56), Px(54), Px(29));
+        profiles.SetBounds(profileLabel.Right, Px(59), w / 4 - Px(30), profiles.PreferredHeight);
+        profiles.DropDownWidth = Math.Max(profiles.Width, Px(275));
+        manage.SetBounds(profiles.Right + gap, Px(56), Px(84), Px(29));
+        sourceLabel.SetBounds(manage.Right + Px(24), Px(56), Px(84), Px(29));
+        refresh.SetBounds(right - Px(76), Px(56), Px(76), Px(29));
+        sources.SetBounds(sourceLabel.Right, Px(59), refresh.Left - gap - sourceLabel.Right, sources.PreferredHeight);
+        sources.DropDownWidth = Math.Max(sources.Width, Px(355));
+        int bodyTop = Px(100), footer = h - Px(75);
+        browser.SetBounds(pad, bodyTop, divider - Px(12) - pad, footer - bodyTop);
+        browser.SetScale(scale);
+        inspector.SetBounds(divider, bodyTop, right - divider, footer - bodyTop);
+        reload.SetBounds(right - Px(143), footer + Px(17), Px(143), Px(40));
+        apply.SetBounds(reload.Left - gap - Px(94), reload.Top, Px(94), reload.Height);
+        status.SetBounds(pad, footer + Px(12), apply.Left - Px(32), Px(24));
+        guidance.SetBounds(pad, footer + Px(36), status.Width, Px(24));
+        ResumeLayout();
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        ControlPaint.DrawBorder(e.Graphics, ClientRectangle, LootTheme.Edge, ButtonBorderStyle.Solid);
+        if (Icon != null) e.Graphics.DrawIcon(Icon, new Rectangle(Px(17), Px(13), Px(28), Px(28)));
+    }
+
+    private void UpdateActions()
+    {
+        undo.Enabled = history.Count > 0;
+        redo.Enabled = future.Count > 0;
+        int hidden = Profile.Rules.Values.Count(r => r.Hidden);
+        totals.Text = (Profile.Rules.Count - hidden) + " shown   ·   " + hidden + " hidden";
+        bool published = !String.IsNullOrEmpty(book.OutputHash) && File.Exists(store.Output);
+        reload.Enabled = canReload && published;
+        string note = !published ? "Click Apply, then choose Poe2 Overlay under Options → Game → Item Filter." :
+            !canReload ? "Reload in PoE2 after applying. Open from the wheel for one-click reload." :
+            "Select Poe2 Overlay in game. Close chat. Reload uses the clipboard and sends /reloaditemfilter.";
+        guidance.Text = note;
+        tips.SetToolTip(guidance, note);
+        tips.SetToolTip(reload, note);
+    }
+
+    private void Report(string message, bool warning = false)
+    {
+        status.Text = message;
+        status.ForeColor = warning ? LootTheme.Gold : LootTheme.Text;
+        tips.SetToolTip(status, message);
+    }
+
+    private void Populate(bool keep)
+    {
+        syncing = true;
+        try
+        {
+            profiles.Items.Clear();
+            foreach (var profile in book.Profiles) profiles.Items.Add(profile.Name);
+            profiles.SelectedIndex = book.Selected;
+            sources.Items.Clear();
+            var available = store.Sources();
+            sources.Items.AddRange(available);
+            var selected = available.FirstOrDefault(s => s.Id.Equals(Profile.Source, StringComparison.OrdinalIgnoreCase));
+            if (selected == null)
+            {
+                selected = new FilterSource { Id = Profile.Source, Name = "Unavailable · choose a base" };
+                sources.Items.Add(selected);
+            }
+            sources.SelectedItem = selected;
+            tips.SetToolTip(sources, selected.Name + ". Apply copies this filter after your rules.");
+            string original = FilterStore.ReadSource(selected);
+            entries = FilterCatalog.Editor(original);
+            samples = LootSamples.Read(original, entries);
+            Report("Select items with Ctrl or Shift. Choose Use base to remove overrides.");
+        }
+        catch (Exception ex)
+        {
+            entries = FilterCatalog.Editor(null);
+            samples = new Dictionary<string, LootRule>();
+            Report(ex.Message, true);
+        }
+        finally { syncing = false; }
+        browser.Populate(Profile, entries, keep);
+        UpdateActions();
+    }
+
+    private void Inspect()
+    {
+        var selection = browser.Selection;
+        var first = selection.FirstOrDefault();
+        LootRule rule = null;
+        if (first != null && selection.Any(e => e.Conditions == ""))
+        {
+            inspector.Inspect(null, null, 0);
+            Report("Unavailable in this base. Select Use base to remove the override.", true);
+            return;
+        }
+        bool inherited = first != null && !Profile.Rules.TryGetValue(first.Key, out rule) &&
+            samples.TryGetValue(first.Key, out rule);
+        if (selection.Length > 1)
+        {
+            // Don't offer gear or stack conditions for unrelated item types.
+            first = new FilterEntry { Name = first.Name, Category = first.Category,
+                Gear = selection.All(e => e.Gear), Stackable = selection.All(e => e.Stackable) };
+            if (rule != null && rule.MinStack > 5000) { rule = rule.Copy(); rule.MinStack = 5000; }
+        }
+        inspector.Inspect(first, rule, selection.Length, inherited);
+    }
+
+    private void Choose(LootBrowser.Choice choice)
+    {
+        if (choice == LootBrowser.Choice.Inherit) Edit(null);
+        else Edit(r => r.Hidden = choice == LootBrowser.Choice.Hide);
+        Inspect();
+    }
+
+    private void Edit(Action<LootRule> change)
+    {
+        var selected = browser.Selection;
+        if (selected.Length == 0 || change != null && selected.Any(e => e.Conditions == "")) return;
+        Remember();
+        foreach (var item in selected)
+        {
+            if (change == null) Profile.Rules.Remove(item.Key);
+            else
+            {
+                LootRule rule;
+                if (!Profile.Rules.TryGetValue(item.Key, out rule))
+                    rule = samples.TryGetValue(item.Key, out rule) ? rule.Copy() : new LootRule();
+                change(rule);
+                Profile.Rules[item.Key] = rule;
+            }
+        }
+        browser.RefreshRows(change == null);
+        MarkDraft();
+    }
+
+    private void Remember()
+    {
+        if (history.Count == 40) history.RemoveAt(0);
+        history.Add(Profile.Copy());
+        future.Clear();
+    }
+
+    private void Navigate(bool forward)
+    {
+        if (forward ? future.Count == 0 : history.Count == 0) return;
+        if (forward)
+        {
+            history.Add(Profile);
+            book.Profiles[book.Selected] = future.Pop();
+        }
+        else
+        {
+            future.Push(Profile);
+            book.Profiles[book.Selected] = history[history.Count - 1];
+            history.RemoveAt(history.Count - 1);
+        }
+        Populate(true);
+        MarkDraft();
+    }
+
+    private void MarkDraft()
+    {
+        unsaved = true;
+        draft.Stop();
+        draft.Start();
+        UpdateActions();
+        Report("Draft changed. Apply to update Poe2 Overlay.filter.");
+    }
+
+    internal bool SaveDraft(bool commitInput = true)
+    {
+        // A typed quantity may still be in a spinner's text box on Esc or
+        // focus loss. Leave it alone while the player is still typing.
+        if (commitInput) inspector.ValidateChildren(ValidationConstraints.Visible | ValidationConstraints.Enabled);
+        draft.Stop();
+        if (!unsaved) return true;
+        try
+        {
+            library.Save(book);
+            unsaved = false;
+            Report("Draft saved locally. Apply to update Poe2 Overlay.filter.");
+            return true;
+        }
+        catch (Exception ex) { Report("Draft not saved. " + ex.Message, true); return false; }
+    }
+
+    private void Publish(bool sendCommand)
+    {
+        if (sendCommand && !reload.Enabled) return;
+        inspector.ValidateChildren(ValidationConstraints.Visible | ValidationConstraints.Enabled);
+        draft.Stop();
+        try
+        {
+            bool changed = library.Apply(book);
+            unsaved = false;
+            UpdateActions();
+            Report(changed ? "Applied to Poe2 Overlay.filter. Your base file is unchanged." :
+                "Poe2 Overlay.filter already matches this profile.");
+        }
+        catch (Exception ex)
+        {
+            Report(ex.Message, true);
+            if (unsaved)
+            {
+                try { library.Save(book); unsaved = false; }
+                catch (Exception saveError) { Report("Draft not saved. " + saveError.Message, true); }
+            }
+            return;
+        }
+        if (sendCommand) ExitEditor(true);
+    }
+
+    private void ExitEditor(bool sendCommand)
+    {
+        if (!SaveDraft() && (sendCommand || MessageBox.Show(this,
+            "Your draft could not be saved. Close the editor and keep the changes in memory until the app exits?",
+            "Loot filter", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes))
+            return;
+        if (LeaveEditor != null) LeaveEditor(sendCommand);
+        else Hide();
+    }
+
+    private bool PasteItem(bool allowPlain)
+    {
+        string raw;
+        try { raw = Clipboard.GetText(); }
+        catch (ExternalException) { Report("Clipboard busy. Try again.", true); return true; }
+        string item = LootGear.PastedName(raw, entries);
+        if (item == null)
+        {
+            if (allowPlain) return false;
+            Report("Copy an item in PoE2 with Ctrl+C first.", true);
+            return true;
+        }
+        browser.Locate(item);
+        Report("Looking up " + item + ". Select Show, Hide or Use base.");
+        return true;
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape && !profiles.DroppedDown && !sources.DroppedDown && !browser.Picking && !inspector.Picking)
+        {
+            ExitEditor(false);
+            return true;
+        }
+        if (keyData == (Keys.Control | Keys.F)) { browser.Find(); return true; }
+        if (keyData == (Keys.Control | Keys.S)) { Publish(false); return true; }
+        if (keyData == (Keys.Control | Keys.V)) return PasteItem(browser.Typing || inspector.ContainsFocus);
+        if (!browser.Typing)
+        {
+            if (keyData == (Keys.Control | Keys.Z)) { Navigate(false); return true; }
+            if (keyData == (Keys.Control | Keys.Y)) { Navigate(true); return true; }
+            if (keyData == (Keys.Control | Keys.A) && browser.ContainsFocus) { browser.SelectMatches(); return true; }
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; ExitEditor(false); }
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (!IsDisposed) SaveDraft();
+            draft.Dispose();
+            tips.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

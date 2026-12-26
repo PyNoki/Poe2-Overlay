@@ -27,6 +27,8 @@ try {
     if ($tests.Count -gt 1) { throw 'Choose a single test to build.' }
     $target = 'winexe'
     $sources = @(Get-ChildItem -LiteralPath src -File -Filter '*.cs' | Sort-Object Name | Select-Object -ExpandProperty FullName)
+    $sources += 'src\LootFilter\FilterCatalog.cs', 'src\LootFilter\FilterController.cs', 'src\LootFilter\FilterModels.cs'
+    $sources += Get-ChildItem -LiteralPath src\LootFilter -File -Filter 'Loot*.cs' | Sort-Object Name | Select-Object -ExpandProperty FullName
     $options = @()
     if ($tests.Count) {
         $test = $tests[0]
@@ -48,10 +50,11 @@ try {
         if ($InfusionTest) {
             $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs', 'Tests\SandTimerTest.cs'
         }
-        # The dormant loot filter editor is compiled only in its test build.
+        # Only the historical market-based generator depends on the price snapshots.
         if ($FilterTest) {
             $options += '/define:LOOT_FILTER'
-            $sources += Get-ChildItem -LiteralPath src\LootFilter -File -Filter '*.cs' | Select-Object -ExpandProperty FullName
+            $sources += 'src\LootFilter\FilterBases.cs', 'src\LootFilter\FilterEngine.cs', 'src\LootFilter\FilterJackpot.cs',
+                'Tests\LootRulesTest.cs', 'Tests\LootEditorTest.cs', 'Tests\LootReloadTest.cs', 'Tests\LootSamplesTest.cs'
         }
     } else {
         if (!$Output) { $Output = 'Poe2Overlay.exe' }

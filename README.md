@@ -12,6 +12,10 @@ Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, s
 
 For [stash values](docs/Guide.md#stash-values), press **F6** on each visible page. The scanner supports Currency, Delirium, Breach Catalysts, Abyss, Ritual Omens, Essence and uncut Gems. On the Augments tab, scan **Runes**, **Kalguuran Runes**, **Soul Cores** and **Idols** separately. Hover a stack marked for verification and press **Ctrl+C** to check its identity and count.
 
+Click the icon above your flasks and choose **[Loot filter](docs/Guide.md#loot-filter)**. Pick a base filter, find an item and choose **Show**, **Hide** or **Use base**. Preview labels, choose alerts and click **Apply**. In PoE2, refresh **Options → Game → Item Filter** and select **Poe2 Overlay** once. The editor keeps your original filter intact.
+
+For later edits, open the wheel with chat closed. **Apply & reload** writes the file, returns to PoE2 and uses the clipboard to send `/reloaditemfilter` once. This reloads the currently selected filter. **Apply** alone leaves chat and the clipboard untouched.
+
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
 
 Open **[Master Crafter](docs/Guide.md#master-crafter)** from the overlay or tray. Copy a finished item in game with **Ctrl+C**, press **Ctrl+V** in the overlay, then choose **Plan a copy**. Adjust the target tiers and start with a blank white base or a blue starter. Choose **Custom craft** to enter your own modifiers. Set your league in **Price check** for current currency quotes. Costs default to Divine Orbs when a rate is available.
@@ -40,7 +44,7 @@ The optional **Trade browser** panel needs a [compatible browser integration](do
 
 Click the **eye** at the right of the trade bar to hide it. Click the **Poe2 Overlay icon** above your flasks and choose **Show Trade** or **Hide Trade** on the wheel. The overlay remembers your choice. The link, trade shortcut, Arm and Live Search keep working while the bar is hidden.
 
-To pause the controls, uncheck **Show in-game trade panel** under the link setting. This removes the bar and wheel, closes the local connection and releases the trade shortcut. Check it again to bring back both controls with the same key. The browser keeps its own Arm and Live Search states.
+To pause the trade controls, uncheck **Show in-game trade panel** under the link setting. This removes the bar and the Trade option, closes the local connection and releases the trade shortcut. **Loot filter** stays on the wheel. Check the box again to resume with the same key. The browser keeps its own Arm and Live Search states.
 
 Open **Infusions** to adjust the rings for Ice, Lightning, Fire and Frenzy Charges. The **Sand timer** shows a large countdown next to the rings and turns red for the final five seconds. Under **Resources**, you can also enable a Rage estimate or teach the overlay to recognize a ready Glory skill. See the [tracking guide](docs/Guide.md#infusion-rings) for setup and limitations.
 
@@ -73,10 +77,11 @@ Open **Settings** in the app or from its system tray menu. Closing the window ke
 
 ### Moving from Shop Desk
 
-Exit the previous version from the tray. On first launch, Poe2 Overlay imports `PoE2ShopDesk.settings.xml` if it is beside `Poe2Overlay.exe` and no new profile exists. For a separate installation, use **Open settings folder**, exit the overlay and copy your old XML there as `settings.xml`. Back up any existing profile first. The loot filter editor remains paused and the overlay leaves existing loot filters alone.
+Exit the previous version from the tray. On first launch, Poe2 Overlay imports `PoE2ShopDesk.settings.xml` if it is beside `Poe2Overlay.exe` and no new profile exists. For a separate installation, use **Open settings folder**, exit the overlay and copy your old XML there as `settings.xml`. Back up any existing profile first. To reuse a previous local loot filter, select it as the base in **Loot filter**.
 
 ## Data and controls
 
+- The loot editor works offline. It reads local filters, cached PoE2 subscriptions and the name of the selected filter. Drafts live in `%LOCALAPPDATA%\Poe2Overlay\loot-editor.json`. Applying a profile writes `Poe2 Overlay.filter` in your PoE2 filter folder and keeps the previous version as a backup. The editor never edits the game configuration or the source filter.
 - Screen captures are processed locally. Tracking covers the first two buff rows by default and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings.
 - While PoE2 has focus, the overlay can intercept the selected function keys and Chat Seller shortcuts. Pausing a rotation releases the paste and send key while keeping the resume shortcut available. The scan backup checks the selected scan key, modifiers and, during Ritual verification, Ctrl+C. The overlay never records typed text. It compares Windows elevation for the verified game and overlay to diagnose input failures.
 - Item checks use copied item text. If Windows reports neither a shortcut nor a clipboard owner, the overlay can check a fresh change while PoE2 has focus and the pointer stays over a known uncertain stash stack or a highlighted, uncertain Ritual reward. Vendor presets and Chat Seller can replace clipboard contents.

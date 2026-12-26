@@ -83,6 +83,38 @@ internal static class FilterCatalog
             .ThenBy(e => e.Name, StringComparer.Ordinal).ToArray();
     }
 
+    // The offline editor can verify an extra exact operand against the bundled
+    // ground-item names. It never needs a price feed to populate the editor.
+    internal static FilterEntry[] Editor(string sourceText)
+    {
+        var rows = ItemCatalog.Read("GroundItems.tsv").Where(row => row.Length == 2).ToArray();
+        var entries = Build(sourceText, rows.Select(row => row[1])).ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
+        // An exact Stackable Currency operand can also be an omen, idol, rune, etc.
+        var categories = entries.Values.Select(e => e.Category).Distinct().ToDictionary(
+            name => name.Replace(" ", ""), name => name, StringComparer.OrdinalIgnoreCase);
+        categories["idol"] = "Idols";
+        foreach (var row in rows)
+        {
+            FilterEntry entry;
+            string category;
+            if (entries.TryGetValue(row[1], out entry) && (entry.Category == "Currency" || entry.Category == "Other") &&
+                categories.TryGetValue(row[0], out category)) entry.Category = category;
+        }
+        foreach (var pair in LootGear.Types) Add(entries, "Gear", pair.Key, false);
+        Add(entries, "Currency", "Gold", true);
+        var result = entries.Values.OrderBy(e => e.Category, StringComparer.Ordinal)
+            .ThenBy(e => e.Name, StringComparer.Ordinal).ToList();
+        for (int tier = 1; tier <= 16; tier++)
+        {
+            string name = "Waystone (Tier " + tier + ")";
+            result.Add(new FilterEntry {
+                Name = name, Key = name, Category = "Waystones",
+                Conditions = "Class == \"Waystones\"\nWaystoneTier = " + tier + "\nRarity <= Rare"
+            });
+        }
+        return result.ToArray();
+    }
+
     // Source lines are never pasted into generated rules. A new commodity
     // must match the market spelling exactly. Gear needs an equipment class
     // or a non-unique rarity constraint, and always gets our own rarity cap.

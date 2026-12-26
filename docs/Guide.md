@@ -1,6 +1,35 @@
 # Poe2 Overlay user guide
 
-[Installation and settings](../README.md) · [Ground loot](#ground-loot) · [Infusions](#infusion-rings) · [Price checks](#price-checks) · [Master Crafter](#master-crafter) · [Chat Seller](#chat-seller)
+[Installation and settings](../README.md) · [Loot filter](#loot-filter) · [Ground loot](#ground-loot) · [Infusions](#infusion-rings) · [Price checks](#price-checks) · [Master Crafter](#master-crafter) · [Chat Seller](#chat-seller)
+
+## Loot filter
+
+Click the Poe2 Overlay icon above your flasks and choose **Loot filter**. You can also open the editor from the main window or the system tray. It works without a trade link or price feed.
+
+### Set up the filter
+
+1. Choose a **Base filter**. The editor looks for your current local filter or a subscription already cached by PoE2. **Standalone** shows everything your rules leave unmatched. Use **Refresh** to pick up new files.
+2. Press **Ctrl+F** to search. You can also copy an item in game with **Ctrl+C**, open the editor and use **Paste item** or **Ctrl+V** to look for its base. The catalog uses English item names. **Gear** lets you narrow the list to a specific equipment type.
+3. Select an item. **Show** gives matching drops your label and alerts. **Hide** hides them and suppresses their drop sound. **Use base** removes the override. Other drops follow the underlying filter. Check **My rules** to see what you changed.
+4. Click **Apply** or press **Ctrl+S**. In PoE2, open **Options → Game → Item Filter**, refresh the list and select **Poe2 Overlay** once. You can return to your previous filter here at any time.
+
+### Edit a drop
+
+- To hide small piles of gold, search for **Gold**, select **Hide**, set **Stack** to **Below** and enter the cutoff. Larger piles keep following the base filter. **At least** matches the chosen quantity and above.
+- To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter. Uncut gems and waystones have separate entries by level or tier.
+- Adjust the text, border, background, label size, beam and minimap icon. Changing appearance or sound switches the item to **Show**. The preview redraws immediately. **Base style sample** uses an example from an exact-name Show rule. The editor cannot simulate every condition, imported file or custom effect. **Inherited** uses a generic example when no suitable sample exists.
+- Choose a numbered alert and volume or **Custom file…** to select an MP3 or WAV directly inside the filter folder. **Mute drop sound** silences the ordinary impact while keeping your alert. See the [game's item filter reference](https://www.pathofexile.com/item-filter/about) for sound IDs and effects.
+- Hold **Ctrl** to select multiple rows or **Shift** for a range. **Select all** targets the current results. Style edits change the chosen setting across the selection. Select only gear or only stackable items to edit their common conditions. Review the count before hiding a group.
+
+### Save and reload
+
+**Undo** and **Redo** work within the current editing session and profile. **Esc** closes the editor and keeps your draft. **Manage** lets you create, duplicate, rename or remove a profile, inspect the generated text, or open the filter folder. Switching profiles changes the draft. Apply a profile to make it the contents of the shared output file.
+
+With **Poe2 Overlay** already selected, close chat and open the editor from the wheel. **Apply & reload** saves the filter, closes the editor, replaces the clipboard with [`/reloaditemfilter`](https://poe2db.tw/us/Commands) and sends that command once. Keep focus on PoE2 and release other keys. The command reloads whichever filter is selected. Check the game for errors and test on new drops. The notice confirms only that Windows received the input.
+
+If Chat Seller is active, the game is running with higher permissions, or you opened the editor outside the game, use **Apply** and refresh in PoE2 instead. If a reload is interrupted, check chat and press **Esc** to discard any partial command. There is no automatic retry.
+
+Drafts are private to this Windows account. Each Apply reads the selected source again and puts your overrides first in `Documents\My Games\Path of Exile 2\Poe2 Overlay.filter`. The previous generated file becomes `Poe2 Overlay.filter.bak`. If an external edit blocks saving, rename that file to preserve your changes and apply again. For an item unavailable after changing bases, return to its original base or remove that override with **Use base**.
 
 ## Master Crafter
 
@@ -119,9 +148,9 @@ The panel shows the last state reported by the tab, including any cooldown or ra
 - Click the **Poe2 Overlay icon** above the flasks to open the wheel. Choose **Show Trade** or **Hide Trade**. Click the **×** in the center or move away to cancel.
 - The overlay remembers the bar's visibility across restarts. The browser stays linked and your trade shortcut still works. Hiding the bar leaves Arm and Live Search unchanged.
 
-If both the bar and the wheel disappear, check **Hotkeys** for connection status and **Debug Log** for trade events. Suspended or closed tabs stop reporting.
+If the Trade option disappears, check **Hotkeys** for connection status and **Debug Log** for trade events. Suspended or closed tabs stop reporting.
 
-To pause the Windows controls, uncheck **Show in-game trade panel** directly below **Enable local browser link**. The overlay removes both controls, closes the local listener and releases the trade shortcut. Your choice survives a restart. Check it again to show the bar and wheel with the saved shortcut. Allow a few seconds for the tab to reconnect, or link it again if needed. Use **Disarm** and **Stop live** first if you want those off in the browser too.
+To pause the Windows trade controls, uncheck **Show in-game trade panel** directly below **Enable local browser link**. The overlay removes the bar and Trade option, closes the local listener and releases the trade shortcut. **Loot filter** remains available. Check the setting again to restore the bar and Trade option with the saved shortcut. Allow a few seconds for the tab to reconnect, or link it again if needed. Use **Disarm** and **Stop live** first if you want those off in the browser too.
 
 If both features use Ctrl+Space, Chat Seller keeps that key during its entire rotation, including while paused. The trade buttons still work. Choose **Ctrl+Shift+Space** for the trade shortcut to use both at once.
 

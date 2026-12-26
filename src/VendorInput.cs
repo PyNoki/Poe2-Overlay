@@ -24,6 +24,7 @@ internal sealed class VendorDismissal : IDisposable
     private IntPtr keyboardHook;
     private IntPtr mouseHook;
     private bool disposed;
+    internal bool Listening { get { return keyboardHook != IntPtr.Zero && mouseHook != IntPtr.Zero; } }
 
     public VendorDismissal(Action<Keys> keyDown, Action<Point, bool> pointerAction)
     {

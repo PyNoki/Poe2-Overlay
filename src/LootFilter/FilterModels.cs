@@ -22,4 +22,5 @@ internal sealed class FilterEntry
     public decimal? Price = null;
     public string Conditions = "";
     public bool Stackable = false, Gear = false;
+    public override string ToString() { return Name; }
 }

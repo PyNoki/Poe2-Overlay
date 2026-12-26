@@ -83,7 +83,7 @@ internal sealed partial class OverlayApp
         if (tradeTarget != IntPtr.Zero && (TradeSellerConflict() || !inGame || filters.Visible))
             ReleaseTradeKey();
         SetSellerTarget(rotating && reasonBlocked == null ? target : IntPtr.Zero);
-        if (tradeLink != null) RefreshTradePanel(inGame ? client : Rectangle.Empty);
+        RefreshOverlayControls(inGame ? client : Rectangle.Empty);
         return inGame;
     }
 

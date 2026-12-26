@@ -283,11 +283,16 @@ internal static class FilterTest
         }
     }
 
+    [STAThread]
     public static int Main()
     {
         try
         {
             Catalog();
+            LootRulesTest.Run();
+            LootSamplesTest.Run();
+            LootReloadTest.Run();
+            LootEditorTest.Run();
             ListingTables();
             var data=Market();
             var state=Settings();

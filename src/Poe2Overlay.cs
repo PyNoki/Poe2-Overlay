@@ -39,10 +39,7 @@ internal static class Program
 
 internal enum DeskTab
 {
-    Vendor, Price, Craft, Favorites, Seller, Infusions, Expedition, Hotkeys, Settings, Diagnostics,
-#if LOOT_FILTER
-    LootFilter
-#endif
+    Vendor, Price, Craft, Favorites, Seller, Infusions, Expedition, Hotkeys, Settings, Diagnostics
 }
 
 internal sealed partial class OverlayApp : ApplicationContext
@@ -119,6 +116,8 @@ internal sealed partial class OverlayApp : ApplicationContext
         };
         desk.ShortcutPressed += (id, key, time) => OnShortcut(id, key, time, false);
         desk.ScanKeyPressed += scanDiagnostics.DeviceKey;
+        InitializeOverlayWheel();
+        desk.LootEditorRequested += OpenLootEditor;
         ConfigureTradeLink();
         desk.Hotkeys.ShortcutsChanged += delegate
         {
@@ -160,9 +159,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         trayMenu.Items.Add("Chat Seller…", null, delegate { ShowDesk(DeskTab.Seller); });
         trayMenu.Items.Add("Infusions…", null, delegate { ShowDesk(DeskTab.Infusions); });
         trayMenu.Items.Add("Rewards…", null, delegate { ShowDesk(DeskTab.Expedition); });
-#if LOOT_FILTER
-        trayMenu.Items.Add("Loot filter…", null, delegate { ShowDesk(DeskTab.LootFilter); });
-#endif
+        trayMenu.Items.Add("Loot filter…", null, delegate { OpenLootEditor(); });
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Hotkeys…", null, delegate { ShowDesk(DeskTab.Hotkeys); });
         var settingsMenu = trayMenu.Items.Add("Settings…", null, delegate { ShowDesk(DeskTab.Settings); });
@@ -211,9 +208,6 @@ internal sealed partial class OverlayApp : ApplicationContext
                 PlayWhisperSound();
         };
         ConfigureWhisperSound();
-#if LOOT_FILTER
-        StartLootFilter();
-#endif
         foregroundTimer.Start();
         shortcutTimer.Start();
         ShowDesk(openSettings ? DeskTab.Settings : DeskTab.Vendor);
@@ -305,6 +299,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         RefreshExpeditionAge();
         desk.Favorites.RefreshAge();
         bool inGame = UpdateShortcutFocus(active, out client);
+        UpdateLootEditorFocus(inGame);
         if (filters.Visible)
         {
             infusions.ClearRings();
@@ -879,11 +874,10 @@ internal sealed partial class OverlayApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         gloryRequest++;
-#if LOOT_FILTER
-        StopLootFilter();
-#endif
+        if (lootEditor != null) lootEditor.Dispose();
         foregroundTimer.Dispose();
         CloseTradeLink();
+        DisposeOverlayWheel();
         copiedTimer.Dispose();
         whisperTimer.Dispose();
         whisperWatcher.SetPath(null);
@@ -928,9 +922,7 @@ internal sealed class DeskWindow : Form
     public InfusionPanel Infusions { get; private set; }
     public SettingsPanel Settings { get; private set; }
     public HotkeysPanel Hotkeys { get; private set; }
-#if LOOT_FILTER
-    public FilterPanel LootFilter { get; private set; }
-#endif
+    internal event Action LootEditorRequested;
     public event Action<int, Keys, int> ShortcutPressed;
     internal readonly ScanKeyInput ScanInput = new ScanKeyInput();
     internal event Action<bool, Keys, int> ScanKeyPressed;
@@ -947,8 +939,9 @@ internal sealed class DeskWindow : Form
         MinimumSize = new Size(680, 480);
 
         var toolbar = new TableLayoutPanel { Height = 43, Dock = DockStyle.Top, BackColor = Color.FromArgb(35, 49, 65),
-            ColumnCount = 3, RowCount = 1, Padding = new Padding(10,0,10,0) };
+            ColumnCount = 4, RowCount = 1, Padding = new Padding(10,0,10,0) };
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -973,6 +966,11 @@ internal sealed class DeskWindow : Form
             }
         };
         toolbar.Controls.Add(show, 0, 0);
+        var loot = new Button { Text = "Loot filter…", AutoSize = true, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.White, BackColor = Color.FromArgb(61, 74, 95), Anchor = AnchorStyles.None };
+        loot.FlatAppearance.BorderSize = 0;
+        loot.Click += delegate { if (LootEditorRequested != null) LootEditorRequested(); };
+        toolbar.Controls.Add(loot, 1, 0);
         Settings = new SettingsPanel(settings, saveSettings, ReleaseChecker.CheckAsync,
             UpdateDownloader.DownloadAsync, package => package.Start());
         var versionLink = new LinkLabel
@@ -989,7 +987,7 @@ internal sealed class DeskWindow : Form
                 "Update available · v" + version;
             versionLink.LinkColor = version == null ? Color.White : Color.FromArgb(255, 213, 128);
         };
-        toolbar.Controls.Add(versionLink, 2, 0);
+        toolbar.Controls.Add(versionLink, 3, 0);
 
         Presets = new VendorPresetsPanel(settings, saveSettings);
         Price = new PriceCheckPanel(Scout) { Dock = DockStyle.Fill, League = settings.League ?? "" };
@@ -1005,7 +1003,7 @@ internal sealed class DeskWindow : Form
         var paste = CraftPanel.MakeButton("Paste item   Ctrl+V", true);
         paste.Anchor = AnchorStyles.None;
         paste.Click += delegate { PasteItem(); };
-        toolbar.Controls.Add(paste, 1, 0);
+        toolbar.Controls.Add(paste, 2, 0);
         Favorites = new PriceFavoritesPanel(settings, saveSettings, Scout, Exchange);
         Seller = new TradeChatPanel(settings, saveSettings);
         Expedition = new ExpeditionPanel(settings, saveSettings);
@@ -1046,12 +1044,6 @@ internal sealed class DeskWindow : Form
         var debugPanel = new DebugLogPanel(settings);
         debugTab.Controls.Add(debugPanel);
         tabs.TabPages.Add(debugTab);
-#if LOOT_FILTER
-        LootFilter = new FilterPanel { Dock = DockStyle.Fill };
-        var lootFilterTab = new TabPage("Loot filter");
-        lootFilterTab.Controls.Add(LootFilter);
-        tabs.TabPages.Add(lootFilterTab);
-#endif
         tabs.Multiline = true;
         Controls.Add(tabs);
         Controls.Add(toolbar);

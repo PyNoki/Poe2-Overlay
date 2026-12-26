@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+// Exercise the same offline editor paths as the application, with a private
+// temporary filter directory and no dependency on PoE2, a league or a feed.
+internal static class LootRulesTest
+{
+    private const string BaseText = "# PoE2 Shop Desk managed PoE2 loot filter\nShow\n    BaseType == \"Divine Orb\"\n" +
+        "    SetBorderColor 200 60 120\n    PlayAlertSound 1 50\n\nHide\n";
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("Loot editor: " + message);
+    }
+
+    private static void Reject(Action action, string message)
+    {
+        try { action(); }
+        catch (IOException) { return; }
+        throw new InvalidOperationException("Loot editor accepted " + message);
+    }
+
+    private static void Rules()
+    {
+        var entries = FilterCatalog.Editor(null);
+        var rules = new LootProfile().Rules;
+        rules["Divine Orb"] = new LootRule { Hidden = true, Sound = 9, Icon = "Circle" };
+        var hidden = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
+        Check(hidden.EndsWith("Hide\n    BaseType == \"Divine Orb\"\n    DisableDropSound\n\n" +
+            LootRules.Boundary + "\n" + BaseText, StringComparison.Ordinal),
+            "hide must stop matching before original styles and alerts");
+        rules.Remove("Divine Orb");
+        var restored = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
+        Check(restored.EndsWith(LootRules.Boundary + "\n" + BaseText, StringComparison.Ordinal) &&
+            restored.IndexOf("BaseType", StringComparison.Ordinal) > restored.IndexOf(LootRules.Boundary, StringComparison.Ordinal),
+            "restore defers to the original styled rule");
+        rules["Divine Orb"] = new LootRule { MinStack = 2, FontSize = 45, TextColor = "#1A2bff",
+            Beam = "Purple", Icon = "Star", IconColor = "Cyan", Sound = 16, Volume = 300, Mute = true };
+        rules["Gold"] = new LootRule { Hidden = true, MinStack = 12000, BelowStack = true, Sound = 3 };
+        rules["Gear:Heavy Belt"] = new LootRule { Rarity = "Magic", MinLevel = 80 };
+        rules["Uncut Skill Gem (Level 18)"] = new LootRule { CustomSound = "Lucky drop.WAV", Volume = 84 };
+        rules["Waystone (Tier 15)"] = new LootRule { Hidden = true };
+        var text = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
+        Check(text.StartsWith(LootRules.Banner, StringComparison.Ordinal) &&
+            text.EndsWith(LootRules.Boundary + "\n" + BaseText, StringComparison.Ordinal), "manual rules before intact base");
+        Check(text.Contains("Show\n    BaseType == \"Divine Orb\"\n    StackSize >= 2\n    DisableDropSound") &&
+            text.Contains("SetFontSize 45\n    SetTextColor 26 43 255 255") &&
+            text.Contains("PlayEffect Purple\n    MinimapIcon 1 Cyan Star\n    PlayAlertSound 16 300"), "style and stack");
+        Check(text.Contains("Hide\n    BaseType == \"Gold\"\n    StackSize < 12000\n    DisableDropSound\n\n") &&
+            !text.Contains("PlayAlertSound 3 "), "hidden stack and muted sound");
+        Check(text.Contains("BaseType == \"Heavy Belt\"\n    Rarity Magic\n    ItemLevel >= 80") &&
+            text.Contains("BaseType == \"Uncut Skill Gem\"\n    GemLevel 18") &&
+            text.Contains("CustomAlertSoundOptional \"Lucky drop.WAV\" 84"), "gear, gem and custom sound");
+        Check(text.Contains("Class == \"Waystones\"\n    WaystoneTier = 15\n    Rarity <= Rare") &&
+            entries.Count(e => e.Category == "Waystones") == 16, "waystone tier bounds and unique exclusion");
+        rules.Clear();
+        rules["Gear:Heavy Belt"] = new LootRule { Hidden = true };
+        text = LootRules.Generate(entries, rules, "").Replace("\r", "");
+        Check(text.Contains("Hide\n    BaseType == \"Heavy Belt\"\n    Rarity <= Rare") &&
+            text.EndsWith("\nShow\n", StringComparison.Ordinal), "standalone allows unmatched items and protects uniques");
+        foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
+            new LootRule { MinStack = 2 }, new LootRule { MinLevel = 101 }, new LootRule { BelowStack = true },
+            new LootRule { Sound = 17 }, new LootRule { Volume = 301 }, new LootRule { Beam = "Red\nHide" },
+            new LootRule { Icon = "Dummy" }, new LootRule { TextColor = "#ff00ff\nHide" } })
+        {
+            rules["Gear:Heavy Belt"] = bad;
+            Reject(() => LootRules.Generate(entries, rules, ""), "invalid condition or style");
+        }
+        rules.Clear();
+        rules["No Such Base"] = new LootRule { Hidden = true };
+        Reject(() => LootRules.Generate(entries, rules, ""), "an unavailable override");
+        foreach (var bad in new[] { null, "", ".wav", "a.wav;b.wav", @"..\a.mp3", "a\".mp3", "a#b.mp3",
+            "test.ogg", "a\nHide.mp3", @"C:\a.mp3", "child/a.wav" })
+            Check(!LootRules.SoundName(bad), "unsafe custom sound");
+    }
+
+    private static void Files(string root)
+    {
+        var store = new FilterStore(root, Path.Combine(root, "drafts.json"));
+        string original = Path.Combine(root, "Shop Desk.filter");
+        string config = Path.Combine(root, "poe2_production_Config.ini");
+        string backup = store.Output + ".bak";
+        File.WriteAllText(original, BaseText);
+        File.WriteAllText(config, "item_filter=\"Shop Desk.filter\"");
+        var library = new LootLibrary(store);
+        var book = library.Load();
+        var profile = book.Profiles.Single();
+        Check(profile.Source == "local:Shop Desk" && !File.Exists(store.StatePath) && !File.Exists(store.Output),
+            "active base without writes");
+        profile.Rules["Divine Orb"] = new LootRule { Sound = 4 };
+        var copy = profile.Copy();
+        copy.Name = "Maps";
+        copy.Rules["Divine Orb"].Sound = 5;
+        book.Profiles.Add(copy);
+        book.Selected = 1;
+        library.Save(book);
+        book = library.Load();
+        Check(book.Profiles.Count == 2 && book.Selected == 1 && book.Profiles[0].Rules["divine orb"].Sound == 4 &&
+            !File.Exists(store.Output), "drafts, deep copy and selection");
+        Check(library.Apply(book) && !library.Apply(library.Load()), "initial apply and unchanged apply");
+        string first = File.ReadAllText(store.Output);
+        Check(first.Contains("PlayAlertSound 5 150") && !File.Exists(backup) &&
+            !store.Sources().Any(s => s.Path == store.Output), "selected profile only and output excluded");
+        book.Selected = 0;
+        Check(library.Apply(book) && File.ReadAllText(backup) == first, "atomic version backup");
+        string second = File.ReadAllText(store.Output);
+        Check(second.Contains("PlayAlertSound 4 150") && File.ReadAllText(original) == BaseText &&
+            File.ReadAllText(config) == "item_filter=\"Shop Desk.filter\"", "source and game config untouched");
+        book.Profiles[0].Rules["Divine Orb"].CustomSound = "Ping.mp3";
+        Reject(() => library.Apply(book), "missing custom sound");
+        File.WriteAllBytes(Path.Combine(root, "Ping.mp3"), new byte[] { 0 });
+        Check(library.Apply(book) && File.ReadAllText(backup) == second &&
+            File.ReadAllText(store.Output).Contains("CustomAlertSoundOptional \"Ping.mp3\""), "custom alert and backup rotation");
+
+        string last = File.ReadAllText(store.Output);
+        File.WriteAllText(backup, "unrelated");
+        book.Selected = 1;
+        Reject(() => library.Apply(book), "unrelated backup");
+        Check(File.ReadAllText(backup) == "unrelated" && File.ReadAllText(store.Output) == last, "backup edit protection");
+        File.WriteAllText(backup, second);
+        File.AppendAllText(store.Output, "# manual edit");
+        Reject(() => library.Apply(book), "edited output");
+        Check(File.ReadAllText(store.Output) == last + "# manual edit", "external edit protection");
+
+        string addon = Path.Combine(root, "Addon.filter");
+        File.WriteAllText(original, "Import \"Addon.filter\"\nShow\n");
+        File.WriteAllText(addon, "Import \"Poe2 Overlay.filter\" Optional\n");
+        var source = store.Sources().First(s => s.Path == original);
+        Reject(() => FilterStore.ReadSource(source), "indirect output import");
+        File.WriteAllText(addon, "Import \"Shop Desk.filter\"\n");
+        Reject(() => FilterStore.ReadSource(source), "import cycle");
+        File.WriteAllText(addon, "Import \"Missing.filter\" Optional\nShow\n");
+        Check(FilterStore.ReadSource(source) == File.ReadAllText(original), "valid imports must remain intact");
+        File.WriteAllText(addon, "Import \"../Outside.filter\" Optional\n");
+        Reject(() => FilterStore.ReadSource(source), "escaping import");
+
+        string online = Path.Combine(root, "OnlineFilters");
+        Directory.CreateDirectory(online);
+        File.WriteAllText(Path.Combine(online, "good"), "#name:Map filter\n#realm:poe2\n#errors:\n" + BaseText);
+        File.WriteAllText(Path.Combine(online, "bad"), "#name:Other\n#realm:poe2\n#errors:1\nShow\n");
+        var cached = store.Sources().Single(s => s.Id.StartsWith("online:"));
+        Check(cached.Id == "online:good" && FilterStore.ReadSource(cached) == BaseText, "cached PoE2 subscriptions");
+    }
+
+    internal static void Run()
+    {
+        Rules();
+        string root = Path.Combine(Path.GetTempPath(), "Poe2Loot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try { Files(root); }
+        finally
+        {
+            foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file);
+            foreach (string dir in Directory.GetDirectories(root)) Directory.Delete(dir);
+            Directory.Delete(root);
+        }
+        Console.WriteLine("PASS  Offline loot rules, profiles, imports, sounds, backups and edit protection.");
+    }
+}
