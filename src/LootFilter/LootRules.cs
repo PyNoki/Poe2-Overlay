@@ -249,43 +249,64 @@ internal static class LootRules
         }
     }
 
+    private static void Reject(StringBuilder text, FilterEntry entry, LootRule rule, string condition, string variant = null)
+    {
+        WriteMatch(text, entry, rule, true);
+        if (variant != null) text.AppendLine("    " + variant);
+        if (condition != null) text.AppendLine("    " + condition);
+        text.AppendLine("    DisableDropSound").AppendLine();
+    }
+
+    private static void WriteHide(StringBuilder text, FilterEntry entry, LootRule rule, string variant = null)
+    {
+        // A plain Hide still starts at its selected level. Preserve the
+        // separately opted-in unique scope, including its level restriction.
+        if (rule.HideBelowTier == 0 || rule.Rarity == "Unique")
+        {
+            WriteBlock(text, entry, rule, true, variant);
+            return;
+        }
+
+        // Normal gear has no unidentified tier. Match it directly without
+        // relying on how the client reports identification or a missing tier.
+        if (rule.Rarity == "Any" || rule.Rarity == "Normal")
+        {
+            var normal = rule.Copy();
+            normal.Rarity = "Normal";
+            Reject(text, entry, normal, null, variant);
+            if (rule.Rarity == "Normal") return;
+        }
+        // Failing either minimum is enough. Repeat the variant checks in
+        // every block and leave qualifying drops to the base filter.
+        if (rule.MinLevel > 1)
+            Reject(text, entry, rule, "ItemLevel < " + rule.MinLevel, variant);
+        Reject(text, entry, rule, "Identified True", variant);
+        Reject(text, entry, rule, "UnidentifiedItemTier <= " + (rule.HideBelowTier - 1), variant);
+    }
+
     private static void WriteRange(StringBuilder text, FilterEntry entry, LootRule rule)
     {
-        if (rule.Variants != LootVariant.All)
+        // Hide targets checked variants. Show rejects unchecked ones first.
+        if (rule.Hidden)
         {
-            // Hide is scoped to the checked variants. Show explicitly rejects
-            // unchecked ones first, so the base filter cannot reveal them.
-            LootVariant hide = rule.Hidden ? rule.Variants : LootVariant.All ^ rule.Variants;
-            foreach (string condition in VariantMatches(entry, hide))
-            {
-                if (rule.Hidden) WriteBlock(text, entry, rule, true, condition);
-                else
-                {
-                    WriteMatch(text, entry, rule, true);
-                    text.AppendLine("    " + condition);
-                    text.AppendLine("    DisableDropSound").AppendLine();
-                }
-            }
-            if (rule.Hidden) return;
+            if (rule.Variants == LootVariant.All) WriteHide(text, entry, rule);
+            else foreach (string variant in VariantMatches(entry, rule.Variants))
+                WriteHide(text, entry, rule, variant);
+            return;
         }
+        if (rule.Variants != LootVariant.All)
+            foreach (string variant in VariantMatches(entry, LootVariant.All ^ rule.Variants))
+                Reject(text, entry, rule, variant);
         // A Show minimum must stop lower levels before the base filter can
         // show them. It applies even when a low-level item has a high tier.
-        if (entry.Gear && !rule.Hidden && rule.MinLevel > 1)
-        {
-            WriteMatch(text, entry, rule, true);
-            text.AppendLine("    ItemLevel < " + rule.MinLevel);
-            text.AppendLine("    DisableDropSound").AppendLine();
-        }
-        WriteBlock(text, entry, rule, rule.Hidden);
+        if (entry.Gear && rule.MinLevel > 1)
+            Reject(text, entry, rule, "ItemLevel < " + rule.MinLevel);
+        WriteBlock(text, entry, rule, false);
         // Require a positive tier match for Show. A drop with no comparable
         // tier can miss both numeric ranges, so stop every remaining item
         // of this base and rarity before the underlying filter can reveal it.
         // Explicit Hide still leaves the upper tiers to the base filter.
-        if (!rule.Hidden && rule.HideBelowTier != 0)
-        {
-            WriteMatch(text, entry, rule, true);
-            text.AppendLine("    DisableDropSound").AppendLine();
-        }
+        if (rule.HideBelowTier != 0) Reject(text, entry, rule, null);
     }
 
     private static void WriteMatch(StringBuilder text, FilterEntry entry, LootRule rule, bool hidden)

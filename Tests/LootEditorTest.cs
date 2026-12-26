@@ -569,6 +569,29 @@ internal static class LootEditorTest
             Check(requests == 5 && !form.Visible && guidance.Text != "Focus transfer failed" &&
                 File.ReadAllText(store.Output) == divine && File.ReadAllText(backup) == hidden,
                 "unchanged retry still requests a reload without rotating the backup");
+
+            var garb = form.Catalog.Single(e => e.Key == "Gear:Assassin Garb");
+            form.Open(work, true, true);
+            form.ShowPicked(garb, new[] { garb });
+            var controls = Children(form).ToArray();
+            controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear tier rule").SelectedItem = "Hide below T4";
+            controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Min. item level").Value = 82;
+            controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Exceptional variant").Checked = false;
+            Check(controls.Any(c => (c.AccessibleName ?? "").Contains("Hide Plain + Superior  ·  ilvl < 82 or below T4")),
+                "variant selection keeps both Hide thresholds visible");
+            reload.PerformClick();
+            string applied = File.ReadAllText(store.Output);
+            Check(requests == 6 && LootGearMatchTest.First(applied, garb.Name, "Normal", 80, null) == "Hide" &&
+                LootGearMatchTest.First(applied, garb.Name, "Normal", 82, null) == "Hide" &&
+                LootGearMatchTest.First(applied, garb.Name, "Rare", 82, 4, 20) == "Base" &&
+                LootGearMatchTest.First(applied, garb.Name, "Normal", 80, null, 0, 3) == "Base" &&
+                LootGearMatchTest.First(applied, garb.Name, "Unique", 80, null) == "Base",
+                "tiered Hide applies both minimums without hiding exceptional or unique garbs");
+            form.Open(work, true, true);
+            form.ShowPicked(garb, new[] { garb });
+            reload.PerformClick();
+            Check(requests == 7 && File.ReadAllText(store.Output) == applied && File.ReadAllText(backup) == divine,
+                "reapplying the garb rule sends one more reload and preserves the previous filter");
         }
     }
 

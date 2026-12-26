@@ -355,9 +355,12 @@ internal sealed class LootBrowser : Panel
             detail = LootGear.VariantSummary(rule.Variants);
         else if (item.Variant != LootVariant.Unknown && item.DropName == item.Name)
             detail = item.Variant == LootVariant.Plain ? "Plain" : "Mixed variants";
+        bool combinedHide = rule != null && rule.Hidden && rule.CommonTier() > 1 && rule.MinLevel > 1 &&
+            rule.RarityLevels == null && rule.AlwaysShowTier == 0;
+        if (combinedHide) detail = "ilvl < " + rule.MinLevel + " or < T" + rule.CommonTier();
         TextRenderer.DrawText(e.Graphics, detail, Font, new Rectangle(type, box.Top, mode - type, box.Height),
             item.Category == Missing ? LootTheme.Rose : LootTheme.Muted, flags);
-        string action = rule == null ? "Base" : rule.CommonTier() > 1 ? "T" + rule.CommonTier() +
+        string action = rule == null ? "Base" : combinedHide ? "Hide" : rule.CommonTier() > 1 ? "T" + rule.CommonTier() +
             (rule.Hidden ? "+ base" : "+ show") : rule.Hidden ? "Hide" : "Show";
         TextRenderer.DrawText(e.Graphics, action, Font,
             new Rectangle(mode, box.Top, Px(53), box.Height), ink, flags | TextFormatFlags.Right);

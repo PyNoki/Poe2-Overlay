@@ -149,9 +149,11 @@ internal static class LootRulesTest
         var trap = new LootRule { Hidden = true, HideBelowTier = 3, MinLevel = 82, Beam = "Blue", Sound = 8 };
         rules["Gear:Refined Trap"] = trap;
         var hidden = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
-        Check(hidden.EndsWith("Hide\n    BaseType == \"Refined Trap\"\n    Rarity <= Rare\n    ItemLevel >= 82\n" +
-            "    UnidentifiedItemTier <= 2\n    DisableDropSound\n\n" + LootRules.Boundary + "\n" + BaseText,
-            StringComparison.Ordinal), "hide below T3 protects uniques and leaves T3+ to the base filter");
+        const string scope = "Hide\n    BaseType == \"Refined Trap\"\n    Rarity <= Rare\n";
+        const string mute = "\n    DisableDropSound\n\n";
+        Check(hidden.EndsWith(scope + "    ItemLevel < 82" + mute + scope + "    Identified True" + mute +
+            scope + "    UnidentifiedItemTier <= 2" + mute + LootRules.Boundary + "\n" + BaseText,
+            StringComparison.Ordinal), "hide below either minimum while leaving qualifying drops and uniques to the base filter");
 
         trap.Hidden = false;
         trap.Rarity = "Rare";

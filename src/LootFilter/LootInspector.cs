@@ -151,7 +151,7 @@ internal sealed class LootInspector : UserControl
         for (int i = 0; i < rarities.Length; i++) AddRarity(i, order++);
         tier.AccessibleName = "Gear tier rule";
         tier.Items.AddRange(new[] { "All tiers", "Hide below T2", "Hide below T3", "Hide below T4", "Hide below T5" });
-        tips.SetToolTip(tier, "Set one cutoff for the checked rarities. With Show, a tier cutoff also hides items without a tier.");
+        tips.SetToolTip(tier, "Set one cutoff for the checked rarities. A drop below either the tier or item level stays hidden. Untiered drops are below T2.");
         tier.SelectedIndexChanged += delegate
         {
             if (syncing || tier.SelectedIndex < 0 || tier.SelectedIndex > 4 || item == null || !item.Gear || TierChanged == null) return;
@@ -238,7 +238,7 @@ internal sealed class LootInspector : UserControl
         {
             if (!syncing && box.SelectedIndex >= 0) ChangeRarity(index, box.SelectedIndex - 1);
         };
-        tips.SetToolTip(box, "Choose the lowest tier for " + name + " items. With Show, T2+ or higher excludes untiered drops. Use base leaves this rarity unchanged.");
+        tips.SetToolTip(box, "Choose the lowest tier for " + name + " items. T2+ or higher excludes untiered drops. Use base leaves this rarity unchanged.");
         var label = levelLabels[index] = LootTheme.Label("ilvl");
         label.AutoSize = false;
         label.TextAlign = ContentAlignment.MiddleLeft;
@@ -434,6 +434,7 @@ internal sealed class LootInspector : UserControl
             current = rule == null ? new LootRule() : rule.Copy();
             bool gear = item != null && item.Gear, stack = item != null && item.Stackable;
             preview.UpdateSample(item, current, rule == null, count, baseSample);
+            tips.SetToolTip(preview, preview.AccessibleName);
             foreach (Control control in page.Controls)
                 if (control != preview) control.Visible = item != null;
             appearance.Text = rule == null || baseSample || rule.Hidden ? "Presets → Show" : "Presets";
@@ -482,7 +483,9 @@ internal sealed class LootInspector : UserControl
                 rarityLevels[i].Enabled = value > 0 || count > 1;
                 resetLevels[i].Enabled = overridden || count > 1;
                 levelLabels[i].ForeColor = rarityLevels[i].ForeColor = overridden ? LootTheme.Mint : LootTheme.Muted;
-                string tip = LootRule.GearRarities[i] + " minimum item level. " +
+                string tip = LootRule.GearRarities[i] + " " +
+                    (current.Hidden && value == LootRule.AllTiers ? "hides at or above this level. " :
+                    value > 0 ? "hides below this level. " : "level is inactive. ") +
                     (overridden ? "Overrides the default. Click ↺ to reset." : "Follows the default until changed.");
                 tips.SetToolTip(levelLabels[i], tip);
                 tips.SetToolTip(rarityLevels[i], tip);
@@ -494,9 +497,10 @@ internal sealed class LootInspector : UserControl
             minimumLabel.Visible = minimum.Visible = gear || stack;
             minimum.AccessibleName = gear ? "Min. item level" : "Quantity";
             minimumLabel.Text = gear ? "Default ilvl" : "Quantity";
-            string levelTip = !gear ? "" : current.Hidden ?
-                "Hide applies only at or above this item level. Lower levels use the base filter." :
-                "Hide checked rarities below this item level, even when the base filter shows them. Set 1 for all levels.";
+            string levelTip = !gear ? "" : current.Hidden && common == 1 ?
+                "Hide applies at or above this item level. Lower levels use the base filter." :
+                current.Hidden && common == 0 ? "With a tier cutoff, hide below either minimum. All tiers hides at or above this level." :
+                "Hide checked rarities below this item level. Set 1 for all levels.";
             if (gear) levelTip += " Rarities with their own minimum keep it.";
             tips.SetToolTip(minimum, levelTip);
             tips.SetToolTip(minimumLabel, levelTip);
@@ -714,7 +718,8 @@ internal sealed class LootInspector : UserControl
                     if (tier == 1)
                         status = rule.Hidden ? "Hide " + level + "+  ·  Lower use base" :
                             "Hide below " + level + "  ·  Show " + rule.MinLevel + "+";
-                    else if (rule.Hidden) status = level + "+  ·  " + status;
+                    else if (rule.Hidden) status = tier == 0 ? "Hide by rarity  ·  Default " + level :
+                        "Hide below " + level + " or below T" + tier;
                     else status = "Hide below " + level + "  ·  " +
                         (tier == 0 ? "Tiers by rarity" : "Show T" + tier + "+");
                 }
@@ -742,6 +747,14 @@ internal sealed class LootInspector : UserControl
                 if (rule.Variants != LootVariant.All)
                 {
                     status = (rule.Hidden ? "Hide " : "Show ") + rule.Variants.ToString().Replace(", ", " + ");
+                    if (rule.RarityLevels != null || tier == 0) status += "  ·  By rarity";
+                    else if (rule.Hidden && tier > 1)
+                        status += "  ·  " + (rule.MinLevel > 1 ? "ilvl < " + rule.MinLevel + " or " : "") + "below T" + tier;
+                    else
+                    {
+                        if (rule.MinLevel > 1) status += "  ·  " + level + "+";
+                        if (tier > 1) status += "  ·  T" + tier + "+";
+                    }
                     if (rule.AlwaysShowTier > 0)
                         status += (rule.Hidden ? "  ·  Show " : "  OR  ") + "T" + rule.AlwaysShowTier + "+";
                     else if (item.Variant != LootVariant.Unknown && (item.Variant & rule.Variants) == 0)

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 internal static class LootGearMatchTest
 {
     internal static string First(string generated, string baseName, string rarity, int level, int? tier,
-        int quality = 0, int sockets = 0)
+        int quality = 0, int sockets = 0, bool? identified = null)
     {
         string action = null;
         bool matches = false;
@@ -30,6 +30,8 @@ internal static class LootGearMatchTest
                 matches = rarity == "Normal" || rarity == "Magic" || rarity == "Rare";
             else if (Regex.IsMatch(line, @"^Rarity( Normal| Magic| Rare| Unique)+$"))
                 matches = line.Split(' ').Skip(1).Contains(rarity);
+            else if (line == "Identified True" || line == "Identified False")
+                matches = (line == "Identified True") == (identified ?? !tier.HasValue);
             else if (Regex.IsMatch(line, @"^ItemLevel (<|>=) \d+$"))
             {
                 int cutoff = Int32.Parse(line.Split(' ')[2]);
@@ -135,7 +137,8 @@ internal static class LootGearMatchTest
         string hidden = LootRules.Generate(entries, rules, "Show\n");
         if (First(hidden, name, "Normal", 83, 2) != "Base" || First(hidden, name, "Magic", 82, 2) != "Hide" ||
             First(hidden, name, "Rare", 82, 2) != "Hide" || First(hidden, name, "Rare", 82, 3) != "Base" ||
-            First(hidden, name, "Rare", 81, 2) != "Base" || First(hidden, name, "Unique", 82, 2) != "Base")
+            First(hidden, name, "Magic", 81, 2) != "Base" || First(hidden, name, "Rare", 81, 2) != "Hide" ||
+            First(hidden, name, "Rare", 81, 3) != "Hide" || First(hidden, name, "Unique", 82, 2) != "Base")
             throw new InvalidOperationException("Hide must respect checked rarities, tiers and item level.");
         dagger.AlwaysShowTier = 3;
         string priority = LootRules.Generate(entries, rules, "Hide\n");
@@ -143,6 +146,7 @@ internal static class LootGearMatchTest
             First(priority, name, "Magic", 82, 2) != "Hide" || First(priority, name, "Unique", 83, 5) != "Base")
             throw new InvalidOperationException("Always show must precede Hide without including uniques.");
         UntieredGear(entries);
+        TieredHide(entries);
         RarityLevels(entries);
         Variants(entries);
         UniqueFocus(entries);
@@ -179,6 +183,48 @@ internal static class LootGearMatchTest
             First(mixed, name, "Normal", 80, 3) != "Show" ||
             First(mixed, name, "Unique", 82, 4) != "Base")
             throw new InvalidOperationException("A tier fallback changed inheritance, all tiers or the OR exception.");
+    }
+
+    private static void TieredHide(FilterEntry[] entries)
+    {
+        const string name = "Assassin Garb";
+        var rules = new LootProfile().Rules;
+        var rule = new LootRule { Hidden = true, MinLevel = 82, HideBelowTier = 4,
+            Variants = LootVariant.Plain | LootVariant.Superior };
+        rules["Gear:" + name] = rule;
+        string text = LootRules.Generate(entries, rules, "Show\n");
+        foreach (string rarity in new[] { "Normal", "Magic", "Rare", "Unique" })
+        foreach (int level in new[] { 81, 82 })
+        foreach (int? tier in new int?[] { null, 0, 3, 4, 5 })
+        foreach (int quality in new[] { 0, 20, 21 })
+        foreach (int sockets in new[] { 2, 3 })
+        {
+            if (rarity == "Normal" && tier.HasValue) continue;
+            bool targeted = rarity != "Unique" && quality <= 20 && sockets < 3;
+            string expected = targeted && (level < 82 || tier.GetValueOrDefault() < 4) ? "Hide" : "Base";
+            string actual = First(text, name, rarity, level, tier, quality, sockets);
+            if (actual != expected)
+                throw new InvalidOperationException(String.Format(
+                    "Assassin Garb {0} ilvl {1} tier {2} Q{3} sockets {4} expected {5}, got {6}.",
+                    rarity, level, tier.HasValue ? tier.ToString() : "absent", quality, sockets, expected, actual));
+        }
+
+        if (First(text, name, "Normal", 82, null, identified: false) != "Hide" ||
+            First(text, name, "Normal", 82, null, 0, 3, identified: false) != "Base")
+            throw new InvalidOperationException("A Normal garb without a tier must only match the selected variants.");
+
+        rule.AlwaysShowTier = 3;
+        text = LootRules.Generate(entries, rules, "Hide\n");
+        if (First(text, name, "Rare", 81, 3) != "Show" || First(text, name, "Magic", 81, 4, 21) != "Show" ||
+            First(text, name, "Rare", 82, null) != "Hide" || First(text, name, "Unique", 81, 3) != "Base")
+            throw new InvalidOperationException("OR show must precede both minimums and preserve unique protection.");
+
+        rule.AlwaysShowTier = 0;
+        rule.ProtectUniques = false;
+        text = LootRules.Generate(entries, rules, "Show\n");
+        if (First(text, name, "Unique", 81, 3) != "Base" || First(text, name, "Unique", 82, 3) != "Hide" ||
+            First(text, name, "Unique", 82, 4) != "Base" || First(text, name, "Unique", 82, 3, 21) != "Base")
+            throw new InvalidOperationException("A tiered Hide must retain the explicit unique level and variant range.");
     }
 
     private static void UniqueFocus(FilterEntry[] entries)
@@ -252,11 +298,14 @@ internal static class LootGearMatchTest
             string text = LootRules.Generate(entries, rules, "Show\n");
             if (First(text, armour, "Normal", 82, 1, 1) != "Base" ||
                 First(text, armour, "Normal", 82, 1, 0) != "Base" ||
-                First(text, armour, "Magic", 81, 1, 1) != (hide ? "Base" : "Hide") ||
+                First(text, armour, "Normal", 81, null, 1) != "Base" ||
+                First(text, armour, "Magic", 81, 1, 1) != "Hide" ||
                 First(text, armour, "Magic", 82, 1, 1) != "Hide" ||
+                First(text, armour, "Magic", 82, null, 1) != "Hide" ||
                 First(text, armour, "Magic", 82, 2, 1) != (hide ? "Base" : "Show") ||
                 First(text, armour, "Magic", 82, 2, 1, 3) != (hide ? "Base" : "Hide") ||
                 First(text, armour, "Rare", 82, 1, 1) != (hide ? "Base" : "Hide") ||
+                First(text, armour, "Rare", 81, null, 1) != (hide ? "Base" : "Hide") ||
                 First(text, armour, "Rare", 1, 3, 0) != "Show" ||
                 First(text, armour, "Magic", 1, 3, 22) != "Show" ||
                 First(text, armour, "Unique", 82, 3, 1) != "Base")
@@ -305,7 +354,7 @@ internal static class LootGearMatchTest
             string text = LootRules.Generate(entries, rules, "Show\n");
             if (First(text, name, "Magic", 1, 2) != (hide || magic == LootRule.UseBase ? "Base" : "Hide") ||
                 First(text, name, "Magic", 1, 3) != "Show" || First(text, name, "Rare", 1, 3) != "Show" ||
-                First(text, name, "Rare", 84, 1) != (hide ? "Base" : "Hide") ||
+                First(text, name, "Rare", 84, 1) != "Hide" || First(text, name, "Rare", 84, 2) != "Hide" ||
                 First(text, name, "Rare", 85, 1) != "Hide" || First(text, name, "Rare", 85, 2) != (hide ? "Base" : "Show") ||
                 First(text, name, "Normal", 1, 1) != (hide ? "Hide" : "Show") || First(text, name, "Unique", 99, 5) != "Base")
                 throw new InvalidOperationException("An item level changed a tier exception, exclusion or Hide range.");

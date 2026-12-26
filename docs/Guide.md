@@ -82,11 +82,18 @@ The top tier menu reads **Per rarity** when your cutoffs differ. Choose a cutoff
 
 To use separate levels, check the rarities you want and change **ilvl** under each tier menu. For example, set **Default ilvl** to **82**, leave Normal alone, set Magic to **80** and Rare to **85**. The two custom values turn mint green and stay fixed if you change the default. Click **↺** beside a value to restore the default for just that rarity. **OR show** still takes priority over all three levels.
 
-**Show** hides checked items below the minimum even if the underlying filter would show them. Set the minimum to **1** to accept all item levels. Existing Show rules with a minimum pick up this change the next time you apply. **Hide** hides checked rarities at or above the minimum, limited to lower tiers if you set a tier cutoff. Unchecked rarities and lower levels use the base filter in that mode.
+**Show** hides checked items below the minimum even if the underlying filter would show them. Set the minimum to **1** to accept all item levels.
+
+With **Hide**, the tier menu determines how the item level works for each checked rarity.
+
+- **All tiers** hides the selected variants at or above the chosen item level. Lower levels follow the base filter.
+- **Hide below T2** through **Hide below T5** hides the selected variants if either the tier or the item level is too low. Normal and identified gear have no unidentified tier and are hidden by this cutoff. Items meeting both minimums follow the base filter.
 
 Click **Apply & reload** with chat closed. You can also use **Manage → View generated filter** to inspect the rules before applying.
 
 ### Hide gear below a tier
+
+For **Assassin Garb** with **Hide**, **Plain** and **Superior** checked, **Hide below T4**, **Default ilvl 82** and **OR show** off, an untiered drop is hidden at any level. A T4 drop at ilvl 81 is also hidden. A T4 drop at ilvl 82 follows the base filter. Leave **Exceptional** unchecked and **Protect uniques** on to keep those drops under the base filter.
 
 For example, to see only Tier 4 and Tier 5 **Linen Belt** drops, choose **Show**, check all three rarities, set **Hide below T4** and leave **OR show** off. Lower tiers and belts without a tier stay hidden even if the base filter would show them. Unique belts still follow the base filter.
 
