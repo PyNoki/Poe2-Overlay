@@ -135,7 +135,7 @@ internal sealed partial class OverlayApp
 
     private void UpdateLootEditorFocus(bool inGame)
     {
-        if (lootEditor == null || !lootEditor.Visible || !lootEditor.Enabled || lootEditor.ContainsFocus) return;
+        if (reloadingLoot || lootEditor == null || !lootEditor.Visible || !lootEditor.Enabled || lootEditor.ContainsFocus) return;
         // Clicking back into the game dismisses the panel but never applies edits.
         if (inGame && lootGame != IntPtr.Zero)
         {
@@ -151,46 +151,62 @@ internal sealed partial class OverlayApp
 
     private async void CloseLootEditor(bool reload)
     {
+        if (reloadingLoot) return;
         var target = lootGame;
-        lootGame = IntPtr.Zero;
         Rectangle area;
         bool verified = target != IntPtr.Zero && GameWindows.Foreground == lootEditor.Handle &&
             GameWindows.TryGetGameArea(target, out area);
-        lootEditor.Hide();
-        if (verified && GameWindows.Foreground != target) SetForegroundWindow(target);
-        if (!reload) return;
+        if (!reload)
+        {
+            lootGame = IntPtr.Zero;
+            lootEditor.Hide();
+            if (verified && GameWindows.Foreground != target) SetForegroundWindow(target);
+            return;
+        }
 
         reloadingLoot = true;
+        string failure = null;
+        bool editorVisible = true;
         try
         {
+            lootEditor.SetReloading(true);
             bool selectionChanged = false;
-            string fail = !verified || GameInputAccess.IsGameElevatedAboveOverlay(target) != false
-                ? "Check game focus and permissions, then reload in PoE2."
-                : await LootReload.SendAsync(target, delegate {
-                    if (desk.IsDisposed || lootEditor.IsDisposed || lootEditor.Visible ||
+            failure = !verified || GameInputAccess.IsGameElevatedAboveOverlay(target) != false
+                ? "Check game focus and permissions, then try Apply & reload again."
+                : await LootReload.SendAsync(target, lootEditor.Handle, () => SetForegroundWindow(target), delegate {
+                    lootEditor.Hide();
+                    editorVisible = false;
+                    lootGame = IntPtr.Zero;
+                }, delegate {
+                    if (desk.IsDisposed || lootEditor.IsDisposed || lootEditor.Visible != editorVisible ||
                         desk.Seller.IsActive || filters.Visible || scanning) return false;
                     if (!lootEditor.CanReloadSelection()) selectionChanged = true;
                     return !selectionChanged;
                 });
-            if (desk.IsDisposed) return;
-            if (selectionChanged) fail = "Reload stopped. Check chat and select Poe2 Overlay in PoE2.";
-            string notice = fail == null ? "Filter saved. Reload command sent." : "Filter saved. " + fail;
-            if (GameWindows.Foreground == target && GameWindows.TryGetGameArea(target, out area) &&
-                clipboardNotice.ShowNear(new Point(area.Left + 24, area.Bottom - area.Height / 3), area, notice))
-            {
-                clipboardNoticeWindow = target;
-                copiedTimer.Stop();
-                copiedTimer.Start();
-            }
-            else if (fail != null) Notify(notice);
-            DebugLog.Write("Loot", fail == null ? "Reload command sent to PoE2." : "Reload interrupted. Check PoE2.");
+            if (selectionChanged) failure = "Reload stopped. Check chat and select Poe2 Overlay in PoE2.";
         }
         catch (Exception ex)
         {
-            if (desk.IsDisposed) return;
             DebugLog.Error("Loot", "Reload interrupted.", ex);
-            Notify("Filter saved. Check chat and refresh the filter in PoE2.");
+            failure = "Check chat and refresh the filter in PoE2.";
         }
-        finally { reloadingLoot = false; }
+        finally
+        {
+            reloadingLoot = false;
+            if (!desk.IsDisposed && !lootEditor.IsDisposed) lootEditor.SetReloading(false, failure);
+        }
+        if (desk.IsDisposed) return;
+        DebugLog.Write("Loot", failure ?? "Reload command sent to PoE2.");
+        // A failure before typing belongs in the editor. Only warn in-game
+        // when a partial command could already be sitting in chat.
+        if (failure != null && !editorVisible && GameWindows.Foreground == target &&
+            GameWindows.TryGetGameArea(target, out area) &&
+            clipboardNotice.ShowNear(new Point(area.Left + 24, area.Bottom - area.Height / 3), area,
+                "Filter saved. " + failure))
+        {
+            clipboardNoticeWindow = target;
+            copiedTimer.Stop();
+            copiedTimer.Start();
+        }
     }
 }

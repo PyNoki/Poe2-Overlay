@@ -258,6 +258,65 @@ internal static class LootEditorTest
         }
     }
 
+    private static void RepeatReloads(FilterStore store)
+    {
+        File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"),
+            "item_filter=Poe2 Overlay.filter\nitem_filter_loaded_successfully=Poe2 Overlay.filter");
+        var library = new LootLibrary(store);
+        library.Apply(library.Load());
+        var work = new Rectangle(-16000, -15000, 1280, 720);
+        using (var form = new LootEditor(store))
+        {
+            var trap = form.Catalog.Single(e => e.Key == "Gear:Refined Trap");
+            var buttons = Children(form).OfType<Button>().ToArray();
+            var reload = buttons.Single(b => b.Name == "ReloadLoot");
+            var apply = buttons.Single(b => b.Name == "ApplyLoot");
+            var guidance = form.Controls.Find("LootGuidance", true).Single();
+            int requests = 0;
+            bool denyFocus = false;
+            form.LeaveEditor += send =>
+            {
+                Check(send, "reload action requested");
+                requests++;
+                form.SetReloading(true);
+                Check(!reload.Enabled && !apply.Enabled, "no second publish during focus transfer");
+                if (!denyFocus) form.Hide();
+                form.SetReloading(false, denyFocus ? "Focus transfer failed" : null);
+            };
+            Func<string, string> edit = action =>
+            {
+                int before = requests;
+                form.Open(work, true, true);
+                form.ShowPicked(trap, new[] { trap });
+                buttons.Single(b => b.Text == action).PerformClick();
+                Check(form.Visible && requests == before && reload.Enabled, "reopening allows a fresh reload");
+                reload.PerformClick();
+                Check(!form.Visible && requests == before + 1, "one reload per click for " + action);
+                return File.ReadAllText(store.Output);
+            };
+
+            string backup = store.Output + ".bak";
+            string divine = edit("Divine");
+            Check(divine.Contains("BaseType == \"Refined Trap\"") && divine.Contains("PlayAlertSound 6 300"),
+                "first pick applies the Divine preset");
+            string hidden = edit("Hide");
+            Check(hidden.Contains("Hide") && !hidden.Contains("PlayAlertSound") && File.ReadAllText(backup) == divine,
+                "second pick hides the same base and backs up the styled rule");
+            Check(edit("Show") == divine && File.ReadAllText(backup) == hidden,
+                "third pick restores the style and backs up the hidden rule");
+            form.Open(work, true, true);
+            denyFocus = true;
+            reload.PerformClick();
+            Check(requests == 4 && form.Visible && reload.Enabled && apply.Enabled &&
+                guidance.Text == "Focus transfer failed", "a denied handoff leaves a retry in the editor");
+            denyFocus = false;
+            reload.PerformClick();
+            Check(requests == 5 && !form.Visible && guidance.Text != "Focus transfer failed" &&
+                File.ReadAllText(store.Output) == divine && File.ReadAllText(backup) == hidden,
+                "unchanged retry still requests a reload without rotating the backup");
+        }
+    }
+
     private static void Clicks()
     {
         var first = new LootScreenHit(new Rectangle(200, 50, 100, 24), new FilterEntry { Key = "A" });
@@ -286,18 +345,23 @@ internal static class LootEditorTest
             LootGear.PastedName("Rarity: Gem\nUncut Skill Gem\n--------\nLevel: 18", items) == "Uncut Skill Gem (Level 18)" &&
             LootGear.PastedName("ordinary text", items) == null, "manual item lookup");
         string temp = Path.Combine(Path.GetTempPath(), "Poe2LootUi-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(temp);
+        string repeat = Path.Combine(temp, "repeat");
+        Directory.CreateDirectory(repeat);
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
             Clicks();
             ScreenEdits(new FilterStore(temp, Path.Combine(temp, "picker.json")));
             TiersAndPreviews(new FilterStore(temp, Path.Combine(temp, "tier.json")));
+            RepeatReloads(new FilterStore(repeat, Path.Combine(repeat, "draft.json")));
         }
         finally
         {
-            foreach (var file in Directory.GetFiles(temp)) File.Delete(file);
-            Directory.Delete(temp);
+            foreach (string folder in new[] { repeat, temp })
+            {
+                foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
+                Directory.Delete(folder);
+            }
         }
         Console.WriteLine("PASS  Loot picks, presets, search, styling, batch edits, undo, draft recovery and reload safeguards.");
     }

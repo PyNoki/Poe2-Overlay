@@ -42,7 +42,8 @@ internal sealed partial class LootEditor : Form
     private FilterEntry[] entries;
     private Dictionary<string, LootRule> samples;
     private LootSelection selection;
-    private bool syncing, unsaved, canReload;
+    private bool syncing, unsaved, canReload, reloading;
+    private string reloadProblem;
     private float scale = 1;
     private Point? drag;
     internal event Action<bool> LeaveEditor;
@@ -230,6 +231,15 @@ internal sealed partial class LootEditor : Form
         return canReload && Published && LootSelection.Read(store).CanReload;
     }
 
+    internal void SetReloading(bool busy, string problem = null)
+    {
+        reloading = busy;
+        reloadProblem = problem;
+        reload.Text = busy ? "Reloading…" : "Apply & reload";
+        apply.Enabled = !busy;
+        UpdateActions(!busy);
+    }
+
     private void UpdateActions(bool refreshSelection = false)
     {
         undo.Enabled = history.Count > 0;
@@ -245,12 +255,13 @@ internal sealed partial class LootEditor : Form
             gameFilter.ForeColor = selection.CanReload ? LootTheme.Mint : LootTheme.Gold;
             tips.SetToolTip(gameFilter, gameFilter.Text);
         }
-        reload.Enabled = canReload && published && selection.CanReload;
+        reload.Enabled = !reloading && canReload && published && selection.CanReload;
         string note = !published ? "Click Apply, then select Poe2 Overlay under Options → Game → Item Filter." :
             !selection.CanReload ? "Refresh Options → Game → Item Filter, select Poe2 Overlay, then click Refresh here." :
             !canReload ? "Refresh in PoE2 after applying. Open from the wheel for one-click reload." :
-            "Close chat first. Reload uses the clipboard and sends /reloaditemfilter once.";
-        guidance.ForeColor = selection.CanReload ? LootTheme.Muted : LootTheme.Gold;
+            reloading ? "Returning to PoE2. Keep chat closed and release held keys." :
+            reloadProblem ?? "Close chat first. Reload uses the clipboard and sends /reloaditemfilter once.";
+        guidance.ForeColor = selection.CanReload && reloadProblem == null ? LootTheme.Muted : LootTheme.Gold;
         guidance.Text = note;
         tips.SetToolTip(guidance, note);
         tips.SetToolTip(reload, note);
@@ -382,6 +393,7 @@ internal sealed partial class LootEditor : Form
 
     private void MarkDraft()
     {
+        reloadProblem = null;
         unsaved = true;
         draft.Stop();
         draft.Start();
@@ -408,13 +420,14 @@ internal sealed partial class LootEditor : Form
 
     private void Publish(bool sendCommand)
     {
-        if (sendCommand && !reload.Enabled) return;
+        if (reloading || sendCommand && !reload.Enabled) return;
         inspector.ValidateChildren(ValidationConstraints.Visible | ValidationConstraints.Enabled);
         draft.Stop();
         try
         {
             bool changed = library.Apply(book);
             unsaved = false;
+            reloadProblem = null;
             UpdateActions(true);
             if (sendCommand && !reload.Enabled)
             {

@@ -45,9 +45,11 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 The bottom of the editor shows **Saves to Poe2 Overlay.filter** and the **PoE2 filter** selected in the game. Hover over the filename for its full path or click it to open the folder. If the selection differs, the game reports a load failure or the editor cannot verify the selection, you can still **Apply**. To enable one-click reload, refresh **Options → Game → Item Filter** in PoE2, select **Poe2 Overlay**, then click **Refresh** in the editor.
 
-With **Poe2 Overlay** already selected, close chat and open the editor from the wheel. **Apply & reload** saves the filter, closes the editor, replaces the clipboard with [`/reloaditemfilter`](https://poe2db.tw/us/Commands) and sends that command once. Keep focus on PoE2 and release other keys. Check the game for errors and test on new drops. The notice confirms only that Windows received the input.
+With **Poe2 Overlay** already selected, close chat and open the editor from the wheel. **Apply & reload** saves the filter and waits for the same PoE2 window to take focus before closing the editor. It replaces the clipboard with [`/reloaditemfilter`](https://poe2db.tw/us/Commands) and sends that command once. Release held keys and keep focus on PoE2. You can pick the same item again and apply another change immediately. Check the game for errors and test on new drops.
 
-If Chat Seller is active, the game is running with higher permissions, or you opened the editor outside the game, use **Apply** and refresh in PoE2 instead. If a reload is interrupted, check chat and press **Esc** to discard any partial command. There is no automatic retry.
+If the game does not take focus, the editor shows what happened. Your changes are saved. You can click **Apply & reload** again without changing the item. If a reload is interrupted after chat opens, check chat and press **Esc** to discard any partial command before retrying. There is no automatic retry.
+
+If Chat Seller is active, the game is running with higher permissions, or you opened the editor outside the game, use **Apply** and refresh in PoE2 instead.
 
 Drafts are private to this Windows account. Each Apply reads the selected source again and puts your overrides first in `Documents\My Games\Path of Exile 2\Poe2 Overlay.filter`. The previous generated file becomes `Poe2 Overlay.filter.bak`. If an external edit blocks saving, rename that file to preserve your changes and apply again. For an item unavailable after changing bases, return to its original base or remove that override with **Use base**.
 

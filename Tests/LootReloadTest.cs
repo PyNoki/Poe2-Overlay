@@ -5,6 +5,7 @@ using System.Drawing;
 internal static class LootReloadTest
 {
     private static readonly IntPtr Target = new IntPtr(53);
+    private static readonly IntPtr Editor = new IntPtr(64);
     private static readonly Rectangle Client = new Rectangle(-1920, 20, 1920, 1080);
 
     private static void Check(bool result, string reason)
@@ -24,8 +25,43 @@ internal static class LootReloadTest
         return guard;
     }
 
+    private static void FocusTransfer()
+    {
+        // Each new click may arrive before the game processes activation.
+        // The previous click's focus, elapsed time and clipboard never carry over.
+        foreach (int delay in new[] { 30, 180, 400, 75 })
+        {
+            var handoff = new LootReload.Handoff(Editor, Target, Client);
+            Check(!handoff.Ready(Editor, Client, false, false, false, 0) &&
+                !handoff.Ready(IntPtr.Zero, Client, false, false, false, 15) &&
+                !handoff.Ready(Target, Client, false, false, false, delay) &&
+                !handoff.Ready(Target, Client, false, true, false, delay + 70) &&
+                !handoff.Ready(Target, Client, false, false, true, delay + 90) &&
+                handoff.Ready(Target, Client, false, false, false, delay + 110) && handoff.Error == null,
+                "wait through activation, key release and a brief clipboard reader");
+        }
+
+        var wrong = new LootReload.Handoff(Editor, Target, Client);
+        Check(!wrong.Ready(new IntPtr(93), Client, false, false, false, 30) && wrong.Error != null &&
+            !wrong.Ready(Target, Client, false, false, false, 150), "never follow focus through another app");
+        var lost = new LootReload.Handoff(Editor, Target, Client);
+        Check(!lost.Ready(Target, Client, false, false, false, 30) &&
+            !lost.Ready(Editor, Client, false, false, false, 60) && lost.Error != null,
+            "losing game focus during handoff stops this click");
+        var expired = new LootReload.Handoff(Editor, Target, Client);
+        Check(!expired.Ready(Editor, Client, false, false, false, 800) && expired.Error != null,
+            "bounded wait when activation is denied");
+        var cancelled = new LootReload.Handoff(Editor, Target, Client);
+        Check(!cancelled.Ready(Editor, Client, true, false, false, 40) && cancelled.Error != null,
+            "fresh physical input cancels before opening chat");
+        var moved = new LootReload.Handoff(Editor, Target, Client);
+        Check(!moved.Ready(Target, Rectangle.Empty, false, false, false, 20) && moved.Error != null,
+            "missing or changed game area");
+    }
+
     internal static void Run()
     {
+        FocusTransfer();
         var guard = Pasted();
         Check(guard.Check(true, Target, Client, false, 130, 17) && guard.ConfirmDraft("/reloaditemfilter", 17) &&
             guard.Check(true, Target, Client, false, 220, 17) && guard.Error == null, "normal submission");
@@ -44,5 +80,6 @@ internal static class LootReloadTest
         Check(!Pasted().ConfirmDraft("/reloaditemfilter\n/trade 1", 17), "extra line");
         Check(!new LootReload.Guard(Target, Client, 17).ConfirmDraft("/reloaditemfilter", 17),
             "old clipboard command cannot stand in for a fresh paste");
+        Console.WriteLine("PASS  Repeated reload focus transfer, interruptions and command verification.");
     }
 }
