@@ -43,7 +43,7 @@ internal static class TradeHudTest
             }
         }
         Check(OverlayWheel.OptionsFor(null, true) == WheelState.LootOnly &&
-            OverlayWheel.OptionsFor(null, false) == WheelState.LootOnly, "loot filter available without a trade tab");
+            OverlayWheel.OptionsFor(null, false) == WheelState.LootOnly, "loot actions available without a trade tab");
         Check(OverlayWheel.OptionsFor("linked", false) == WheelState.HideTrade &&
             OverlayWheel.OptionsFor("linked", true) == WheelState.ShowTrade, "trade action follows bar visibility");
         using (var logo = SystemIcons.Application.ToBitmap())
@@ -61,9 +61,12 @@ internal static class TradeHudTest
         float scale = OverlayWheel.ScaleFor(client);
         Point origin = OverlayWheel.Origin(client, scale);
         var hub = new Point((int)Math.Round(82 * scale), (int)Math.Round(106 * scale));
-        var solo = new Point(hub.X, (int)Math.Round(58 * scale));
         var loot = new Point((int)Math.Round(55 * scale), (int)Math.Round(47 * scale));
-        var trade = new Point((int)Math.Round(109 * scale), loot.Y);
+        var pick = new Point((int)Math.Round(109 * scale), loot.Y);
+        var target = new Point(pick.X, (int)Math.Round(22 * scale));
+        var trade = new Point((int)Math.Round(156 * scale), (int)Math.Round(92 * scale));
+        var lootGap = new Point(hub.X, (int)Math.Round(48 * scale));
+        var tradeGap = new Point((int)Math.Round(139 * scale), (int)Math.Round(56 * scale));
         var gap = new Point(hub.X, (int)Math.Round(84 * scale));
         var outside = new Point((int)(22 * scale), (int)(87 * scale));
         if (client.Height == 1360)
@@ -80,31 +83,28 @@ internal static class TradeHudTest
                 Check(image.GetPixel(x, y).A == 0, "leave the Life, Shield and Ward numbers unobstructed");
             Check(OverlayWheel.HitTest(hub, scale, state) == OverlayWheel.Hit.Hub &&
                 image.GetPixel(hub.X, hub.Y).A == 255, "stable open and cancel target");
-            foreach (Point p in new[] { Point.Empty, gap, outside })
+            foreach (Point p in new[] { Point.Empty, gap, lootGap, tradeGap, outside })
                 Check(image.GetPixel(p.X, p.Y).A == 0 && OverlayWheel.HitTest(p, scale, state) == OverlayWheel.Hit.None,
                     "transparent parts of the wheel leave the game clickable");
             if (state == WheelState.Closed)
             {
-                foreach (Point p in new[] { loot, trade, solo })
+                foreach (Point p in new[] { loot, pick, target, trade })
                     Check(image.GetPixel(p.X, p.Y).A == 0 &&
                         OverlayWheel.HitTest(p, scale, state) == OverlayWheel.Hit.None, "closed menu has no targets");
+                continue;
             }
-            else if (state == WheelState.LootOnly)
-            {
-                Check(image.GetPixel(solo.X, solo.Y).A == 255 &&
-                    OverlayWheel.HitTest(solo, scale, state) == OverlayWheel.Hit.LootFilter &&
-                    OverlayWheel.HitTest(trade, scale, state) != OverlayWheel.Hit.Trade,
-                    "one centered loot filter sector without a linked trade tab");
-            }
+            Check(image.GetPixel(loot.X, loot.Y).A == 255 &&
+                OverlayWheel.HitTest(loot, scale, state) == OverlayWheel.Hit.LootFilter, "left loot filter sector");
+            foreach (var p in new[] { pick, target })
+                Check(image.GetPixel(p.X, p.Y).A == 255 &&
+                    OverlayWheel.HitTest(p, scale, state) == OverlayWheel.Hit.PickLoot,
+                    "Pick loot icon and label stay clickable in the same place with or without Trade");
+            if (state == WheelState.LootOnly)
+                Check(image.GetPixel(trade.X, trade.Y).A == 0 &&
+                    OverlayWheel.HitTest(trade, scale, state) == OverlayWheel.Hit.None, "unlinked Trade area is clear");
             else
-            {
-                Check(image.GetPixel(loot.X, loot.Y).A == 255 &&
-                    OverlayWheel.HitTest(loot, scale, state) == OverlayWheel.Hit.LootFilter, "left loot filter sector");
                 Check(image.GetPixel(trade.X, trade.Y).A == 255 &&
                     OverlayWheel.HitTest(trade, scale, state) == OverlayWheel.Hit.Trade, "right trade sector");
-                Check(image.GetPixel(solo.X, solo.Y).A == 0 &&
-                    OverlayWheel.HitTest(solo, scale, state) == OverlayWheel.Hit.None, "clear gap between the options");
-            }
         }
     }
 }

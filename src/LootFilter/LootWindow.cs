@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 internal sealed partial class OverlayApp
@@ -8,33 +10,125 @@ internal sealed partial class OverlayApp
     private LootEditor lootEditor;
     private IntPtr lootGame;
     private bool reloadingLoot;
+    private bool pickingLoot;
+    private LootPicker lootPicker;
+    private Rectangle pickerClient;
+
+    private void EnsureLootEditor()
+    {
+        if (lootEditor != null) return;
+        lootEditor = new LootEditor(FilterStore.Local()) { Icon = desk.Icon };
+        lootEditor.LeaveEditor += CloseLootEditor;
+        lootEditor.PickRequested += delegate { PickLoot(true); };
+    }
 
     private void OpenLootEditor()
     {
-        if (desk.IsDisposed || reloadingLoot) return;
+        if (desk.IsDisposed || reloadingLoot || pickingLoot) return;
         try
         {
-            if (lootEditor == null)
-            {
-                lootEditor = new LootEditor(FilterStore.Local()) { Icon = desk.Icon };
-                lootEditor.LeaveEditor += CloseLootEditor;
-            }
+            EnsureLootEditor();
             Rectangle client = Rectangle.Empty;
             IntPtr active = GameWindows.Foreground;
             bool inGame = active != IntPtr.Zero && active == game && GameWindows.TryGetGameArea(active, out client);
-            lootGame = inGame ? active : IntPtr.Zero;
-            var work = inGame ? Screen.FromHandle(active).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
-            if (inGame)
-            {
-                var visible = Rectangle.Intersect(work, client);
-                if (visible.Width >= 860 && visible.Height >= 550) work = visible;
-            }
-            lootEditor.Open(work, inGame, inGame && !elevatedGame && !desk.Seller.IsActive);
+            ShowLootEditor(inGame ? active : IntPtr.Zero, client);
         }
         catch (Exception ex)
         {
             DebugLog.Error("Loot", "Could not open the loot editor.", ex);
             Notify("Could not open loot filter. " + ex.Message);
+        }
+    }
+
+    private void ShowLootEditor(IntPtr target, Rectangle client)
+    {
+        lootGame = target;
+        bool inGame = target != IntPtr.Zero;
+        var work = inGame ? Screen.FromHandle(target).WorkingArea : Screen.FromPoint(Cursor.Position).WorkingArea;
+        if (inGame)
+        {
+            var visible = Rectangle.Intersect(work, client);
+            if (visible.Width >= 860 && visible.Height >= 550) work = visible;
+        }
+        lootEditor.Open(work, inGame, inGame && !desk.Seller.IsActive &&
+            GameInputAccess.IsGameElevatedAboveOverlay(target) == false);
+    }
+
+    private bool PickerTargetValid()
+    {
+        Rectangle client;
+        return !desk.IsDisposed && lootGame != IntPtr.Zero &&
+            GameWindows.TryGetGameArea(lootGame, out client) && client == pickerClient;
+    }
+
+    private void CheckLootPicker()
+    {
+        if (lootPicker != null && lootPicker.Visible && !PickerTargetValid())
+            lootPicker.DialogResult = DialogResult.Abort;
+    }
+
+    // Start only from the verified game wheel or its editor. Capture one frame
+    // after our own HUD is gone. No polling, clipboard access or game input.
+    private async void PickLoot(bool fromEditor)
+    {
+        if (desk.IsDisposed || pickingLoot || reloadingLoot || filters.Visible) return;
+        IntPtr target = fromEditor ? lootGame : game;
+        if (target == IntPtr.Zero || GameWindows.Foreground != (fromEditor ? lootEditor.Handle : target) ||
+            !GameWindows.TryGetGameArea(target, out pickerClient)) return;
+        pickingLoot = true;
+        try
+        {
+            EnsureLootEditor();
+            if (GameWindows.Foreground != (fromEditor ? lootEditor.Handle : target)) return;
+            lootGame = target;
+            if (fromEditor) lootEditor.Hide();
+            DismissVendor();
+            HideClipboardNotice();
+            infusions.ClearRings();
+            button.Hide();
+            RefreshOverlayControls(Rectangle.Empty);
+            do
+            {
+                if (GameWindows.Foreground != target) SetForegroundWindow(target);
+                // Give the compositor a frame to remove the wheel, editor or previous snapshot.
+                await Task.Delay(65);
+                if (!PickerTargetValid() || GameWindows.Foreground != target) return;
+                Rectangle visible = Rectangle.Intersect(pickerClient, Screen.FromHandle(target).Bounds);
+                if (visible.Width < 600 || visible.Height < 320)
+                    throw new InvalidOperationException("Keep PoE2 visible on one monitor to pick loot.");
+                using (var frame = VendorScreenCapture.Capture(visible))
+                {
+                    if (!PickerTargetValid() || GameWindows.Foreground != target) return;
+                    using (var picker = new LootPicker(frame, visible.Location, lootEditor.Catalog))
+                    {
+                        lootPicker = picker;
+                        var result = picker.Pick();
+                        lootPicker = null;
+                        if (result == DialogResult.Abort || !PickerTargetValid()) return;
+                        if (result == DialogResult.Retry) continue;
+                        if (result == DialogResult.OK || fromEditor)
+                        {
+                            ShowLootEditor(target, pickerClient);
+                            if (picker.Picked != null)
+                                lootEditor.ShowPicked(picker.Picked, picker.Hits.Select(h => h.Entry));
+                        }
+                        else if (GameWindows.Foreground != target) SetForegroundWindow(target);
+                        return;
+                    }
+                }
+            } while (true);
+        }
+        catch (Exception ex)
+        {
+            if (desk.IsDisposed) return;
+            DebugLog.Error("Loot", "Could not start the screen picker.", ex);
+            Notify("Could not pick loot. " + ex.Message);
+        }
+        finally
+        {
+            lootPicker = null;
+            pickingLoot = false;
+            if (lootEditor == null || !lootEditor.Visible) lootGame = IntPtr.Zero;
         }
     }
 

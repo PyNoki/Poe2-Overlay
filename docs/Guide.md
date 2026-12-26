@@ -13,10 +13,20 @@ Click the Poe2 Overlay icon above your flasks and choose **Loot filter**. You ca
 3. Select an item. **Show** gives matching drops your label and alerts. **Hide** hides them and suppresses their drop sound. **Use base** removes the override. Other drops follow the underlying filter. Check **My rules** to see what you changed.
 4. Click **Apply** or press **Ctrl+S**. In PoE2, open **Options → Game → Item Filter**, refresh the list and select **Poe2 Overlay** once. You can return to your previous filter here at any time.
 
+### Pick loot from the screen
+
+1. With the drops visible and your character somewhere safe, open the wheel above the flasks and choose **Pick loot**. You can also use **Pick loot** at the top of the in-game editor. The picker shows a still image of the game area. **PoE2 keeps running.**
+2. Hover over a highlighted name to check the match. Click the label itself to open that item in the editor. If a label is missing, drag a tight box around its full name, including any level or tier. **Rescan** takes a new snapshot. **Esc** or a right-click cancels the pick.
+3. The **On screen** tab groups the recognized drops by item. **View list** opens this tab directly from the picker. Use **Ctrl** or **Shift** to select several items, then edit them together. You can start another scan with **Pick loot**.
+4. Check the name and conditions before applying. A stack selects its currency, a gear label selects its base, and gem levels and waystone tiers have distinct entries. The picker does not infer item level, quantity thresholds or a specific unique from the name. Picking alone leaves your rules unchanged.
+
+The picker uses Windows English text recognition locally. It works with visible English names that match the catalog. Hidden labels, icons without names, overlapping text and uncommon fonts can prevent a match. Use **Editor** to search manually or **Paste item** for a copied item. Switching away from the picker or moving the game window cancels the scan. The picker saves no screenshots.
+
 ### Edit a drop
 
 - To hide small piles of gold, search for **Gold**, select **Hide**, set **Stack** to **Below** and enter the cutoff. Larger piles keep following the base filter. **At least** matches the chosen quantity and above.
 - To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter. Uncut gems and waystones have separate entries by level or tier.
+- Click **Divine**, **Exalted** or **Chaos** to show the selected drops with the corresponding orb's label, beam, map icon and alert. These use supported settings from the selected base filter's style sample, with built-in presets when no sample is available. Your quantity, rarity and level conditions stay in place. **Classic**, **Gold**, **Frost** and **Violet** change only label colors and size. Use **Undo** to reverse a preset.
 - Adjust the text, border, background, label size, beam and minimap icon. Changing appearance or sound switches the item to **Show**. The preview redraws immediately. **Base style sample** uses an example from an exact-name Show rule. The editor cannot simulate every condition, imported file or custom effect. **Inherited** uses a generic example when no suitable sample exists.
 - Choose a numbered alert and volume or **Custom file…** to select an MP3 or WAV directly inside the filter folder. **Mute drop sound** silences the ordinary impact while keeping your alert. See the [game's item filter reference](https://www.pathofexile.com/item-filter/about) for sound IDs and effects.
 - Hold **Ctrl** to select multiple rows or **Shift** for a range. **Select all** targets the current results. Style edits change the chosen setting across the selection. Select only gear or only stackable items to edit their common conditions. Review the count before hiding a group.

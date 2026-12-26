@@ -300,6 +300,11 @@ internal sealed partial class OverlayApp : ApplicationContext
         desk.Favorites.RefreshAge();
         bool inGame = UpdateShortcutFocus(active, out client);
         UpdateLootEditorFocus(inGame);
+        if (pickingLoot)
+        {
+            CheckLootPicker();
+            return;
+        }
         if (filters.Visible)
         {
             infusions.ClearRings();
@@ -388,6 +393,7 @@ internal sealed partial class OverlayApp : ApplicationContext
 
     private async void OnShortcut(int id, Keys function, int messageTime, bool recovered, bool captured = false)
     {
+        if (pickingLoot) return;
         if (id == TradeArmHotkey)
         {
             TradeShortcut(function, messageTime);
@@ -874,6 +880,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         gloryRequest++;
+        if (lootPicker != null) lootPicker.DialogResult = DialogResult.Abort;
         if (lootEditor != null) lootEditor.Dispose();
         foregroundTimer.Dispose();
         CloseTradeLink();

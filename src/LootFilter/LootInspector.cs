@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -13,9 +14,10 @@ internal sealed class LootInspector : UserControl
     private readonly string root;
     private readonly Panel page = new Panel { Dock = DockStyle.Top };
     private readonly DropPreview preview = new DropPreview();
-    private readonly Label appearance = LootTheme.Label("Appearance", 10, true);
+    private readonly Label appearance = LootTheme.Label("Presets", 10, true);
     private readonly Label styleHint = LootTheme.Label("");
     private readonly Button[] presets = new Button[4], swatches = new Button[3];
+    private readonly Button[] currencies = { LootTheme.Button("Divine"), LootTheme.Button("Exalted"), LootTheme.Button("Chaos") };
     private readonly Label sizeLabel = LootTheme.Label("Size");
     private readonly NumericUpDown fontSize = Number("Label size", 1, 45);
     private readonly Label beamLabel = LootTheme.Label("Beam");
@@ -57,7 +59,7 @@ internal sealed class LootInspector : UserControl
         page.Controls.AddRange(new Control[] { preview, appearance, styleHint, sizeLabel, fontSize, beamLabel,
             beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, volumeLabel, volume, conditions,
             rarityLabel, rarity, threshold, minimumLabel, minimum });
-        int order = presets.Length + swatches.Length;
+        int order = currencies.Length + presets.Length + swatches.Length;
         foreach (Control control in page.Controls)
         {
             control.TabIndex = order++;
@@ -68,6 +70,17 @@ internal sealed class LootInspector : UserControl
             label.ForeColor = label.Font.SizeInPoints >= 10 ? LootTheme.Text : LootTheme.Muted;
         }
         styleHint.TextAlign = ContentAlignment.MiddleRight;
+        for (int i = 0; i < currencies.Length; i++)
+        {
+            var button = currencies[i];
+            button.TabIndex = i;
+            button.Click += delegate
+            {
+                var style = (LootRule)button.Tag;
+                if (style != null) Edit(r => ApplyPreset(r, style, true));
+            };
+            page.Controls.Add(button);
+        }
         volume.Increment = 10;
         Preset(0, "Classic", new LootRule());
         Preset(1, "Gold", new LootRule { TextColor = "#FFECAB", BorderColor = "#FFC754", BackgroundColor = "#492609", FontSize = 45 });
@@ -127,7 +140,7 @@ internal sealed class LootInspector : UserControl
         page.Paint += delegate(object sender, PaintEventArgs e)
         {
             using (var line = new Pen(LootTheme.Edge))
-                foreach (int y in new[] { 320, 405 })
+                foreach (int y in new[] { 357, 442 })
                     e.Graphics.DrawLine(line, Px(14), Px(y), page.Width - Px(14), Px(y));
         };
         page.Resize += delegate { Arrange(); };
@@ -155,32 +168,72 @@ internal sealed class LootInspector : UserControl
         };
     }
 
-    private void Preset(int index, string name, LootRule style)
+    internal void SetCurrencyPresets(Dictionary<string, LootRule> samples)
     {
-        var button = presets[index] = LootTheme.Button(name);
-        button.TabIndex = index;
+        // If the base has no exact example, use a complete local style.
+        CurrencyPreset(currencies[0], samples, new LootRule { FontSize = 45, TextColor = "#FF0000",
+            BorderColor = "#FF0000", BackgroundColor = "#FFFFFF", Icon = "Star", IconColor = "Red",
+            Beam = "Red", Sound = 6, Volume = 300 });
+        CurrencyPreset(currencies[1], samples, new LootRule { FontSize = 44, TextColor = "#FFDF85",
+            BorderColor = "#FFBE4C", BackgroundColor = "#492809", Icon = "Diamond", IconColor = "Yellow",
+            Beam = "Yellow", Sound = 2, Volume = 220 });
+        CurrencyPreset(currencies[2], samples, new LootRule { FontSize = 40, TextColor = "#F5D9FF",
+            BorderColor = "#E5A2FF", BackgroundColor = "#421C51", Icon = "Circle", IconColor = "Purple",
+            Beam = "Purple", Sound = 1, Volume = 150 });
+    }
+
+    private void CurrencyPreset(Button button, Dictionary<string, LootRule> samples, LootRule fallback)
+    {
+        LootRule style;
+        string orb = button.Text + " Orb";
+        bool sampled = samples.TryGetValue(orb, out style);
+        if (!sampled) style = fallback;
+        StyleButton(button, style);
+        button.Tag = style;
+        tips.SetToolTip(button, "Copy the " + orb + " label, beam, map icon and sound" +
+            (sampled ? " from the base filter." : " from the built-in preset.") + " Keeps your conditions.");
+    }
+
+    // A preset never transfers the source item's quantity, rarity or level.
+    private static void ApplyPreset(LootRule rule, LootRule style, bool effects)
+    {
+        rule.FontSize = style.FontSize;
+        rule.TextColor = style.TextColor;
+        rule.BorderColor = style.BorderColor;
+        rule.BackgroundColor = style.BackgroundColor;
+        if (!effects) return;
+        rule.Icon = style.Icon;
+        rule.IconColor = style.IconColor;
+        rule.Beam = style.Beam;
+        rule.Sound = style.Sound;
+        rule.Volume = style.Volume;
+        rule.Mute = style.Mute;
+        rule.CustomSound = style.CustomSound;
+    }
+
+    private static void StyleButton(Button button, LootRule style)
+    {
         button.BackColor = ColorTranslator.FromHtml(style.BackgroundColor);
         button.ForeColor = ColorTranslator.FromHtml(style.TextColor);
         button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = ColorTranslator.FromHtml(style.BorderColor);
         button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(button.BackColor, .15f);
-        button.Click += delegate
-        {
-            Edit(r =>
-            {
-                r.FontSize = style.FontSize;
-                r.TextColor = style.TextColor;
-                r.BorderColor = style.BorderColor;
-                r.BackgroundColor = style.BackgroundColor;
-            });
-        };
+    }
+
+    private void Preset(int index, string name, LootRule style)
+    {
+        var button = presets[index] = LootTheme.Button(name);
+        button.TabIndex = index + currencies.Length;
+        StyleButton(button, style);
+        tips.SetToolTip(button, "Change the label colors and size only.");
+        button.Click += delegate { Edit(r => ApplyPreset(r, style, false)); };
         page.Controls.Add(button);
     }
 
     private void Swatch(int index, string name, Action<LootRule, string> set)
     {
         var button = swatches[index] = LootTheme.Button(name);
-        button.TabIndex = index + presets.Length;
+        button.TabIndex = index + currencies.Length + presets.Length;
         button.AccessibleName = name + " color";
         button.TextImageRelation = TextImageRelation.ImageBeforeText;
         button.Click += delegate
@@ -340,7 +393,7 @@ internal sealed class LootInspector : UserControl
     private void Arrange()
     {
         // Changing height can add a vertical scrollbar and immediately change the available width.
-        page.Height = Px(item == null ? 152 : item.Gear || item.Stackable ? 490 : 405);
+        page.Height = Px(item == null ? 152 : item.Gear || item.Stackable ? 527 : 442);
         const int left = 14;
         float right = page.Width / scale - left, width = right - left;
         if (width < 280) return;
@@ -348,31 +401,33 @@ internal sealed class LootInspector : UserControl
         Place(preview, left, 14, width, 124);
         Place(appearance, left, 148, 110);
         Place(styleHint, left + 110, 148, width - 110);
-        float cell = (width + 7) / 4;
-        for (int i = 0; i < presets.Length; i++) Place(presets[i], left + i * cell, 182, cell - 7);
+        float cell = (width + 7) / 3;
+        for (int i = 0; i < currencies.Length; i++) Place(currencies[i], left + i * cell, 182, cell - 7);
+        cell = (width + 7) / 4;
+        for (int i = 0; i < presets.Length; i++) Place(presets[i], left + i * cell, 219, cell - 7);
         cell = (width - 91) / 3;
-        for (int i = 0; i < swatches.Length; i++) Place(swatches[i], left + i * cell, 219, cell - 7);
-        Place(sizeLabel, right - 88, 219, 32);
-        Place(fontSize, right - 55, 219, 55);
+        for (int i = 0; i < swatches.Length; i++) Place(swatches[i], left + i * cell, 256, cell - 7);
+        Place(sizeLabel, right - 88, 256, 32);
+        Place(fontSize, right - 55, 256, 55);
         cell = (width - 139) / 2;
-        Place(beamLabel, left, 257, cell - 9, 20);
-        Place(iconLabel, left + cell, 257, 139, 20);
-        Place(colorLabel, left + cell + 148, 257, cell - 9, 20);
-        Place(beam, left, 278, cell - 9);
-        Place(icon, left + cell, 278, 139);
-        Place(iconColor, left + cell + 148, 278, cell - 9);
-        Place(audio, left, 330, 145);
-        Place(mute, right - mute.PreferredSize.Width / scale, 330, mute.PreferredSize.Width / scale);
-        Place(sound, left, 361, width - 138);
-        Place(volumeLabel, right - 125, 361, 58);
-        Place(volume, right - 67, 361, 67);
-        Place(conditions, left, 414, width);
-        Place(rarityLabel, left, 445, 48);
-        Place(rarity, left + 48, 445, width - 222);
-        Place(threshold, left + 48, 445, width - 222);
+        Place(beamLabel, left, 294, cell - 9, 20);
+        Place(iconLabel, left + cell, 294, 139, 20);
+        Place(colorLabel, left + cell + 148, 294, cell - 9, 20);
+        Place(beam, left, 315, cell - 9);
+        Place(icon, left + cell, 315, 139);
+        Place(iconColor, left + cell + 148, 315, cell - 9);
+        Place(audio, left, 367, 145);
+        Place(mute, right - mute.PreferredSize.Width / scale, 367, mute.PreferredSize.Width / scale);
+        Place(sound, left, 398, width - 138);
+        Place(volumeLabel, right - 125, 398, 58);
+        Place(volume, right - 67, 398, 67);
+        Place(conditions, left, 451, width);
+        Place(rarityLabel, left, 482, 48);
+        Place(rarity, left + 48, 482, width - 222);
+        Place(threshold, left + 48, 482, width - 222);
         float numberWidth = item != null && item.Stackable ? 92 : 67;
-        Place(minimumLabel, right - 162, 445, 162 - numberWidth);
-        Place(minimum, right - numberWidth, 445, numberWidth);
+        Place(minimumLabel, right - 162, 482, 162 - numberWidth);
+        Place(minimum, right - numberWidth, 482, numberWidth);
         page.ResumeLayout();
     }
 

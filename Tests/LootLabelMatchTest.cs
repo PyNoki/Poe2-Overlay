@@ -1,0 +1,56 @@
+using System;
+using System.Linq;
+
+internal static class LootLabelMatchTest
+{
+    private static void Check(bool ok, string reason)
+    {
+        if (!ok) throw new InvalidOperationException("Loot label match: " + reason);
+    }
+
+    internal static void Run()
+    {
+        var entries = FilterCatalog.Editor(null);
+        var resolve = LootLabelMatch.Resolver(entries);
+        Action<string, string> match = (text, key) =>
+            Check(resolve(text) == entries.Single(e => e.Key == key), text + " should open " + key);
+
+        // Include the ground reader's reference pile, preserving each actual
+        // base and gem level even when several similar entries are visible.
+        match("4x REGAL SHARD", "Regal Shard");
+        match("Orb of Augmentation", "Orb of Augmentation");
+        match(" 4 × Scroll  of Wisdom ", "Scroll of Wisdom");
+        match("Uncut Support Gem (Level 5)", "Uncut Support Gem (Level 5)");
+        match("Uncut Skill Gem ( LEVEL18 )", "Uncut Skill Gem (Level 18)");
+        match("uncut spirit gem level 10", "Uncut Spirit Gem (Level 10)");
+        match("1540 GOLD", "Gold");
+        match("1,540 Gold", "Gold");
+        match("1 234 567 Gold", "Gold");
+        match("Freebooter Cap (Tier 4)", "Gear:Freebooter Cap");
+        match("Two–Stone Ring ( tier 1 )", "Gear:Two-Stone Ring");
+        match("Heavy Belt", "Gear:Heavy Belt");
+        match("Heavy Belt Tier 5", "Gear:Heavy Belt");
+        match("Waystone ( Tier 5 )", "Waystone (Tier 5)");
+        match("WAYSTONE (TIER 15)", "Waystone (Tier 15)");
+        match("12XGlassblower’s Bauble", "Glassblower's Bauble");
+        match("Greater Exalted Orb", "Greater Exalted Orb");
+        match("Morrigans Insight", "Mórrigan's Insight");
+
+        foreach (string bad in new[] { null, "", "Go to camp", "Unknown", "Divine Orb stash", "Divine Orb\nChaos Orb",
+            "0x Regal Shard", "x Regal Shard", "2x Heavy Belt", "1,54 Gold", "0 Gold", "Divine Orb (Tier 3)",
+            "Uncut Skill Gem", "Uncut Skill Gem (Level I8)", "Uncut Skill Gem (Level 1 8)",
+            "Uncut Support Gem (Level 18)", "2x Uncut Skill Gem (Level 18)", "Freebooter Cap (Tier 6)",
+            "Fine Heavy Belt of Thorns", "Headhunter", "Heavy Belt (Level 4)", "Waystone", "Waystone (Tier 17)",
+            "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)" })
+            Check(resolve(bad) == null, "unexpected match for " + bad);
+
+        // Every exact entry must round-trip, including source-specific entries.
+        foreach (var entry in entries) Check(resolve(entry.Name) == entry, "catalog mismatch for " + entry.Name);
+        var extra = new FilterEntry { Key = "Gear:Tester's Helm", Name = "Tester's Helm", Gear = true };
+        var conflict = new FilterEntry { Key = "Gear:Testers Helm", Name = "Testers Helm", Gear = true };
+        Check(LootLabelMatch.Resolve("Testers Helm", new[] { extra }) == extra &&
+            LootLabelMatch.Resolve("Testers Helm", new[] { extra, conflict }) == null &&
+            resolve("Testers Helm") == null, "ambiguous or stale source catalog");
+        Console.WriteLine("PASS  Ground label selection for stacks, gold, gear, gem levels and waystone tiers.");
+    }
+}

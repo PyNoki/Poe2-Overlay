@@ -65,6 +65,7 @@ internal sealed partial class OverlayApp
             if (!desk.IsDisposed && !filters.Visible && game != IntPtr.Zero && GameWindows.Foreground == game)
                 OpenLootEditor();
         };
+        overlayWheel.PickLoot += delegate { PickLoot(false); };
         overlayWheel.ToggleTradeBar += ToggleTradeBar;
     }
 
@@ -220,7 +221,7 @@ internal sealed partial class OverlayApp
     {
         if (overlayWheel == null) return;
         var state = tradeLink == null ? null : tradeLink.Current;
-        bool inGame = game != IntPtr.Zero && TradeHud.Fits(client) && !filters.Visible && GameWindows.Foreground == game;
+        bool inGame = !pickingLoot && game != IntPtr.Zero && TradeHud.Fits(client) && !filters.Visible && GameWindows.Foreground == game;
         // Loot filters stay available even with the browser link off or waiting for a tab.
         try
         {

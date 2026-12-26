@@ -19,7 +19,10 @@ internal sealed class LootBrowser : Panel
     private readonly Button paste = LootTheme.Button("Paste item");
     private readonly Button clear = LootTheme.Button("×");
     private readonly Button[] tabs = { LootTheme.Button("All"), LootTheme.Button("Currency"),
-        LootTheme.Button("Gear"), LootTheme.Button("My rules") };
+        LootTheme.Button("Gear"), LootTheme.Button("My rules"), LootTheme.Button("On screen") };
+    private const int ScreenTab = 4;
+    // Only catalog keys survive closing the picker. No pixels or OCR text enter the draft.
+    private readonly HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly ComboBox group = LootTheme.Picker();
     private readonly Label count = LootTheme.Label("");
     private readonly Button all = LootTheme.Button("Select all");
@@ -64,8 +67,10 @@ internal sealed class LootBrowser : Panel
         {
             int index = i;
             Controls.Add(tabs[i]);
-            tabs[i].Click += delegate { SwitchTo(index, index == 3 ? "" : null); };
+            tabs[i].Click += delegate { SwitchTo(index, index == 3 || index == ScreenTab ? "" : null); };
         }
+        tabs[ScreenTab].Visible = false;
+        tips.SetToolTip(tabs[ScreenTab], "Items from your last screen pick. Pick loot again to refresh.");
         search.TextChanged += delegate { RefreshSearch(); };
         search.GotFocus += delegate { UpdateHint(); };
         search.LostFocus += delegate { UpdateHint(); };
@@ -131,9 +136,10 @@ internal sealed class LootBrowser : Panel
         hint.Location = new Point(Px(8), search.Top);
         paste.SetBounds(right - Px(96), pad, Px(96), Px(34));
         int x = pad;
-        int[] widths = { 40, 76, 50, 76 };
+        int[] widths = Width < Px(470) ? new[] { 34, 68, 44, 66, 78 } : new[] { 40, 76, 50, 76, 87 };
         for (int i = 0; i < tabs.Length; i++)
         {
+            if (i == ScreenTab && seen.Count == 0) continue;
             tabs[i].SetBounds(x, Px(55), Px(widths[i]), Px(29));
             x += Px(widths[i] + 3);
         }
@@ -152,6 +158,10 @@ internal sealed class LootBrowser : Panel
     {
         profile = current;
         var valid = new HashSet<string>(available.Select(e => e.Key), StringComparer.OrdinalIgnoreCase);
+        seen.IntersectWith(valid);
+        tabs[ScreenTab].Visible = seen.Count != 0;
+        if (tab == ScreenTab && seen.Count == 0) tab = 0;
+        Arrange();
         var missing = current.Rules.Keys.Where(k => !valid.Contains(k)).Select(k => new FilterEntry {
             Key = k, Name = k, Category = Missing
         }).ToArray();
@@ -165,6 +175,18 @@ internal sealed class LootBrowser : Panel
     {
         SwitchTo(0, name, null);
         if (list.Items.Count != 0) list.Focus();
+    }
+
+    internal void ShowPicked(FilterEntry picked, IEnumerable<FilterEntry> drops)
+    {
+        seen.Clear();
+        foreach (var drop in drops) seen.Add(drop.Key);
+        seen.Add(picked.Key);
+        tabs[ScreenTab].Visible = true;
+        Arrange();
+        SwitchTo(ScreenTab, "", picked.Key);
+        list.Focus();
+        UpdateHint();
     }
 
     private void SwitchTo(int mode, string query = null, string key = null, bool preserve = false)
@@ -186,7 +208,7 @@ internal sealed class LootBrowser : Panel
             group.Items.Add(mode == 2 ? "All gear" : "All categories");
             foreach (string name in names) group.Items.Add(name);
             group.SelectedIndex = old != null && group.Items.Contains(old) ? group.Items.IndexOf(old) : 0;
-            group.Visible = mode != 1;
+            group.Visible = mode != 1 && mode != ScreenTab;
         }
         finally { syncing = false; }
         UpdateHint();
@@ -195,6 +217,7 @@ internal sealed class LootBrowser : Panel
 
     private void UpdateHint()
     {
+        hint.Text = tab == ScreenTab ? "Find a drop from this scan…" : "Find an item, base or category…";
         clear.Visible = search.TextLength != 0;
         hint.Visible = search.TextLength == 0 && !search.Focused;
         if (hint.Visible) hint.BringToFront();
@@ -216,6 +239,7 @@ internal sealed class LootBrowser : Panel
         string[] tokens = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         var matches = entries.Where(e => (tab != 1 || e.Category == "Currency") && (tab != 2 || e.Gear)
             && (tab != 3 || profile.Rules.ContainsKey(e.Key))
+            && (tab != ScreenTab || seen.Contains(e.Key) && e.Category != Missing)
             && (category == null || (tab == 2 ? LootGear.Family(e) : e.Category) == category)
             && tokens.All(t => e.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 LootGear.Family(e).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0))

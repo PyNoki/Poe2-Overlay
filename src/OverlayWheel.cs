@@ -8,14 +8,17 @@ using System.Windows.Forms;
 internal sealed class OverlayWheel : InteractiveHud
 {
     internal enum WheelState { Closed, LootOnly, ShowTrade, HideTrade }
-    // Both layouts share one hub. Only the upper arc changes when a tab links.
+    // Keep the two loot actions in the same place as tabs link and unlink.
+    // Extend to the right for Trade, away from the Life, Shield and Ward text.
     private const int CenterX = 82, CenterY = 106, Radius = 20;
     private const int Inner = 25, Outer = 102;
+    private const int WidthUnits = CenterX + Outer + 4;
     private readonly Bitmap logo;
     private WheelState state, options;
     private string tradeSession;
     private float scale;
     internal event Action OpenLootFilter;
+    internal event Action PickLoot;
     internal event Action ToggleTradeBar;
 
     internal OverlayWheel(Icon icon) : base("Overlay wheel")
@@ -31,7 +34,7 @@ internal sealed class OverlayWheel : InteractiveHud
 
     internal static float ScaleFor(Rectangle client)
     {
-        return Math.Min(client.Width / (2f * CenterX), Math.Max(.9f, Math.Min(2.5f, client.Height / 1080f)));
+        return Math.Min(client.Width / (float)WidthUnits, Math.Max(.9f, Math.Min(2.5f, client.Height / 1080f)));
     }
 
     internal static Point Origin(Rectangle client, float scale)
@@ -43,7 +46,7 @@ internal sealed class OverlayWheel : InteractiveHud
         // the Life, Shield and Ward numbers to the left of the open wheel.
         int x = (int)Math.Round(Math.Max(358 * hud - CenterX * scale, 264 * hud - 6 * scale));
         int y = (int)Math.Round(186 * hud + (CenterY + Radius + 8) * scale);
-        return new Point(client.Left + Math.Max(0, Math.Min(x, client.Width - (int)Math.Ceiling(2 * CenterX * scale))),
+        return new Point(client.Left + Math.Max(0, Math.Min(x, client.Width - (int)Math.Ceiling(WidthUnits * scale))),
             client.Bottom - y);
     }
 
@@ -53,13 +56,12 @@ internal sealed class OverlayWheel : InteractiveHud
     }
 
     // Build one path for both painting and hit testing, leaving a clear gap between the options.
-    private static GraphicsPath Sector(Hit hit, bool single)
+    private static GraphicsPath Sector(Hit hit)
     {
-        int outer = single ? 88 : Outer;
-        int start = single ? -138 : hit == Hit.LootFilter ? -136 : -87;
-        int sweep = single ? 96 : 43;
+        int start = hit == Hit.LootFilter ? -136 : hit == Hit.PickLoot ? -87 : -38;
+        const int sweep = 43;
         var path = new GraphicsPath();
-        path.AddArc(-outer, -outer, 2 * outer, 2 * outer, start, sweep);
+        path.AddArc(-Outer, -Outer, 2 * Outer, 2 * Outer, start, sweep);
         path.AddArc(-Inner, -Inner, 2 * Inner, 2 * Inner, start + sweep, -sweep);
         path.CloseFigure();
         return path;
@@ -71,10 +73,12 @@ internal sealed class OverlayWheel : InteractiveHud
         float x = point.X / scale - CenterX, y = point.Y / scale - CenterY;
         if (x * x + y * y <= Radius * Radius) return Hit.Hub;
         if (state == WheelState.Closed) return Hit.None;
-        using (var sector = Sector(Hit.LootFilter, state == WheelState.LootOnly))
+        using (var sector = Sector(Hit.LootFilter))
             if (sector.IsVisible(x, y)) return Hit.LootFilter;
+        using (var sector = Sector(Hit.PickLoot))
+            if (sector.IsVisible(x, y)) return Hit.PickLoot;
         if (state == WheelState.LootOnly) return Hit.None;
-        using (var sector = Sector(Hit.Trade, false))
+        using (var sector = Sector(Hit.Trade))
             return sector.IsVisible(x, y) ? Hit.Trade : Hit.None;
     }
 
@@ -89,6 +93,7 @@ internal sealed class OverlayWheel : InteractiveHud
         if (hit != Hit.Hub) ResetPointer();
         UpdatePointer();
         if (hit == Hit.LootFilter && OpenLootFilter != null) OpenLootFilter();
+        if (hit == Hit.PickLoot && PickLoot != null) PickLoot();
         if (hit == Hit.Trade && ToggleTradeBar != null) ToggleTradeBar();
     }
 
@@ -126,7 +131,7 @@ internal sealed class OverlayWheel : InteractiveHud
     internal static Bitmap Render(Bitmap logo, float scale, WheelState state,
         Hit hover = Hit.None, Hit pressed = Hit.None)
     {
-        var image = new Bitmap((int)Math.Ceiling(2 * CenterX * scale),
+        var image = new Bitmap((int)Math.Ceiling(WidthUnits * scale),
             (int)Math.Ceiling((CenterY + Radius + 4) * scale), PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(image))
         {
@@ -138,6 +143,7 @@ internal sealed class OverlayWheel : InteractiveHud
             if (open)
             {
                 DrawOption(g, Hit.LootFilter, state, hover, pressed);
+                DrawOption(g, Hit.PickLoot, state, hover, pressed);
                 if (state != WheelState.LootOnly) DrawOption(g, Hit.Trade, state, hover, pressed);
             }
 
@@ -172,30 +178,40 @@ internal sealed class OverlayWheel : InteractiveHud
 
     private static void DrawOption(Graphics g, Hit hit, WheelState state, Hit hover, Hit pressed)
     {
-        bool single = state == WheelState.LootOnly, loot = hit == Hit.LootFilter, over = hover == hit;
+        bool trade = hit == Hit.Trade, over = hover == hit;
         Color top = over && pressed != hit ? Color.FromArgb(98, 70, 135) : Color.FromArgb(51, 40, 69);
         Color gold = over ? Color.FromArgb(255, 229, 161) : Color.FromArgb(213, 168, 98);
-        using (var path = Sector(hit, single))
-        using (var fill = new LinearGradientBrush(new Point(0, -Outer), Point.Empty, top, Color.FromArgb(20, 16, 30)))
+        using (var path = Sector(hit))
+        using (var fill = new LinearGradientBrush(path.GetBounds(), top, Color.FromArgb(20, 16, 30), 90f))
         using (var rim = new Pen(gold, 1.4f) { LineJoin = LineJoin.Round })
-        using (var font = new Font("Segoe UI", single ? 14 : 13, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var font = new Font("Segoe UI", 13, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         {
             g.FillPath(fill, path);
             g.DrawPath(rim, path);
-            int x = single ? 0 : loot ? -27 : 27;
-            if (loot)
+            int x = trade ? 74 : hit == Hit.LootFilter ? -27 : 27;
+            int y = trade ? -39 : -84;
+            if (hit == Hit.LootFilter)
             {
-                int y = single ? -68 : -84;
                 rim.Width = 1.8f;
                 g.DrawPolygon(rim, new[] { new Point(x - 9, y - 7), new Point(x + 9, y - 7),
                     new Point(x + 2, y + 1), new Point(x + 2, y + 6),
                     new Point(x - 2, y + 8), new Point(x - 2, y + 1) });
             }
-            else DrawEye(g, x, -84, gold, state == WheelState.HideTrade);
-            string label = single ? "Loot filter" : loot ? "Loot\nfilter" :
+            else if (hit == Hit.PickLoot)
+            {
+                rim.Width = 1.8f;
+                g.DrawEllipse(rim, x - 7, y - 7, 14, 14);
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    g.DrawLine(rim, x + 4 * sign, y, x + 10 * sign, y);
+                    g.DrawLine(rim, x, y + 4 * sign, x, y + 10 * sign);
+                }
+            }
+            else DrawEye(g, x, y, gold, state == WheelState.HideTrade);
+            string label = hit == Hit.LootFilter ? "Loot\nfilter" : hit == Hit.PickLoot ? "Pick\nloot" :
                 state == WheelState.ShowTrade ? "Show\nTrade" : "Hide\nTrade";
-            g.DrawString(label, font, Brushes.White, new PointF(x, single ? -48 : -59), format);
+            g.DrawString(label, font, Brushes.White, new PointF(x, y + 25), format);
         }
     }
 }

@@ -291,6 +291,8 @@ internal static class FilterTest
             Catalog();
             LootRulesTest.Run();
             LootSamplesTest.Run();
+            LootLabelMatchTest.Run();
+            LootScreenReaderTest.Run();
             LootReloadTest.Run();
             LootEditorTest.Run();
             ListingTables();

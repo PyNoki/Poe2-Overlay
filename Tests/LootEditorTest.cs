@@ -24,7 +24,8 @@ internal static class LootEditorTest
     private static void Exercise(FilterStore store)
     {
         string source = Path.Combine(store.Root, "Original.filter");
-        const string original = "Show\n    BaseType == \"Divine Orb\"\n    SetTextColor 100 160 200\n    SetFontSize 12\n    PlayAlertSound 5 90\n\nShow\n";
+        const string original = "Show\n    BaseType == \"Divine Orb\"\n    SetTextColor 100 160 200\n    SetFontSize 12\n" +
+            "    PlayAlertSound 5 90\n    PlayEffect Cyan\n    MinimapIcon 1 Blue Diamond\n\nShow\n";
         File.WriteAllText(source, original);
         File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"), "item_filter=Original");
         var library = new LootLibrary(store);
@@ -113,6 +114,88 @@ internal static class LootEditorTest
         }
     }
 
+    private static void ScreenEdits(FilterStore store)
+    {
+        var work = new Rectangle(-16000, -15000, 1280, 720);
+        var original = File.ReadAllText(store.Output);
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, false, false);
+            var controls = Children(form).ToArray();
+            var browser = controls.OfType<LootBrowser>().Single();
+            var list = (ListBox)form.Controls.Find("LootItems", true).Single();
+            var pick = (Button)form.Controls.Find("PickLoot", true).Single();
+            Action<string> click = name => controls.OfType<Button>().Single(b => b.Text == name).PerformClick();
+            bool requested = false;
+            form.PickRequested += delegate { requested = true; };
+            Check(!pick.Enabled, "a desktop editor must not capture the screen");
+            form.Open(work, true, false);
+            pick.PerformClick();
+            Check(requested, "in-game selection works even when reload is disabled");
+
+            var belt = form.Catalog.Single(e => e.Key == "Gear:Heavy Belt");
+            var chaos = form.Catalog.Single(e => e.Key == "Chaos Orb");
+            browser.Locate("Divine Orb");
+            form.ShowPicked(belt, new[] { chaos, belt, chaos });
+            Check(browser.Selection.Single() == belt && list.Items.Count == 2 && !File.Exists(store.StatePath),
+                "exact clicked drop selected, prior query cleared, duplicates collapsed, no edit");
+            click("All");
+            click("On screen");
+            Check(list.Items.Count == 2, "last scan stays available in the session");
+            form.ShowPicked(belt, new[] { chaos });
+            Check(browser.Selection.Single() == belt && list.Items.Count == 2, "a drag selection joins the other hits");
+            click("Hide");
+            controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear rarity").SelectedItem = "Rare";
+            controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Min. item level").Value = 82;
+            click("Divine");
+            Check(form.SaveDraft(), "save Divine appearance");
+            var library = new LootLibrary(store);
+            var rule = library.Load().Profiles[0].Rules[belt.Key];
+            Check(!rule.Hidden && rule.TextColor == "#64A0C8" && rule.Sound == 5 && rule.Volume == 90 &&
+                rule.Beam == "Cyan" && rule.Icon == "Diamond" && rule.IconColor == "Blue" && rule.FontSize == 12 &&
+                rule.MinLevel == 82 && rule.Rarity == "Rare", "sampled Divine style includes sound but keeps gear conditions");
+            click("Undo");
+            Check(browser.Selection.Single().Key == belt.Key && form.SaveDraft() &&
+                library.Load().Profiles[0].Rules[belt.Key].Hidden, "undo the whole preset in one step");
+            var source = (ComboBox)form.Controls.Find("BaseFilter", true).Single();
+            source.SelectedItem = source.Items.Cast<FilterSource>().Single(s => s.Id == "standalone");
+            click("Select all");
+            click("Divine");
+            Check(form.SaveDraft(), "save standalone preset");
+            var rules = library.Load().Profiles[0].Rules;
+            Check(rules.Count == 2 && rules.Values.All(r => !r.Hidden && r.Sound == 6 && r.Beam == "Red" &&
+                r.Icon == "Star" && r.BackgroundColor == "#FFFFFF") && rules[belt.Key].MinLevel == 82 &&
+                rules[chaos.Key].Rarity == "Any", "built-in Divine fallback across multiple categories");
+            form.ShowPicked(chaos, new[] { chaos });
+            Check(list.Items.Count == 1 && browser.Selection.Single().Key == chaos.Key, "new scan replaces the last pile");
+            click("Exalted");
+            click("Chaos");
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules[chaos.Key].Beam == "Purple",
+                "additional currency presets");
+        }
+        Check(File.ReadAllText(store.Output) == original, "screen picks and presets leave the applied file alone");
+    }
+
+    private static void Clicks()
+    {
+        var first = new LootScreenHit(new Rectangle(200, 50, 100, 24), new FilterEntry { Key = "A" });
+        var next = new LootScreenHit(new Rectangle(200, 74, 180, 24), new FilterEntry { Key = "B" });
+        var conflict = new LootScreenHit(new Rectangle(290, 50, 20, 30), new FilterEntry { Key = "C" });
+        var hits = new[] { first, next, conflict };
+        var down = new Point(216, 73);
+        Check(LootPicker.ClickTarget(hits, down, new Point(217, 72)) == first &&
+            LootPicker.ClickTarget(hits, down, new Point(217, 75)) == null &&
+            LootPicker.HitAt(hits, new Point(292, 60)) == null && LootPicker.HitAt(hits, Point.Empty) == null,
+            "down and up must be on one unambiguous label");
+        var screen = new Rectangle(0, 0, 700, 350);
+        var tag = LootPicker.NameBox(next.Bounds, new Size(140, 28), screen, new Rectangle(390, 60, 160, 60), hits, 12);
+        Check(!tag.IsEmpty && tag.Right < next.Bounds.Left && hits.All(h => !h.Bounds.IntersectsWith(tag)),
+            "avoid the toolbar and adjacent labels");
+        Check(LootPicker.DragBox(new Point(70, 45), new Point(-5, 23), screen.Size) == new Rectangle(0, 23, 70, 22)
+            && LootPicker.DragBox(down, new Point(217, 75), screen.Size).IsEmpty,
+            "clip reversed drags and ignore tiny gestures");
+    }
+
     internal static void Run()
     {
         var items = FilterCatalog.Editor(null);
@@ -122,12 +205,17 @@ internal static class LootEditorTest
             LootGear.PastedName("ordinary text", items) == null, "manual item lookup");
         string temp = Path.Combine(Path.GetTempPath(), "Poe2LootUi-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
-        try { Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json"))); }
+        try
+        {
+            Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
+            Clicks();
+            ScreenEdits(new FilterStore(temp, Path.Combine(temp, "picker.json")));
+        }
         finally
         {
             foreach (var file in Directory.GetFiles(temp)) File.Delete(file);
             Directory.Delete(temp);
         }
-        Console.WriteLine("PASS  Loot editor search, styling, batch edits, undo, draft recovery and manual reload safeguards.");
+        Console.WriteLine("PASS  Loot picks, presets, search, styling, batch edits, undo, draft recovery and reload safeguards.");
     }
 }

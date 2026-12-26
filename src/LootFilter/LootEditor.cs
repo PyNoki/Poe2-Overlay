@@ -23,6 +23,7 @@ internal sealed partial class LootEditor : Form
     private readonly Label title = LootTheme.Label("Loot filter", 16, true);
     private readonly Label totals = LootTheme.Label("", 9, true);
     private readonly Button undo = LootTheme.Button("Undo"), redo = LootTheme.Button("Redo");
+    private readonly Button pick = LootTheme.Button("Pick loot");
     private readonly Button close = LootTheme.Button("Esc    ×");
     private readonly Label profileLabel = LootTheme.Label("Profile", 9, true), sourceLabel = LootTheme.Label("Base filter", 9, true);
     private readonly ComboBox profiles = LootTheme.Picker(), sources = LootTheme.Picker();
@@ -37,6 +38,8 @@ internal sealed partial class LootEditor : Form
     private float scale = 1;
     private Point? drag;
     internal event Action<bool> LeaveEditor;
+    internal event Action PickRequested;
+    internal FilterEntry[] Catalog { get { return entries; } }
 
     internal LootEditor(FilterStore store)
     {
@@ -54,7 +57,7 @@ internal sealed partial class LootEditor : Form
         ShowInTaskbar = false;
         DoubleBuffered = true;
         ClientSize = new Size(1000, 704);
-        Controls.AddRange(new Control[] { title, totals, undo, redo, close, profileLabel, profiles, manage, sourceLabel,
+        Controls.AddRange(new Control[] { title, totals, pick, undo, redo, close, profileLabel, profiles, manage, sourceLabel,
             sources, refresh, browser, inspector, status, guidance, apply, reload });
         foreach (Label label in new[] { title, totals, profileLabel, sourceLabel, status, guidance })
         {
@@ -70,6 +73,10 @@ internal sealed partial class LootEditor : Form
         sources.AccessibleName = "Base loot filter";
         apply.Name = "ApplyLoot";
         reload.Name = "ReloadLoot";
+        pick.Name = "PickLoot";
+        pick.ForeColor = LootTheme.Mint;
+        tips.SetToolTip(pick, "Choose a visible drop from PoE2. Available when opened from the game wheel.");
+        pick.Click += delegate { if (PickRequested != null && SaveDraft()) PickRequested(); };
         LootTheme.Emphasize(apply, LootTheme.Mint);
         tips.SetToolTip(apply, "Write Poe2 Overlay.filter and keep the editor open. Ctrl+S");
         tips.SetToolTip(refresh, "Check the game folder for new or updated filters.");
@@ -123,6 +130,7 @@ internal sealed partial class LootEditor : Form
     internal void Open(Rectangle work, bool inGame, bool allowReload)
     {
         canReload = allowReload;
+        pick.Enabled = inGame;
         TopMost = inGame;
         if (!Visible)
         {
@@ -141,6 +149,12 @@ internal sealed partial class LootEditor : Form
         Activate();
     }
 
+    internal void ShowPicked(FilterEntry entry, IEnumerable<FilterEntry> drops)
+    {
+        browser.ShowPicked(entry, drops);
+        Report("Picked " + entry.Name + ". Choose Show, Hide, Use base or a preset.");
+    }
+
     private int Px(int value) { return (int)Math.Round(value * scale); }
     private void Arrange()
     {
@@ -150,10 +164,11 @@ internal sealed partial class LootEditor : Form
         int divider = right - Px(w < Px(940) ? 370 : 416);
         SuspendLayout();
         title.SetBounds(pad + Px(36), Px(4), Px(132), Px(46));
-        totals.SetBounds(title.Right, Px(6), w - Px(468), Px(42));
+        totals.SetBounds(title.Right, Px(6), w - Px(538), Px(42));
         close.SetBounds(right - Px(76), Px(12), Px(76), Px(30));
         redo.SetBounds(close.Left - Px(85), Px(12), Px(66), Px(30));
         undo.SetBounds(redo.Left - Px(70), Px(12), Px(66), Px(30));
+        pick.SetBounds(undo.Left - Px(112), Px(12), Px(96), Px(30));
         profileLabel.SetBounds(pad, Px(56), Px(54), Px(29));
         profiles.SetBounds(profileLabel.Right, Px(59), w / 4 - Px(30), profiles.PreferredHeight);
         profiles.DropDownWidth = Math.Max(profiles.Width, Px(275));
@@ -235,6 +250,7 @@ internal sealed partial class LootEditor : Form
             Report(ex.Message, true);
         }
         finally { syncing = false; }
+        inspector.SetCurrencyPresets(samples);
         browser.Populate(Profile, entries, keep);
         UpdateActions();
     }
