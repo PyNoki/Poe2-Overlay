@@ -160,11 +160,12 @@ internal static class LootRulesTest
         {
             trap.HideBelowTier = tier;
             var text = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
-            Check(text.Contains("Hide\n    BaseType == \"Refined Trap\"\n    Rarity Rare\n" +
-                "    ItemLevel < 82\n    DisableDropSound\n\nHide" + constraints + "    UnidentifiedItemTier <= " + (tier - 1) +
-                "\n    DisableDropSound\n\nShow" + constraints + "    UnidentifiedItemTier >= " + tier +
-                "\n    SetFontSize 38\n") && text.Contains("PlayEffect Blue\n    PlayAlertSound 8 150\n\n" +
-                LootRules.Boundary), "complementary gear tiers and upper-tier style at T" + tier);
+            const string reject = "Hide\n    BaseType == \"Refined Trap\"\n    Rarity Rare\n";
+            Check(text.Contains(reject + "    ItemLevel < 82\n    DisableDropSound\n\nShow" + constraints +
+                "    UnidentifiedItemTier >= " + tier + "\n    SetFontSize 38\n") &&
+                text.Contains("PlayEffect Blue\n    PlayAlertSound 8 150\n\n" + reject +
+                "    DisableDropSound\n\n" + LootRules.Boundary),
+                "show eligible gear first and hide the rest of this rarity, including untiered drops, at T" + tier);
         }
         foreach (int invalid in new[] { -1, 1, 6 })
         {

@@ -276,10 +276,16 @@ internal static class LootRules
             text.AppendLine("    ItemLevel < " + rule.MinLevel);
             text.AppendLine("    DisableDropSound").AppendLine();
         }
-        // A cutoff always hides the lower tiers. Hide leaves the rest to the
-        // base filter, while Show applies the chosen style to the upper tiers.
-        if (rule.Hidden || rule.HideBelowTier != 0) WriteBlock(text, entry, rule, true);
-        if (!rule.Hidden) WriteBlock(text, entry, rule, false);
+        WriteBlock(text, entry, rule, rule.Hidden);
+        // Require a positive tier match for Show. A drop with no comparable
+        // tier can miss both numeric ranges, so stop every remaining item
+        // of this base and rarity before the underlying filter can reveal it.
+        // Explicit Hide still leaves the upper tiers to the base filter.
+        if (!rule.Hidden && rule.HideBelowTier != 0)
+        {
+            WriteMatch(text, entry, rule, true);
+            text.AppendLine("    DisableDropSound").AppendLine();
+        }
     }
 
     private static void WriteMatch(StringBuilder text, FilterEntry entry, LootRule rule, bool hidden)

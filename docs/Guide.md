@@ -88,6 +88,8 @@ Click **Apply & reload** with chat closed. You can also use **Manage → View ge
 
 ### Hide gear below a tier
 
+For example, to see only Tier 4 and Tier 5 **Linen Belt** drops, choose **Show**, check all three rarities, set **Hide below T4** and leave **OR show** off. Lower tiers and belts without a tier stay hidden even if the base filter would show them. Unique belts still follow the base filter.
+
 1. Choose **Pick loot** and click **Refined Trap (Tier 2)**, or search for **Refined Trap** under **Gear**.
 2. Under **Gear rules**, change **All tiers** to **Hide below T3**. This hides matching drops below Tier 3. It uses the [unidentified item tier](https://www.pathofexile.com/item-filter/about) shown on the ground label. Leave **Default ilvl** at **1** and reset any custom levels to cover every item level.
 3. Check the caption under the preview. **T3+ use base** leaves Tier 3 and higher to your base filter, which may hide some of them. To make those drops visible, choose **Show** or a preset like **Divine**. If you already had a Show rule, it stays in effect for T3 and higher. Choose **Hide** with the cutoff set to return higher tiers to the base filter.

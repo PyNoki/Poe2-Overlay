@@ -151,7 +151,7 @@ internal sealed class LootInspector : UserControl
         for (int i = 0; i < rarities.Length; i++) AddRarity(i, order++);
         tier.AccessibleName = "Gear tier rule";
         tier.Items.AddRange(new[] { "All tiers", "Hide below T2", "Hide below T3", "Hide below T4", "Hide below T5" });
-        tips.SetToolTip(tier, "Set one tier cutoff for all checked rarities, or change each rarity below.");
+        tips.SetToolTip(tier, "Set one cutoff for the checked rarities. With Show, a tier cutoff also hides items without a tier.");
         tier.SelectedIndexChanged += delegate
         {
             if (syncing || tier.SelectedIndex < 0 || tier.SelectedIndex > 4 || item == null || !item.Gear || TierChanged == null) return;
@@ -238,7 +238,7 @@ internal sealed class LootInspector : UserControl
         {
             if (!syncing && box.SelectedIndex >= 0) ChangeRarity(index, box.SelectedIndex - 1);
         };
-        tips.SetToolTip(box, "Choose the lowest tier for " + name + " items. Use base leaves this rarity unchanged.");
+        tips.SetToolTip(box, "Choose the lowest tier for " + name + " items. With Show, T2+ or higher excludes untiered drops. Use base leaves this rarity unchanged.");
         var label = levelLabels[index] = LootTheme.Label("ilvl");
         label.AutoSize = false;
         label.TextAlign = ContentAlignment.MiddleLeft;

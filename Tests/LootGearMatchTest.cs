@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 // Stop at the boundary so a permissive base cannot mask a missing override.
 internal static class LootGearMatchTest
 {
-    internal static string First(string generated, string baseName, string rarity, int level, int tier,
+    internal static string First(string generated, string baseName, string rarity, int level, int? tier,
         int quality = 0, int sockets = 0)
     {
         string action = null;
@@ -38,7 +38,8 @@ internal static class LootGearMatchTest
             else if (Regex.IsMatch(line, @"^UnidentifiedItemTier (<=|>=) \d+$"))
             {
                 int cutoff = Int32.Parse(line.Split(' ')[2]);
-                matches = line.Contains("<=") ? tier <= cutoff : tier >= cutoff;
+                // An absent tier satisfies neither comparison, unlike a numeric zero.
+                matches = tier.HasValue && (line.Contains("<=") ? tier.Value <= cutoff : tier.Value >= cutoff);
             }
             else if (Regex.IsMatch(line, @"^(Quality|Sockets) (?:(?:[<>]=?|==?) )?\d+$"))
             {
@@ -141,10 +142,43 @@ internal static class LootGearMatchTest
         if (First(priority, name, "Magic", 82, 3) != "Show" || First(priority, name, "Normal", 80, 3) != "Show" ||
             First(priority, name, "Magic", 82, 2) != "Hide" || First(priority, name, "Unique", 83, 5) != "Base")
             throw new InvalidOperationException("Always show must precede Hide without including uniques.");
+        UntieredGear(entries);
         RarityLevels(entries);
         Variants(entries);
         UniqueFocus(entries);
         Console.WriteLine("PASS  Gear variants, levels and tiers by rarity, OR exceptions, unique exclusion and existing rules.");
+    }
+
+    private static void UntieredGear(FilterEntry[] entries)
+    {
+        const string name = "Linen Belt";
+        var rules = new LootProfile().Rules;
+        foreach (var rule in new[] { new LootRule { RarityTiers = new[] { 4, 4, 4 } }, new LootRule { HideBelowTier = 4 } })
+        {
+            rules["Gear:" + name] = rule;
+            string text = LootRules.Generate(entries, rules, "Show\n");
+            foreach (string rarity in new[] { "Normal", "Magic", "Rare", "Unique" })
+            foreach (int? tier in new int?[] { null, 0, 1, 2, 3, 4, 5 })
+            {
+                string expected = rarity == "Unique" ? "Base" : tier.GetValueOrDefault() >= 4 ? "Show" : "Hide";
+                string actual = First(text, name, rarity, 82, tier);
+                if (actual != expected || First(text, "Heavy Belt", rarity, 82, tier) != "Base")
+                    throw new InvalidOperationException(String.Format(
+                        "Linen Belt T4+ {0} tier {1} expected {2}, got {3}. Heavy Belt must use base.",
+                        rarity, tier.HasValue ? tier.ToString() : "absent", expected, actual));
+            }
+        }
+
+        rules["Gear:" + name] = new LootRule { RarityTiers = new[] { LootRule.UseBase, LootRule.AllTiers, 4 },
+            AlwaysShowTier = 3, MinLevel = 82 };
+        string mixed = LootRules.Generate(entries, rules, "Show\n");
+        if (First(mixed, name, "Normal", 82, null) != "Base" ||
+            First(mixed, name, "Magic", 82, null) != "Show" ||
+            First(mixed, name, "Rare", 82, null) != "Hide" ||
+            First(mixed, name, "Rare", 80, 3) != "Show" ||
+            First(mixed, name, "Normal", 80, 3) != "Show" ||
+            First(mixed, name, "Unique", 82, 4) != "Base")
+            throw new InvalidOperationException("A tier fallback changed inheritance, all tiers or the OR exception.");
     }
 
     private static void UniqueFocus(FilterEntry[] entries)
