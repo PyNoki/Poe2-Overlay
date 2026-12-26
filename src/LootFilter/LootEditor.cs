@@ -115,6 +115,8 @@ internal sealed partial class LootEditor : Form
         browser.Choose += Choose;
         browser.PasteRequested += delegate { PasteItem(false); };
         inspector.ApplyEdit += change => Edit(change);
+        inspector.BrowseRequested += BrowsePresets;
+        inspector.SavePresetRequested += delegate { ManagePreset(this, null); };
         inspector.TierChanged += cutoff => {
             Edit(r => r.SetCommonTier(cutoff), cutoff != 0);
             Inspect();

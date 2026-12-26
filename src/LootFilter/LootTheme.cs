@@ -80,6 +80,16 @@ internal static class LootTheme
         }
     }
 
+    internal static void StyleButton(Button button, LootStyle style)
+    {
+        button.BackColor = ColorTranslator.FromHtml(style.BackgroundColor);
+        button.ForeColor = ColorTranslator.FromHtml(style.TextColor);
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = ColorTranslator.FromHtml(style.BorderColor);
+        button.FlatAppearance.MouseOverBackColor = button.BackColor.GetBrightness() > .5f ?
+            ControlPaint.Dark(button.BackColor, .04f) : ControlPaint.Light(button.BackColor, .15f);
+    }
+
     internal static void Emphasize(Button button, Color color)
     {
         button.ForeColor = Bg;

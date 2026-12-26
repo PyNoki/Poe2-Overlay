@@ -61,10 +61,20 @@ internal static class LootLabelMatch
 
         // Waystones and gems have distinct catalog entries per tier or level.
         // Only equipment can carry a separate drop tier on its base label.
-        if (!stack.Success && rank.Success && rank.Groups[2].Value.Equals("Tier", StringComparison.OrdinalIgnoreCase)
-            && Int32.Parse(rank.Groups[3].Value) <= 5 && index.TryGetValue(Key(rank.Groups[1].Value), out entry)
-            && entry != null && entry.Gear)
-            return entry;
-        return null;
+        if (stack.Success) return null;
+        if (rank.Success)
+        {
+            if (!rank.Groups[2].Value.Equals("Tier", StringComparison.OrdinalIgnoreCase) ||
+                Int32.Parse(rank.Groups[3].Value) > 5) return null;
+            name = rank.Groups[1].Value;
+            if (index.TryGetValue(Key(name), out entry)) return entry != null && entry.Gear ? entry : null;
+        }
+
+        // Quality adds "Superior" to the ground label, not to the filter's
+        // BaseType. Only strip this prefix after exact catalog matches.
+        const string quality = "Superior ";
+        return name.StartsWith(quality, StringComparison.OrdinalIgnoreCase) &&
+            index.TryGetValue(Key(name.Substring(quality.Length)), out entry) &&
+            entry != null && entry.Gear ? entry : null;
     }
 }

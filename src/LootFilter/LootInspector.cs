@@ -12,12 +12,13 @@ internal sealed class LootInspector : UserControl
     internal event Action<Action<LootRule>> ApplyEdit;
     internal event Action<int> TierChanged;
     internal event Action<LootRule> PreviewRequested;
+    internal event Action BrowseRequested, SavePresetRequested;
 
     private readonly string root;
     private readonly Panel page = new Panel { Dock = DockStyle.Top };
     private readonly DropPreview preview = new DropPreview();
     private readonly Label appearance = LootTheme.Label("Presets", 10, true);
-    private readonly Label styleHint = LootTheme.Label("");
+    private readonly Button browse = LootTheme.Button("Browse all…"), savePreset = LootTheme.Button("+ Save preset");
     private readonly Button[] presets = new Button[4], swatches = new Button[3];
     private readonly Button[] currencies = { LootTheme.Button("Divine"), LootTheme.Button("Exalted"), LootTheme.Button("Chaos") };
     private readonly Label sizeLabel = LootTheme.Label("Size");
@@ -36,6 +37,9 @@ internal sealed class LootInspector : UserControl
     private readonly Label stackLabel = LootTheme.Label("Stack");
     private readonly CheckBox[] rarities = new CheckBox[3];
     private readonly ComboBox[] rarityTiers = new ComboBox[3];
+    private readonly Label[] levelLabels = new Label[3];
+    private readonly NumericUpDown[] rarityLevels = new NumericUpDown[3];
+    private readonly Button[] resetLevels = new Button[3];
     private readonly ComboBox tier = LootTheme.Picker();
     private readonly Label exceptionLabel = LootTheme.Label("OR show", 9, true);
     private readonly ComboBox exceptionTier = LootTheme.Picker();
@@ -65,7 +69,7 @@ internal sealed class LootInspector : UserControl
         Font = new Font("Segoe UI", 9f);
         BackColor = LootTheme.Panel;
         ForeColor = LootTheme.Text;
-        page.Controls.AddRange(new Control[] { preview, appearance, styleHint, sizeLabel, fontSize, beamLabel,
+        page.Controls.AddRange(new Control[] { preview, appearance, browse, savePreset, sizeLabel, fontSize, beamLabel,
             beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, replay, volumeLabel, volume, conditions,
             tier, stackLabel, threshold, minimumLabel, minimum, exceptionLabel, exceptionTier, exceptionHint });
         int order = currencies.Length + presets.Length + swatches.Length;
@@ -78,28 +82,27 @@ internal sealed class LootInspector : UserControl
             label.TextAlign = ContentAlignment.MiddleLeft;
             label.ForeColor = label.Font.SizeInPoints >= 10 ? LootTheme.Text : LootTheme.Muted;
         }
-        styleHint.TextAlign = ContentAlignment.MiddleRight;
+        browse.ForeColor = LootTheme.Accent;
+        savePreset.ForeColor = LootTheme.Mint;
+        browse.Click += delegate { if (BrowseRequested != null) BrowseRequested(); };
+        savePreset.Click += delegate { if (SavePresetRequested != null) SavePresetRequested(); };
+        tips.SetToolTip(browse, "Choose a label, full style or saved preset. Applying a style switches to Show.");
+        tips.SetToolTip(savePreset, "Save the previewed style for use in any profile. Keeps item conditions separate.");
         for (int i = 0; i < currencies.Length; i++)
         {
             var button = currencies[i];
             button.TabIndex = i;
             button.Click += delegate
             {
-                var style = (LootRule)button.Tag;
-                if (style == null) return;
-                Edit(r => ApplyPreset(r, style, true));
-                PreviewSound();
+                if (button.Tag != null) ApplyPreset((LootPreset)button.Tag);
             };
             page.Controls.Add(button);
         }
         volume.Increment = 10;
-        Preset(0, "Classic", new LootRule());
-        Preset(1, "Gold", new LootRule { TextColor = "#FFECAB", BorderColor = "#FFC754", BackgroundColor = "#492609", FontSize = 45 });
-        Preset(2, "Frost", new LootRule { TextColor = "#BAF7FF", BorderColor = "#69DFEB", BackgroundColor = "#0E3540", FontSize = 42 });
-        Preset(3, "Violet", new LootRule { TextColor = "#FAE4FF", BorderColor = "#EE98FB", BackgroundColor = "#401854", FontSize = 42 });
-        Swatch(0, "Text", (r, color) => r.TextColor = color);
-        Swatch(1, "Border", (r, color) => r.BorderColor = color);
-        Swatch(2, "Fill", (r, color) => r.BackgroundColor = color);
+        for (int i = 0; i < presets.Length; i++) Preset(i, LootPreset.Colors[i]);
+        Swatch(0, "Text", r => r.TextColor, (r, color) => r.TextColor = color);
+        Swatch(1, "Border", r => r.BorderColor, (r, color) => r.BorderColor = color);
+        Swatch(2, "Fill", r => r.BackgroundColor, (r, color) => r.BackgroundColor = color);
         fontSize.ValueChanged += delegate
         {
             int size = (int)fontSize.Value;
@@ -199,13 +202,13 @@ internal sealed class LootInspector : UserControl
     {
         string name = LootRule.GearRarities[index];
         var check = rarities[index] = new CheckBox {
-            Text = name, AccessibleName = "Include " + name, TabIndex = order * 2,
+            Text = name, AccessibleName = "Include " + name, TabIndex = order * 4,
             Cursor = Cursors.Hand, AutoSize = false, Height = 19,
             ForeColor = index == 0 ? LootTheme.Text : index == 1 ? Color.FromArgb(158, 179, 255) : LootTheme.Gold
         };
         var box = rarityTiers[index] = LootTheme.Picker();
         box.AccessibleName = name + " tier rule";
-        box.TabIndex = order * 2 + 1;
+        box.TabIndex = order * 4 + 1;
         box.Items.AddRange(new[] { "Use base", "Hide", "All tiers", "T2+", "T3+", "T4+", "T5+" });
         check.CheckedChanged += delegate
         {
@@ -216,7 +219,24 @@ internal sealed class LootInspector : UserControl
             if (!syncing && box.SelectedIndex >= 0) ChangeRarity(index, box.SelectedIndex - 1);
         };
         tips.SetToolTip(box, "Choose the lowest tier for " + name + " items. Use base leaves this rarity unchanged.");
-        page.Controls.AddRange(new Control[] { check, box });
+        var label = levelLabels[index] = LootTheme.Label("ilvl");
+        label.AutoSize = false;
+        label.TextAlign = ContentAlignment.MiddleLeft;
+        var level = rarityLevels[index] = Number(name + " minimum item level", 1, 100);
+        level.TabIndex = order * 4 + 2;
+        level.ValueChanged += delegate {
+            if (syncing || item == null || !item.Gear) return;
+            int value = (int)level.Value;
+            Edit(r => r.SetRarityLevel(index, value), false);
+        };
+        var reset = resetLevels[index] = LootTheme.Button("↺");
+        reset.Font = new Font("Segoe UI Symbol", 11f);
+        reset.TabIndex = order * 4 + 3;
+        reset.AccessibleName = "Reset " + name + " minimum item level";
+        reset.ForeColor = LootTheme.Mint;
+        reset.Click += delegate { Edit(r => r.SetRarityLevel(index, 0), false); };
+        tips.SetToolTip(reset, "Use the default item level for " + name + " again.");
+        page.Controls.AddRange(new Control[] { check, box, label, level, reset });
     }
 
     private void ChangeRarity(int index, int value)
@@ -263,59 +283,50 @@ internal sealed class LootInspector : UserControl
         string orb = button.Text + " Orb";
         bool sampled = samples.TryGetValue(orb, out style);
         if (!sampled) style = fallback;
-        StyleButton(button, style);
-        button.Tag = style;
+        LootTheme.StyleButton(button, style);
+        button.Tag = LootPreset.Capture(button.Text, style, true);
         tips.SetToolTip(button, "Copy the " + orb + " label, beam, map icon and sound" +
             (sampled ? " from the base filter." : " from the built-in preset.") + " Keeps your conditions.");
     }
 
-    // A preset never transfers the source item's quantity, rarity or level.
-    private static void ApplyPreset(LootRule rule, LootRule style, bool effects)
+    internal LootStyle CurrentStyle
     {
-        rule.FontSize = style.FontSize;
-        rule.TextColor = style.TextColor;
-        rule.BorderColor = style.BorderColor;
-        rule.BackgroundColor = style.BackgroundColor;
-        if (!effects) return;
-        rule.Icon = style.Icon;
-        rule.IconColor = style.IconColor;
-        rule.Beam = style.Beam;
-        rule.Sound = style.Sound;
-        rule.Volume = style.Volume;
-        rule.Mute = style.Mute;
-        rule.CustomSound = style.CustomSound;
+        get { return current.Copy(); }
     }
 
-    private static void StyleButton(Button button, LootRule style)
+    internal void ApplyPreset(LootPreset preset)
     {
-        button.BackColor = ColorTranslator.FromHtml(style.BackgroundColor);
-        button.ForeColor = ColorTranslator.FromHtml(style.TextColor);
-        button.FlatAppearance.BorderSize = 1;
-        button.FlatAppearance.BorderColor = ColorTranslator.FromHtml(style.BorderColor);
-        button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(button.BackColor, .15f);
+        Edit(preset.ApplyTo);
+        if (preset.Effects) PreviewSound();
     }
 
-    private void Preset(int index, string name, LootRule style)
+    private void Preset(int index, LootPreset preset)
     {
-        var button = presets[index] = LootTheme.Button(name);
+        var button = presets[index] = LootTheme.Button(preset.Name);
         button.TabIndex = index + currencies.Length;
-        StyleButton(button, style);
+        LootTheme.StyleButton(button, preset.Style);
         tips.SetToolTip(button, "Change the label colors and size only.");
-        button.Click += delegate { Edit(r => ApplyPreset(r, style, false)); };
+        button.Click += delegate { ApplyPreset(preset); };
         page.Controls.Add(button);
     }
 
-    private void Swatch(int index, string name, Action<LootRule, string> set)
+    private void Swatch(int index, string name, Func<LootStyle, string> get, Action<LootRule, string> set)
     {
+        // The Windows picker has 16 custom slots. Seed them with the additional
+        // palettes and keep the user's replacements while the editor is open.
+        var colors = new int[Math.Min(16, LootPreset.Colors.Length - presets.Length)];
+        for (int i = 0; i < colors.Length; i++)
+            colors[i] = ColorTranslator.ToWin32(ColorTranslator.FromHtml(get(LootPreset.Colors[i + presets.Length].Style)));
         var button = swatches[index] = LootTheme.Button(name);
         button.TabIndex = index + currencies.Length + presets.Length;
         button.AccessibleName = name + " color";
         button.TextImageRelation = TextImageRelation.ImageBeforeText;
         button.Click += delegate
         {
-            using (var picker = new ColorDialog { FullOpen = true, Color = (Color)button.Tag })
+            using (var picker = new ColorDialog { FullOpen = true, Color = (Color)button.Tag, CustomColors = colors })
                 if (picker.ShowDialog(this) == DialogResult.OK)
                 {
+                    colors = picker.CustomColors;
                     string hex = "#" + (picker.Color.ToArgb() & 0xFFFFFF).ToString("X6");
                     Edit(r => set(r, hex));
                 }
@@ -355,7 +366,7 @@ internal sealed class LootInspector : UserControl
             preview.UpdateSample(item, current, rule == null, count, baseSample);
             foreach (Control control in page.Controls)
                 if (control != preview) control.Visible = item != null;
-            styleHint.Text = rule == null || baseSample ? "Edits switch to Show" : rule.Hidden ? "Style edits switch to Show" : "";
+            appearance.Text = rule == null || baseSample || rule.Hidden ? "Presets → Show" : "Presets";
             ShowColor(swatches[0], current.TextColor);
             ShowColor(swatches[1], current.BorderColor);
             ShowColor(swatches[2], current.BackgroundColor);
@@ -383,7 +394,8 @@ internal sealed class LootInspector : UserControl
             tier.SelectedIndex = common == 0 ? 5 : common - 1;
             for (int i = 0; i < rarities.Length; i++)
             {
-                rarities[i].Visible = rarityTiers[i].Visible = gear;
+                rarities[i].Visible = rarityTiers[i].Visible = levelLabels[i].Visible =
+                    rarityLevels[i].Visible = resetLevels[i].Visible = gear;
                 if (!gear) continue;
                 int value = current.TierFor(i);
                 rarities[i].Checked = value > 0;
@@ -392,6 +404,15 @@ internal sealed class LootInspector : UserControl
                 rarityTiers[i].SelectedIndex = value + 1;
                 rarityTiers[i].ForeColor = value == LootRule.UseBase ? LootTheme.Muted :
                     value == LootRule.Excluded ? LootTheme.Rose : value > 1 ? LootTheme.Mint : LootTheme.Text;
+                bool overridden = current.RarityLevels != null && current.RarityLevels[i] > 0;
+                rarityLevels[i].Value = current.LevelFor(i);
+                rarityLevels[i].Enabled = value > 0 || count > 1;
+                resetLevels[i].Enabled = overridden || count > 1;
+                levelLabels[i].ForeColor = rarityLevels[i].ForeColor = overridden ? LootTheme.Mint : LootTheme.Muted;
+                string tip = LootRule.GearRarities[i] + " minimum item level. " +
+                    (overridden ? "Overrides the default. Click ↺ to reset." : "Follows the default until changed.");
+                tips.SetToolTip(levelLabels[i], tip);
+                tips.SetToolTip(rarityLevels[i], tip);
                 tips.SetToolTip(rarities[i], current.Hidden ? "Apply the Hide rule to this rarity. Unchecked rarities use the base filter." :
                     "Show this rarity. Uncheck to hide it or choose a minimum tier in the menu below.");
             }
@@ -399,10 +420,11 @@ internal sealed class LootInspector : UserControl
             threshold.SelectedIndex = current.BelowStack ? 1 : 0;
             minimumLabel.Visible = minimum.Visible = gear || stack;
             minimum.AccessibleName = gear ? "Min. item level" : "Quantity";
-            minimumLabel.Text = gear ? "Min. ilvl" : "Quantity";
+            minimumLabel.Text = gear ? "Default ilvl" : "Quantity";
             string levelTip = !gear ? "" : current.Hidden ?
                 "Hide applies only at or above this item level. Lower levels use the base filter." :
                 "Hide checked rarities below this item level, even when the base filter shows them. Set 1 for all levels.";
+            if (gear) levelTip += " Rarities with their own minimum keep it.";
             tips.SetToolTip(minimum, levelTip);
             tips.SetToolTip(minimumLabel, levelTip);
             minimum.Minimum = stack && current.BelowStack ? 2 : 1;
@@ -512,14 +534,18 @@ internal sealed class LootInspector : UserControl
         if (width < 280) return;
         page.SuspendLayout();
         bool gear = item != null && item.Gear;
-        Place(preview, left, gear ? 8 : 14, width, 124);
-        Place(conditions, left, gear ? 135 : 145, gear ? 78 : width / 2);
-        Place(tier, left + 78, 135, width - 205);
+        Place(preview, left, gear ? 8 : 14, width, gear ? 99 : 124);
+        Place(conditions, left, gear ? 110 : 145, gear ? 78 : width / 2);
+        Place(tier, left + 78, 110, width - 212);
         float third = (width + 7) / 3;
         for (int i = 0; i < rarities.Length; i++)
         {
-            Place(rarities[i], left + i * third, 165, third - 7, 19);
-            Place(rarityTiers[i], left + i * third, 184, third - 7);
+            float x = left + i * third;
+            Place(rarities[i], x, 140, third - 7, 19);
+            Place(rarityTiers[i], x, 159, third - 7);
+            Place(levelLabels[i], x, 189, 24, 26);
+            Place(rarityLevels[i], x + 24, 189, third - 59, 26);
+            Place(resetLevels[i], x + third - 31, 190, 24, 24);
         }
         Place(exceptionLabel, left, 219, 66);
         Place(exceptionTier, left + 66, 219, third - 7);
@@ -527,11 +553,13 @@ internal sealed class LootInspector : UserControl
         Place(stackLabel, left, 180, 48);
         Place(threshold, left + 48, 180, width - 222);
         float numberWidth = gear ? 56 : 92;
-        Place(minimumLabel, right - (gear ? 116 : 162), gear ? 135 : 180, gear ? 60 : 70);
-        Place(minimum, right - numberWidth, gear ? 135 : 180, numberWidth);
+        Place(minimumLabel, right - (gear ? 124 : 162), gear ? 110 : 180, gear ? 68 : 70);
+        Place(minimum, right - numberWidth, gear ? 110 : 180, numberWidth);
 
-        Place(appearance, left, 148 + offset, 110);
-        Place(styleHint, left + 110, 148 + offset, width - 110);
+        float actionWidth = Math.Min(110, (width - 116) / 2);
+        Place(appearance, left, 147 + offset, width - 2 * actionWidth - 7);
+        Place(browse, right - 2 * actionWidth - 7, 147 + offset, actionWidth, 27);
+        Place(savePreset, right - actionWidth, 147 + offset, actionWidth, 27);
         float cell = (width + 7) / 3;
         for (int i = 0; i < currencies.Length; i++) Place(currencies[i], left + i * cell, 182 + offset, cell - 7);
         cell = (width + 7) / 4;
@@ -574,6 +602,7 @@ internal sealed class LootInspector : UserControl
         private LootRule style;
         private string name, status, selection;
         private Color indicator;
+        private bool compact;
 
         internal DropPreview()
         {
@@ -585,6 +614,7 @@ internal sealed class LootInspector : UserControl
         internal void UpdateSample(FilterEntry item, LootRule rule, bool inherited, int count, bool baseSample)
         {
             style = item == null ? null : rule;
+            compact = item != null && item.Gear;
             int quantity = rule.BelowStack ? rule.MinStack - 1 : rule.MinStack;
             name = item == null ? "Select an item to preview" :
                 (item.Stackable && quantity > 1 ? quantity.ToString("N0") + "× " : "") + item.Name;
@@ -619,6 +649,16 @@ internal sealed class LootInspector : UserControl
                     if (rule.MinLevel > 1) included += " " + level + "+";
                     string always = "T" + rule.AlwaysShowTier + "+";
                     status = rule.Hidden ? "Always show " + always + "  ·  Hide rules below" : included + "  OR  " + always;
+                }
+                if (rule.RarityLevels != null)
+                {
+                    var limits = new List<string>();
+                    for (int i = 0; i < LootRule.GearRarities.Length; i++)
+                        if (rule.TierFor(i) > 0)
+                            limits.Add(LootRule.GearRarities[i].Substring(0, 1) + " " + rule.LevelFor(i) + "+");
+                    status = (rule.Hidden ? "Hide" : "Show") + " ilvl  ·  " + String.Join(" / ", limits);
+                    if (rule.AlwaysShowTier > 0)
+                        status += (rule.Hidden ? "  ·  Show " : "  OR  ") + "T" + rule.AlwaysShowTier + "+";
                 }
             }
             selection = count > 1 ? count.ToString("N0") + " selected" : "";
@@ -766,7 +806,8 @@ internal sealed class LootInspector : UserControl
         {
             var g = e.Graphics;
             g.DrawImage(ground, ClientRectangle);
-            float dpi = Height / 124f, w = Width / dpi;
+            float heightUnits = compact ? 99 : 124;
+            float dpi = Height / heightUnits, w = Width / dpi;
             g.ScaleTransform(dpi, dpi);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -787,7 +828,7 @@ internal sealed class LootInspector : UserControl
                 {
                     var text = g.MeasureString(name, face);
                     float width = Math.Min(w - 24, text.Width + 16), height = text.Height + 5;
-                    var box = new RectangleF((w - width) / 2, 60 - height / 2, width, height);
+                    var box = new RectangleF((w - width) / 2, (compact ? 46 : 60) - height / 2, width, height);
                     brush.Color = Color.FromArgb(127, Color.Black);
                     g.FillRectangle(brush, box.X - 2, box.Y, width + 4, height + 3);
                     brush.Color = ColorTranslator.FromHtml(style.BackgroundColor);
@@ -798,13 +839,13 @@ internal sealed class LootInspector : UserControl
                     g.DrawString(name, face, brush, box, center);
                 }
                 brush.Color = indicator;
-                g.FillEllipse(brush, 13, 106, 7, 7);
+                g.FillEllipse(brush, 13, heightUnits - 18, 7, 7);
                 brush.Color = Color.WhiteSmoke;
                 float space = selection.Length == 0 ? 0 : g.MeasureString(selection, caption).Width + 5;
                 center.Alignment = StringAlignment.Near;
-                g.DrawString(status, caption, brush, new RectangleF(24, 99, w - 34 - space, 20), center);
+                g.DrawString(status, caption, brush, new RectangleF(24, heightUnits - 25, w - 34 - space, 20), center);
                 center.Alignment = StringAlignment.Far;
-                g.DrawString(selection, caption, brush, new PointF(w - 10, 109), center);
+                g.DrawString(selection, caption, brush, new PointF(w - 10, heightUnits - 15), center);
             }
         }
 

@@ -30,6 +30,8 @@ internal static class LootLabelMatchTest
         match("REFINED TRAP (TIER 2) •", "Gear:Refined Trap");
         match("Refined Trap ( Tier 2 ) ▪ ▪", "Gear:Refined Trap");
         match("Gelid Staff ■", "Gear:Gelid Staff");
+        match("SUPERIOR ARCANE RAIMENT", "Gear:Arcane Raiment");
+        match("Superior  Arcane Raiment (Tier 3) ▪", "Gear:Arcane Raiment");
         match("Diluted Liquid Guilt", "Diluted Liquid Guilt");
         match("Two–Stone Ring ( tier 1 )", "Gear:Two-Stone Ring");
         match("Heavy Belt", "Gear:Heavy Belt");
@@ -46,13 +48,19 @@ internal static class LootLabelMatchTest
             "Uncut Support Gem (Level 18)", "2x Uncut Skill Gem (Level 18)", "Freebooter Cap (Tier 6)",
             "Fine Heavy Belt of Thorns", "Headhunter", "Heavy Belt (Level 4)", "Waystone", "Waystone (Tier 17)",
             "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)", "Hourglass Hideout",
-            "Refined Trap (Tier 2) • Chaos Orb", "Refined Trap (Tier 9) •", "Refined • Trap" })
+            "Refined Trap (Tier 2) • Chaos Orb", "Refined Trap (Tier 9) •", "Refined • Trap",
+            "Superior Divine Orb", "Superior Waystone (Tier 3)", "2x Superior Arcane Raiment",
+            "Superior Arcane Raiment (Tier 6)", "Superior Arcane Raiment (Level 3)", "Superior Heavy Belt of Thorns" })
             Check(resolve(bad) == null, "unexpected match for " + bad);
 
         // Every exact entry must round-trip, including source-specific entries.
         foreach (var entry in entries) Check(resolve(entry.Name) == entry, "catalog mismatch for " + entry.Name);
         var extra = new FilterEntry { Key = "Gear:Tester's Helm", Name = "Tester's Helm", Gear = true };
         var conflict = new FilterEntry { Key = "Gear:Testers Helm", Name = "Testers Helm", Gear = true };
+        var named = new FilterEntry { Key = "Gear:Superior Testers Helm", Name = "Superior Testers Helm", Gear = true };
+        Check(LootLabelMatch.Resolve("Superior Testers Helm", new[] { extra, conflict }) == null &&
+            LootLabelMatch.Resolve("Superior Testers Helm (Tier 3)", new[] { extra, named }) == named,
+            "quality prefixes must respect ambiguous and exact catalog names");
         Check(LootLabelMatch.Resolve("Testers Helm", new[] { extra }) == extra &&
             LootLabelMatch.Resolve("Testers Helm", new[] { extra, conflict }) == null &&
             resolve("Testers Helm") == null, "ambiguous or stale source catalog");

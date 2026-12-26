@@ -7,19 +7,32 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-internal sealed class LootRule
+internal sealed class LootRule : LootStyle
 {
-    public bool Hidden = false, Mute = false, BelowStack = false;
-    public int FontSize = 38, Sound = 0, Volume = 150, MinStack = 1, MinLevel = 1;
+    public bool Hidden = false, BelowStack = false;
+    public int MinStack = 1, MinLevel = 1;
     public int HideBelowTier = 0, AlwaysShowTier = 0;
     // Optional per-rarity choices, in Normal / Magic / Rare order. Older
     // profiles use Rarity and HideBelowTier and need no migration.
     public int[] RarityTiers;
-    public string TextColor = "#F6F1E4", BorderColor = "#CEAA61", BackgroundColor = "#1F1B28";
-    public string Rarity = "Any", Beam = "None", Icon = "None", IconColor = "Yellow", CustomSound = "";
+    // Zero follows MinLevel. A fixed override may be higher or lower.
+    public int[] RarityLevels;
+    public string Rarity = "Any";
 
     internal const int UseBase = -1, Excluded = 0, AllTiers = 1;
     internal static readonly string[] GearRarities = { "Normal", "Magic", "Rare" };
+
+    internal int LevelFor(int index)
+    {
+        return RarityLevels == null || RarityLevels[index] == 0 ? MinLevel : RarityLevels[index];
+    }
+
+    internal void SetRarityLevel(int index, int value)
+    {
+        if (RarityLevels == null) RarityLevels = new int[GearRarities.Length];
+        RarityLevels[index] = value;
+        if (RarityLevels.All(level => level == 0)) RarityLevels = null;
+    }
 
     internal int TierFor(int index)
     {
@@ -63,6 +76,7 @@ internal sealed class LootRule
     {
         var copy = (LootRule)MemberwiseClone();
         if (RarityTiers != null) copy.RarityTiers = (int[])RarityTiers.Clone();
+        if (RarityLevels != null) copy.RarityLevels = (int[])RarityLevels.Clone();
         return copy;
     }
 }
@@ -83,6 +97,7 @@ internal sealed class LootProfile
 internal sealed class LootBook
 {
     public List<LootProfile> Profiles = new List<LootProfile> { new LootProfile() };
+    public List<LootPreset> Presets = new List<LootPreset>();
     public int Selected = 0;
     // All profiles share one game file and its previous version.
     public string OutputHash = "", BackupHash = "";
@@ -108,25 +123,33 @@ internal static class LootRules
             name.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool ValidStyle(LootStyle style)
+    {
+        return style != null && style.FontSize >= 1 && style.FontSize <= 45 &&
+            style.Sound >= 0 && style.Sound <= 16 && style.Volume >= 0 && style.Volume <= 300 &&
+            Hex.IsMatch(style.TextColor ?? "") && Hex.IsMatch(style.BorderColor ?? "") &&
+            Hex.IsMatch(style.BackgroundColor ?? "") && (style.Beam == "None" || Colors.Contains(style.Beam)) &&
+            Colors.Contains(style.IconColor) && (style.Icon == "None" || Shapes.Contains(style.Icon)) &&
+            (style.CustomSound == "" || SoundName(style.CustomSound));
+    }
+
     internal static void Validate(string key, LootRule rule)
     {
-        if (rule == null || String.IsNullOrWhiteSpace(key) || key.Any(Char.IsControl) ||
-            rule.FontSize < 1 || rule.FontSize > 45 || rule.Sound < 0 || rule.Sound > 16 ||
-            rule.Volume < 0 || rule.Volume > 300 || rule.MinLevel < 1 || rule.MinLevel > 100 ||
+        if (!ValidStyle(rule) || String.IsNullOrWhiteSpace(key) || key.Any(Char.IsControl) ||
+            rule.MinLevel < 1 || rule.MinLevel > 100 ||
             rule.MinStack < (rule.BelowStack ? 2 : 1) || rule.MinStack > (key == "Gold" ? 1000000 : 5000) ||
             (rule.HideBelowTier != 0 && (rule.HideBelowTier < 2 || rule.HideBelowTier > 5 ||
                 !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase))) ||
             (rule.AlwaysShowTier != 0 && (rule.AlwaysShowTier < 2 || rule.AlwaysShowTier > 5 ||
                 !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase))) ||
+            (rule.RarityLevels != null && (rule.RarityLevels.Length != LootRule.GearRarities.Length ||
+                !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase) ||
+                rule.RarityLevels.Any(level => level < 0 || level > 100))) ||
             (rule.RarityTiers != null && (rule.RarityTiers.Length != LootRule.GearRarities.Length ||
                 !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase) || rule.Rarity != "Any" ||
                 rule.HideBelowTier != 0 || rule.RarityTiers.Any(t => t < LootRule.UseBase || t > 5) ||
                 !rule.RarityTiers.Any(t => t > 0))) ||
-            (rule.Rarity != "Any" && !LootRule.GearRarities.Contains(rule.Rarity)) || !Hex.IsMatch(rule.TextColor ?? "") ||
-            !Hex.IsMatch(rule.BorderColor ?? "") || !Hex.IsMatch(rule.BackgroundColor ?? "") ||
-            (rule.Beam != "None" && !Colors.Contains(rule.Beam)) || !Colors.Contains(rule.IconColor) ||
-            (rule.Icon != "None" && !Shapes.Contains(rule.Icon)) ||
-            (rule.CustomSound != "" && !SoundName(rule.CustomSound)))
+            (rule.Rarity != "Any" && !LootRule.GearRarities.Contains(rule.Rarity)))
             throw new IOException("Check the loot rule for " + key + ".");
     }
 
@@ -141,7 +164,7 @@ internal static class LootRules
         Validate(entry.Key, rule);
         if (!entry.Stackable && rule.MinStack != 1 ||
             !entry.Gear && (rule.MinLevel != 1 || rule.Rarity != "Any" || rule.HideBelowTier != 0 ||
-                rule.AlwaysShowTier != 0 || rule.RarityTiers != null))
+                rule.AlwaysShowTier != 0 || rule.RarityTiers != null || rule.RarityLevels != null))
             throw new IOException("The conditions do not apply to " + entry.Name + ".");
 
         // The tier exception is an independent OR. It must match before
@@ -151,17 +174,18 @@ internal static class LootRules
             var exception = rule.Copy();
             exception.Rarity = "Any";
             exception.RarityTiers = null;
+            exception.RarityLevels = null;
             exception.MinLevel = 1;
             exception.HideBelowTier = rule.AlwaysShowTier;
             WriteBlock(text, entry, exception, false);
         }
 
-        if (rule.RarityTiers == null)
+        if (rule.RarityTiers == null && rule.RarityLevels == null)
         {
             WriteRange(text, entry, rule);
             return;
         }
-        // Emit disjoint exact rarities so a tier condition on Rare can never
+        // Emit disjoint exact rarities so a level or tier on Rare can never
         // restrict Normal or Magic. No rule here can include a unique.
         for (int i = 0; i < LootRule.GearRarities.Length; i++)
         {
@@ -169,7 +193,9 @@ internal static class LootRules
             if (choice == LootRule.UseBase || choice == LootRule.Excluded && rule.Hidden) continue;
             var part = rule.Copy();
             part.RarityTiers = null;
+            part.RarityLevels = null;
             part.Rarity = LootRule.GearRarities[i];
+            part.MinLevel = rule.LevelFor(i);
             if (choice == LootRule.Excluded)
             {
                 part.Hidden = true;
@@ -265,6 +291,7 @@ internal sealed class LootLibrary
     {
         if (book == null || book.Profiles == null || book.Selected < 0 || book.Selected >= book.Profiles.Count)
             throw new IOException("Choose a valid loot filter profile.");
+        LootPreset.Validate(book.Presets);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var profile in book.Profiles)
         {

@@ -67,6 +67,8 @@ internal static class LootRulesTest
         foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
             new LootRule { RarityTiers = new[] { 1, 1 } }, new LootRule { RarityTiers = new[] { 0, 0, 0 } },
             new LootRule { RarityTiers = new[] { 1, 1, 6 } }, new LootRule { RarityTiers = new[] { 1, -2, 1 } },
+            new LootRule { RarityLevels = new[] { 0, 82 } }, new LootRule { RarityLevels = new[] { -1, 0, 0 } },
+            new LootRule { RarityLevels = new[] { 1, 82, 101 } },
             new LootRule { Rarity = "Magic", RarityTiers = new[] { 1, 1, 1 } },
             new LootRule { HideBelowTier = 3, RarityTiers = new[] { 1, 1, 3 } },
             new LootRule { AlwaysShowTier = 1 }, new LootRule { AlwaysShowTier = 6 },
@@ -107,6 +109,10 @@ internal static class LootRulesTest
         text = LootRules.Generate(entries, rules, "").Replace("\r", "");
         Check(!text.Contains("ItemLevel") && !text.Contains("Hide\n") && text.Contains("Show" + match),
             "resetting the minimum removes the lower-level hide");
+        dagger.SetRarityLevel(1, 100);
+        dagger.SetRarityLevel(1, 0);
+        Check(dagger.RarityLevels == null && LootRules.Generate(entries, rules, "").Replace("\r", "") == text,
+            "clearing the last level override restores the original single rule");
     }
 
     private static void GearTiers(FilterEntry[] entries)
@@ -142,8 +148,73 @@ internal static class LootRulesTest
         Reject(() => LootRules.Generate(entries, rules, ""), "a gear cutoff on currency");
         rules["Divine Orb"] = new LootRule { RarityTiers = new[] { 1, 1, 3 } };
         Reject(() => LootRules.Generate(entries, rules, ""), "an independent rarity on currency");
+        rules["Divine Orb"] = new LootRule { RarityLevels = new[] { 0, 83, 85 } };
+        Reject(() => LootRules.Generate(entries, rules, ""), "per-rarity levels on currency");
         rules["Divine Orb"] = new LootRule { AlwaysShowTier = 3 };
         Reject(() => LootRules.Generate(entries, rules, ""), "tier exception on currency");
+    }
+
+    private static void Presets(string root)
+    {
+        Directory.CreateDirectory(root);
+        var store = new FilterStore(root, Path.Combine(root, "drafts.json"));
+        var library = new LootLibrary(store);
+        File.WriteAllText(store.StatePath, "{\"Profiles\":[{\"Rules\":{\"Gold\":{\"MinStack\":300," +
+            "\"TextColor\":\"#ABCDEF\",\"Sound\":8}}}]}");
+        var book = library.Load();
+        var gold = book.Profiles.Single().Rules["Gold"];
+        Check(book.Presets.Count == 0 && gold.TextColor == "#ABCDEF" && gold.Sound == 8 && gold.MinStack == 300,
+            "older drafts retain their flat style fields and start with no custom presets");
+
+        var source = new LootRule { FontSize = 43, TextColor = "#CDEF12", BorderColor = "#123456",
+            BackgroundColor = "#654321", Beam = "Pink", Icon = "Star", IconColor = "Red", CustomSound = "Bell.wav",
+            Volume = 95, Mute = true, MinStack = 15 };
+        book.Presets.Add(LootPreset.Capture("  My drop  ", source, true));
+        book.Presets.Add(LootPreset.Capture("My colors", source, false));
+        source.TextColor = "#FFFFFF";
+        source.CustomSound = "";
+        book.Profiles.Add(new LootProfile { Name = "Maps" });
+        book.Selected = 1;
+        library.Save(book);
+        book = new LootLibrary(store).Load();
+        Check(book.Selected == 1 && book.Presets.Count == 2 && !File.Exists(store.Output),
+            "presets survive reopening on another profile without publishing");
+        var full = book.Presets.Single(p => p.Name == "My drop");
+        var colors = book.Presets.Single(p => p.Name == "My colors");
+        gold = book.Profiles[0].Rules["Gold"];
+        colors.ApplyTo(gold);
+        Check(gold.TextColor == "#CDEF12" && gold.BorderColor == "#123456" && gold.BackgroundColor == "#654321" &&
+            gold.FontSize == 43 && gold.MinStack == 300 && gold.Sound == 8 && gold.CustomSound == "" &&
+            gold.Beam == "None" && gold.Icon == "None" && !gold.Mute, "label preset keeps stack, effects and audio");
+        var dagger = new LootRule { MinLevel = 82, RarityTiers = new[] { 1, 2, 0 }, AlwaysShowTier = 3, Sound = 6 };
+        dagger.SetRarityLevel(1, 80);
+        full.ApplyTo(dagger);
+        Check(dagger.Sound == 0 && dagger.CustomSound == "Bell.wav" && dagger.Mute && dagger.Volume == 95 &&
+            dagger.Beam == "Pink" && dagger.Icon == "Star" && dagger.IconColor == "Red" && dagger.TextColor == "#CDEF12" &&
+            dagger.MinLevel == 82 && dagger.AlwaysShowTier == 3 && dagger.RarityTiers.SequenceEqual(new[] { 1, 2, 0 }) &&
+            dagger.MinStack == 1 && dagger.LevelFor(1) == 80, "full preset snapshots effects without copying conditions");
+        LootPreset.Capture("Reset", new LootRule(), true).ApplyTo(dagger);
+        Check(dagger.CustomSound == "" && dagger.Sound == 0 && !dagger.Mute && dagger.Beam == "None" &&
+            dagger.Icon == "None", "a silent preset clears previous effects");
+        foreach (var preset in LootPreset.Colors.Concat(LootPreset.Full))
+        {
+            var target = new LootRule();
+            preset.ApplyTo(target);
+            LootRules.Validate("Gold", target);
+        }
+
+        book.Selected = 0;
+        Check(library.Apply(book) && !File.ReadAllText(store.Output).Contains("Bell.wav"),
+            "an unused preset can reference a missing local alert");
+        foreach (string name in new[] { "", "a\nb", new string('x', 33), "MY DROP", "divine", LootPreset.Colors[0].Name })
+        {
+            book.Presets.Add(new LootPreset { Name = name, Style = new LootStyle() });
+            Reject(() => library.Save(book), "invalid or duplicate preset name");
+            book.Presets.RemoveAt(book.Presets.Count - 1);
+        }
+        full.Style.CustomSound = @"..\unsafe.wav";
+        Reject(() => library.Save(book), "unsafe saved preset sound");
+        Check(library.Load().Presets.Count == 2, "invalid preset saves leave the previous library readable");
     }
 
     private static void Files(string root)
@@ -160,11 +231,12 @@ internal static class LootRulesTest
         Check(profile.Source == "local:Shop Desk" && !File.Exists(store.StatePath) && !File.Exists(store.Output),
             "active base without writes");
         profile.Rules["Divine Orb"] = new LootRule { Sound = 4 };
-        profile.Rules["Gear:Refined Trap"] = new LootRule { Hidden = true };
+        profile.Rules["Gear:Refined Trap"] = new LootRule { Hidden = true, MinLevel = 80, RarityLevels = new[] { 0, 82, 85 } };
         var copy = profile.Copy();
         copy.Name = "Maps";
         copy.Rules["Divine Orb"].Sound = 5;
         copy.Rules["Gear:Refined Trap"].HideBelowTier = 3;
+        copy.Rules["Gear:Refined Trap"].SetRarityLevel(2, 0);
         book.Profiles.Add(copy);
         book.Selected = 1;
         library.Save(book);
@@ -173,6 +245,10 @@ internal static class LootRulesTest
             !File.Exists(store.Output), "drafts, deep copy and selection");
         Check(book.Profiles[0].Rules["Gear:Refined Trap"].HideBelowTier == 0 &&
             book.Profiles[1].Rules["Gear:Refined Trap"].HideBelowTier == 3, "each profile keeps its own gear cutoff");
+        var originalTrap = book.Profiles[0].Rules["Gear:Refined Trap"];
+        var copiedTrap = book.Profiles[1].Rules["Gear:Refined Trap"];
+        Check(originalTrap.LevelFor(0) == 80 && originalTrap.LevelFor(1) == 82 && originalTrap.LevelFor(2) == 85 &&
+            copiedTrap.LevelFor(1) == 82 && copiedTrap.LevelFor(2) == 80, "independent level overrides after saving profiles");
         Check(library.Apply(book) && !library.Apply(library.Load()), "initial apply and unchanged apply");
         string first = File.ReadAllText(store.Output);
         Check(first.Contains("PlayAlertSound 5 150") && first.Contains("UnidentifiedItemTier <= 2") && !File.Exists(backup) &&
@@ -223,13 +299,17 @@ internal static class LootRulesTest
         Rules();
         string root = Path.Combine(Path.GetTempPath(), "Poe2Loot-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        try { Files(root); }
+        try
+        {
+            Presets(Path.Combine(root, "presets"));
+            Files(root);
+        }
         finally
         {
             foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) File.Delete(file);
             foreach (string dir in Directory.GetDirectories(root)) Directory.Delete(dir);
             Directory.Delete(root);
         }
-        Console.WriteLine("PASS  Offline loot rules, profiles, imports, sounds, backups and edit protection.");
+        Console.WriteLine("PASS  Offline loot rules, presets, profiles, imports, sounds, backups and edit protection.");
     }
 }

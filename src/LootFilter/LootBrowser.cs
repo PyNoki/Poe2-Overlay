@@ -340,6 +340,8 @@ internal sealed class LootBrowser : Panel
         if (rule != null && rule.AlwaysShowTier > 0)
             detail = (rule.MinLevel > 1 && !rule.Hidden ? "iLvl " + rule.MinLevel + "+ or " : "Always show ") +
                 "T" + rule.AlwaysShowTier + "+";
+        if (rule != null && rule.RarityLevels != null)
+            detail = rule.AlwaysShowTier > 0 ? "By rarity · T" + rule.AlwaysShowTier + "+" : "iLvl by rarity";
         TextRenderer.DrawText(e.Graphics, detail, Font, new Rectangle(type, box.Top, mode - type, box.Height),
             item.Category == Missing ? LootTheme.Rose : LootTheme.Muted, flags);
         string action = rule == null ? "Base" : rule.CommonTier() > 1 ? "T" + rule.CommonTier() +

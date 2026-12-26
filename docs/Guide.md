@@ -18,7 +18,7 @@ Click the Poe2 Overlay icon above your flasks and choose **Loot filter**. You ca
 1. With the drops visible and your character somewhere safe, open the wheel above the flasks and choose **Pick loot**. You can also use **Pick loot** at the top of the in-game editor. The picker shows a still image of the game area. **PoE2 keeps running.**
 2. Hover over a highlighted name to check the match. Click the label itself to open that item in the editor. If a label is missing, drag a tight box around its full name, including any level or tier. **Rescan** takes a new snapshot. **Esc** or a right-click cancels the pick.
 3. The **On screen** tab groups the recognized drops by item. **View list** opens this tab directly from the picker. Use **Ctrl** or **Shift** to select several items, then edit them together. You can start another scan with **Pick loot**.
-4. Check the name and conditions before applying. A stack selects its currency, a gear label selects its base, and gem levels and waystone tiers have distinct entries. The picker does not infer item level, quantity thresholds or a specific unique from the name. Picking alone leaves your rules unchanged.
+4. Check the name and conditions before applying. A stack selects its currency and a gear label selects its base. For example, **Superior Arcane Raiment** opens **Arcane Raiment**, so edits affect that base at any quality. Gem levels and waystone tiers have distinct entries. The picker does not infer item level, quantity thresholds or a specific unique from the name. Picking alone leaves your rules unchanged.
 
 The picker uses Windows English text recognition locally. It works with visible English names that match the catalog. Hidden labels, icons without names, overlapping text and uncommon fonts can prevent a match. Use **Editor** to search manually or **Paste item** for a copied item. Switching away from the picker or moving the game window cancels the scan. The picker saves no screenshots.
 
@@ -32,12 +32,21 @@ The picker uses Windows English text recognition locally. It works with visible 
 - The first preview of each numbered sound needs internet access to [FilterBlade](https://www.filterblade.xyz/?game=Poe2). Cached previews and custom files play locally. You can apply a filter even if a preview is unavailable.
 - Hold **Ctrl** to select multiple rows or **Shift** for a range. **Select all** targets the current results. Style edits change the chosen setting across the selection. Select only gear or only stackable items to edit their common conditions. Review the count before hiding a group.
 
+### Save and reuse loot presets
+
+1. Select an item and click **Browse all…**. **Colors** offers 20 combinations of text, border, fill and size. **Full styles** adds 8 options that also set the beam, map icon and audio. For example, **Aurora** uses a cyan kite and Alert 3. **Silent** removes the beam, icon and alert and mutes the drop sound.
+2. Choose a style or adjust the settings directly. Each **Text**, **Border** and **Fill** picker offers 16 extra colors to mix and match. Click **+ Save preset**, give it a name and choose **Save**. Uncheck **Include beam, map icon and sound settings** to save just the label. With several items selected, the preset captures the style shown in the preview.
+3. To reuse it, select one or more items and open **Browse all… → My presets**. Click the colored name. This switches the items to **Show** and keeps each item's stack, level, rarity and tier conditions. **Undo** reverses the whole selection. **Apply** writes the changes to the game filter.
+4. Click **Edit** beside a saved preset to rename or delete it. To update its appearance, first prepare the new look on an item. Open **Edit**, check **Replace with the current item's style** and confirm **Replace**. Items styled earlier keep their existing settings until you apply the preset again.
+
+Custom presets are saved locally with your loot profiles and are available in every profile on this PC. Saving a preset leaves the applied game file alone. A custom sound is stored by filename, so keep its MP3 or WAV in the filter folder.
+
 ### Choose rarities and a minimum item level
 
 To show Normal and Magic Storm Daggers from item level 82 **or** any non-unique Storm Dagger from Tier 3, follow these steps.
 
 1. Pick **Storm Dagger** and choose **Show**. Leave the top tier menu at **All tiers**.
-2. Set **Min. ilvl** to **82**. Check **Normal** and **Magic** and uncheck **Rare**. The Rare menu should read **Hide**.
+2. Set **Default ilvl** to **82**. Check **Normal** and **Magic** and uncheck **Rare**. The Rare menu should read **Hide**. Click **↺** beside any custom minimum to follow the default again.
 3. Set **OR show** to **T3+**. Check the preview for **Normal / Magic ilvl 82+ OR T3+**.
 
 | Storm Dagger | Below T3, ilvl 80 | Below T3, ilvl 82 | T3 or higher, any ilvl |
@@ -50,6 +59,8 @@ To show Normal and Magic Storm Daggers from item level 82 **or** any non-unique 
 
 The top tier menu reads **Per rarity** when your cutoffs differ. Choose a cutoff there to set every checked rarity together. Select **Use base** under one rarity to leave it to the base filter apart from any **OR show** exception.
 
+To use separate levels, check the rarities you want and change **ilvl** under each tier menu. For example, set **Default ilvl** to **82**, leave Normal alone, set Magic to **80** and Rare to **85**. The two custom values turn mint green and stay fixed if you change the default. Click **↺** beside a value to restore the default for just that rarity. **OR show** still takes priority over all three levels.
+
 **Show** hides checked items below the minimum even if the underlying filter would show them. Set the minimum to **1** to accept all item levels. Existing Show rules with a minimum pick up this change the next time you apply. **Hide** hides checked rarities at or above the minimum, limited to lower tiers if you set a tier cutoff. Unchecked rarities and lower levels use the base filter in that mode.
 
 Click **Apply & reload** with chat closed. You can also use **Manage → View generated filter** to inspect the rules before applying.
@@ -57,7 +68,7 @@ Click **Apply & reload** with chat closed. You can also use **Manage → View ge
 ### Hide gear below a tier
 
 1. Choose **Pick loot** and click **Refined Trap (Tier 2)**, or search for **Refined Trap** under **Gear**.
-2. Under **Gear rules**, change **All tiers** to **Hide below T3**. This hides matching drops below Tier 3. It uses the [unidentified item tier](https://www.pathofexile.com/item-filter/about) shown on the ground label. Leave **Min. ilvl** at **1** to cover every item level.
+2. Under **Gear rules**, change **All tiers** to **Hide below T3**. This hides matching drops below Tier 3. It uses the [unidentified item tier](https://www.pathofexile.com/item-filter/about) shown on the ground label. Leave **Default ilvl** at **1** and reset any custom levels to cover every item level.
 3. Check the caption under the preview. **T3+ use base** leaves Tier 3 and higher to your base filter, which may hide some of them. To make those drops visible, choose **Show** or a preset like **Divine**. If you already had a Show rule, it stays in effect for T3 and higher. Choose **Hide** with the cutoff set to return higher tiers to the base filter.
 4. Use **Apply** or **Apply & reload** to save. To remove the entire override later, select the item and choose **Use base**.
 

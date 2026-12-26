@@ -260,6 +260,94 @@ internal static class LootEditorTest
         }
     }
 
+    private static Button ButtonNamed(Form window, string text)
+    {
+        return Children(window).OfType<Button>().Single(b => b.Text == text || b.AccessibleName == text);
+    }
+
+    // Exercise the real modal loop offscreen, including Cancel. Propagate
+    // failures after closing the dialog so CI never waits for a click.
+    private static void Dialog(Form parent, string action, Action<Form> check)
+    {
+        Exception failure = null;
+        bool opened = false;
+        parent.BeginInvoke((Action)delegate {
+            var dialog = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Owner == parent);
+            if (dialog == null) return;
+            opened = true;
+            try { check(dialog); }
+            catch (Exception ex) { failure = ex; }
+            finally { if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel; }
+        });
+        ButtonNamed(parent, action).PerformClick();
+        Check(opened, "open " + action);
+        if (failure != null) throw new InvalidOperationException("Preset dialog " + action, failure);
+    }
+
+    private static void Gallery(FilterStore store)
+    {
+        var library = new LootLibrary(store);
+        var work = new Rectangle(-16000, -15000, 1280, 800);
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, false, false);
+            var dagger = form.Catalog.Single(e => e.Key == "Gear:Storm Dagger");
+            var orb = form.Catalog.Single(e => e.Name == "Chaos Orb");
+            form.ShowPicked(dagger, new[] { dagger, orb });
+            int previews = 0;
+            var inspector = Children(form).OfType<LootInspector>().Single();
+            inspector.PreviewRequested += r => { if (r != null) previews++; };
+            Dialog(form, "Browse all…", d => ButtonNamed(d, "Full styles").PerformClick());
+            Check(previews == 0 && !File.Exists(store.StatePath), "browsing alone changes nothing");
+            Dialog(form, "Browse all…", d => ButtonNamed(d, "Aurora").PerformClick());
+            Check(previews == 1 && inspector.CurrentStyle.Sound == 3, "full style previews once");
+            Dialog(form, "+ Save preset", d => {
+                var name = Children(d).OfType<TextBox>().Single();
+                var save = ButtonNamed(d, "Save");
+                name.Text = " Divine ";
+                Check(!save.Enabled, "reserved preset name");
+                name.Text = "  Crafting & maps  ";
+                save.PerformClick();
+            });
+            Check(library.Load().Presets.Single().Name == "Crafting & maps", "save custom preset immediately");
+            Dialog(form, "Browse all…", d => {
+                ButtonNamed(d, "Colors").PerformClick();
+                ButtonNamed(d, "Jade").PerformClick();
+            });
+            Check(previews == 1 && inspector.CurrentStyle.Sound == 3 && inspector.CurrentStyle.Beam == "Cyan",
+                "color-only palette keeps effects without previewing");
+            Dialog(form, "+ Save preset", d => {
+                var name = Children(d).OfType<TextBox>().Single();
+                name.Text = "CRAFTING & MAPS";
+                Check(!ButtonNamed(d, "Save").Enabled, "case-insensitive saved name");
+                name.Text = "Label";
+                Children(d).OfType<CheckBox>().Single(c => c.Visible).Checked = false;
+                ButtonNamed(d, "Save").PerformClick();
+            });
+            Dialog(form, "Browse all…", d => Dialog(d, "Edit Crafting & maps", edit => {
+                Children(edit).OfType<TextBox>().Single().Text = "Reused";
+                ButtonNamed(edit, "Rename").PerformClick();
+            }));
+            var book = library.Load();
+            Check(book.Presets.Single(p => p.Name == "Reused").Style.Icon == "Kite" &&
+                !book.Presets.Single(p => p.Name == "Label").Effects, "rename preserves the saved style");
+            ButtonNamed(form, "Select all").PerformClick();
+            Dialog(form, "Browse all…", d => ButtonNamed(d, "Reused").PerformClick());
+            Check(previews == 2 && form.SaveDraft() && library.Load().Profiles[0].Rules.Values.Count(r =>
+                r.Sound == 3 && r.Icon == "Kite") == 2, "saved style updates two items with one preview");
+            ButtonNamed(form, "Undo").PerformClick();
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules.Count == 1 &&
+                library.Load().Presets.Count == 2 && !File.Exists(store.Output), "one undo leaves presets intact");
+        }
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, false, false);
+            Dialog(form, "Browse all…", d => ButtonNamed(d, "Label").PerformClick());
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules.Values.Single().Icon == "Kite",
+                "saved label-only preset after restart");
+        }
+    }
+
     private static void RarityEdits(FilterStore store)
     {
         var library = new LootLibrary(store);
@@ -307,15 +395,37 @@ internal static class LootEditorTest
             Check(rare.Text == "T4+", "shared cutoff updates included rarities");
             click("Undo");
             Check(rare.Text == "T3+" && common.Text == "Per rarity", "undo restores separate cutoffs");
+            var magicMin = controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Magic minimum item level");
+            var rareMin = controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Rare minimum item level");
+            var reset = controls.OfType<Button>().Single(c => c.AccessibleName == "Reset Rare minimum item level");
+            Check(magicMin.Value == 82 && rareMin.Value == 82 && !reset.Enabled, "levels inherit the default");
+            magicMin.Value = 80;
+            rareMin.Value = 85;
+            level.Value = 83;
+            Check(magicMin.Value == 80 && rareMin.Value == 85 && reset.Enabled, "independent minima");
+            reset.PerformClick();
+            Check(rareMin.Value == 83 && !reset.Enabled, "return one rarity to the default");
+            click("Undo");
+            Check(rareMin.Value == 85 && reset.Enabled, "undo restores an override");
             always.SelectedItem = "T4+";
+            click("Frost");
+            click("Apply");
+            generated = File.ReadAllText(store.Output);
+            Check(LootGearMatchTest.First(generated, dagger.Name, "Magic", 80, 1) == "Show" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Normal", 80, 1) == "Hide" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Rare", 84, 3) == "Hide" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Rare", 80, 4) == "Show",
+                "applying a style keeps independent levels, tier requirements and the OR exception");
             form.ShowPicked(orb, new[] { orb });
-            Check(!rare.Visible && !always.Visible && included.All(c => !c.Visible), "unrelated items have no rarity options");
+            Check(!rare.Visible && !rareMin.Visible && !reset.Visible && !always.Visible &&
+                included.All(c => !c.Visible), "unrelated items have no rarity options");
         }
         using (var form = new LootEditor(store))
         {
             form.Open(work, true, false);
             var controls = Children(form).ToArray();
             Check(controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Rare tier rule").Text == "T3+" &&
+                controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Rare minimum item level").Value == 85 &&
                 controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Always show tier").Text == "T4+" &&
                 controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Magic tier rule").Text == "All tiers",
                 "per-rarity controls survive restart");
@@ -413,6 +523,8 @@ internal static class LootEditorTest
         Directory.CreateDirectory(repeat);
         string rarity = Path.Combine(temp, "rarity");
         Directory.CreateDirectory(rarity);
+        string gallery = Path.Combine(temp, "gallery");
+        Directory.CreateDirectory(gallery);
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
@@ -421,10 +533,11 @@ internal static class LootEditorTest
             TiersAndPreviews(new FilterStore(temp, Path.Combine(temp, "tier.json")));
             RepeatReloads(new FilterStore(repeat, Path.Combine(repeat, "draft.json")));
             RarityEdits(new FilterStore(rarity, Path.Combine(rarity, "draft.json")));
+            Gallery(new FilterStore(gallery, Path.Combine(gallery, "draft.json")));
         }
         finally
         {
-            foreach (string folder in new[] { repeat, rarity, temp })
+            foreach (string folder in new[] { repeat, rarity, gallery, temp })
             {
                 foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
                 Directory.Delete(folder);

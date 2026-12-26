@@ -126,6 +126,55 @@ internal static class LootGearMatchTest
         if (First(priority, name, "Magic", 82, 3) != "Show" || First(priority, name, "Normal", 80, 3) != "Show" ||
             First(priority, name, "Magic", 82, 2) != "Hide" || First(priority, name, "Unique", 83, 5) != "Base")
             throw new InvalidOperationException("Always show must precede Hide without including uniques.");
-        Console.WriteLine("PASS  Gear levels, independent rarity tiers, OR exceptions, unique exclusion and existing rules.");
+        RarityLevels(entries);
+        Console.WriteLine("PASS  Gear levels and tiers by rarity, OR exceptions, unique exclusion and existing rules.");
+    }
+
+    private static void RarityLevels(FilterEntry[] entries)
+    {
+        const string name = "Storm Dagger";
+        var rules = new LootProfile().Rules;
+        var rule = new LootRule { MinLevel = 82 };
+        rules["Gear:" + name] = rule;
+        rule.SetRarityLevel(0, 1);
+        rule.SetRarityLevel(2, 85);
+        rule.MinLevel = 83;
+        foreach (int cutoff in new[] { 0, 2 })
+        {
+            rule.HideBelowTier = cutoff;
+            string generated = LootRules.Generate(entries, rules, "Show\n");
+            foreach (string rarity in new[] { "Normal", "Magic", "Rare", "Unique" })
+            foreach (int level in new[] { 1, 82, 83, 84, 85 })
+            foreach (int tier in new[] { 1, 2, 5 })
+            {
+                int minimum = rarity == "Normal" ? 1 : rarity == "Magic" ? 83 : 85;
+                string expected = rarity == "Unique" ? "Base" : level < minimum || tier < cutoff ? "Hide" : "Show";
+                if (First(generated, name, rarity, level, tier) != expected)
+                    throw new InvalidOperationException("Wrong minimum for " + rarity + " iLvl " + level + " T" + tier);
+            }
+        }
+
+        rule.Rarity = "Rare";
+        string legacy = LootRules.Generate(entries, rules, "Show\n");
+        if (First(legacy, name, "Normal", 1, 3) != "Base" || First(legacy, name, "Magic", 84, 3) != "Base" ||
+            First(legacy, name, "Rare", 84, 3) != "Hide" || First(legacy, name, "Rare", 85, 2) != "Show")
+            throw new InvalidOperationException("A per-rarity minimum changed an existing single-rarity rule's scope.");
+
+        rule.SetRarityTier(0, LootRule.AllTiers);
+        rule.SetRarityLevel(1, 80);
+        rule.AlwaysShowTier = 3;
+        foreach (int magic in new[] { LootRule.UseBase, LootRule.Excluded })
+        foreach (bool hide in new[] { false, true })
+        {
+            rule.SetRarityTier(1, magic);
+            rule.Hidden = hide;
+            string text = LootRules.Generate(entries, rules, "Show\n");
+            if (First(text, name, "Magic", 1, 2) != (hide || magic == LootRule.UseBase ? "Base" : "Hide") ||
+                First(text, name, "Magic", 1, 3) != "Show" || First(text, name, "Rare", 1, 3) != "Show" ||
+                First(text, name, "Rare", 84, 1) != (hide ? "Base" : "Hide") ||
+                First(text, name, "Rare", 85, 1) != "Hide" || First(text, name, "Rare", 85, 2) != (hide ? "Base" : "Show") ||
+                First(text, name, "Normal", 1, 1) != (hide ? "Hide" : "Show") || First(text, name, "Unique", 99, 5) != "Base")
+                throw new InvalidOperationException("An item level changed a tier exception, exclusion or Hide range.");
+        }
     }
 }
