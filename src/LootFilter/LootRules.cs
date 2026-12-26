@@ -11,6 +11,7 @@ internal sealed class LootRule
 {
     public bool Hidden = false, Mute = false, BelowStack = false;
     public int FontSize = 38, Sound = 0, Volume = 150, MinStack = 1, MinLevel = 1;
+    public int HideBelowTier = 0;
     public string TextColor = "#F6F1E4", BorderColor = "#CEAA61", BackgroundColor = "#1F1B28";
     public string Rarity = "Any", Beam = "None", Icon = "None", IconColor = "Yellow", CustomSound = "";
 
@@ -65,6 +66,8 @@ internal static class LootRules
             rule.FontSize < 1 || rule.FontSize > 45 || rule.Sound < 0 || rule.Sound > 16 ||
             rule.Volume < 0 || rule.Volume > 300 || rule.MinLevel < 1 || rule.MinLevel > 100 ||
             rule.MinStack < (rule.BelowStack ? 2 : 1) || rule.MinStack > (key == "Gold" ? 1000000 : 5000) ||
+            (rule.HideBelowTier != 0 && (rule.HideBelowTier < 2 || rule.HideBelowTier > 5 ||
+                !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase))) ||
             !Rarities.Contains(rule.Rarity) || !Hex.IsMatch(rule.TextColor ?? "") ||
             !Hex.IsMatch(rule.BorderColor ?? "") || !Hex.IsMatch(rule.BackgroundColor ?? "") ||
             (rule.Beam != "None" && !Colors.Contains(rule.Beam)) || !Colors.Contains(rule.IconColor) ||
@@ -82,19 +85,31 @@ internal static class LootRules
     private static void WriteRule(StringBuilder text, FilterEntry entry, LootRule rule)
     {
         Validate(entry.Key, rule);
-        if (!entry.Stackable && rule.MinStack != 1 || !entry.Gear && (rule.MinLevel != 1 || rule.Rarity != "Any"))
+        if (!entry.Stackable && rule.MinStack != 1 ||
+            !entry.Gear && (rule.MinLevel != 1 || rule.Rarity != "Any" || rule.HideBelowTier != 0))
             throw new IOException("The conditions do not apply to " + entry.Name + ".");
 
+        // A cutoff always hides the lower tiers. Hide leaves the rest to the
+        // base filter, while Show applies the chosen style to the upper tiers.
+        if (rule.Hidden || rule.HideBelowTier != 0) WriteBlock(text, entry, rule, true);
+        if (!rule.Hidden) WriteBlock(text, entry, rule, false);
+    }
+
+    private static void WriteBlock(StringBuilder text, FilterEntry entry, LootRule rule, bool hidden)
+    {
         // Conditions come solely from the checked catalog. No user-provided
         // key, item name, profile name or file path becomes filter syntax.
-        text.AppendLine(rule.Hidden ? "Hide" : "Show");
+        text.AppendLine(hidden ? "Hide" : "Show");
         foreach (string line in entry.Conditions.Split('\n'))
             text.Append("    ").AppendLine(entry.Gear && line == "Rarity <= Rare" && rule.Rarity != "Any"
                 ? "Rarity " + rule.Rarity : line);
         if (rule.MinLevel > 1) text.AppendLine("    ItemLevel >= " + rule.MinLevel);
         if (rule.MinStack > 1) text.AppendLine((rule.BelowStack ? "    StackSize < " : "    StackSize >= ") + rule.MinStack);
-        if (rule.Hidden || rule.Mute) text.AppendLine("    DisableDropSound");
-        if (!rule.Hidden)
+        if (rule.HideBelowTier != 0)
+            text.AppendLine(hidden ? "    UnidentifiedItemTier <= " + (rule.HideBelowTier - 1) :
+                "    UnidentifiedItemTier >= " + rule.HideBelowTier);
+        if (hidden || rule.Mute) text.AppendLine("    DisableDropSound");
+        if (!hidden)
         {
             text.AppendLine("    SetFontSize " + rule.FontSize);
             text.AppendLine("    SetTextColor " + Rgb(rule.TextColor));

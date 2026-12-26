@@ -20,6 +20,14 @@ internal static class LootScreenReaderTest
 
     internal static void Run()
     {
+        var centered = new Size(1000, 500);
+        var word = new Rectangle(600, 240, 80, 20);
+        Check(VendorOcr.RestorePosition(word, centered, 0) == word &&
+            VendorOcr.RestorePosition(word, centered, 90) == new Rectangle(460, 380, 80, 20) &&
+            VendorOcr.RestorePosition(word, centered, -90) == new Rectangle(460, 100, 80, 20),
+            "restore OCR word locations around the image center in both directions");
+        var first = VendorOcr.RestorePosition(new Rectangle(89, 257, 34, 21), new Size(2093, 902), 9);
+        Check(first.Contains(145, 130), "rotated OCR results point to the actual drop, not an empty patch");
         var orb = new FilterEntry { Name = "Chaos Orb", Key = "Chaos Orb", Stackable = true };
         var greater = new FilterEntry { Name = "Greater Chaos Orb", Key = "Greater Chaos Orb", Stackable = true };
         var entries = new[] { orb, greater };

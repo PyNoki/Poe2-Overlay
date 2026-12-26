@@ -47,14 +47,14 @@ internal static class VendorOcr
             method.GetParameters().Length == 1 &&
             method.GetParameters()[0].ParameterType.Name == "IAsyncOperation`1");
 
-    public static async Task<VendorOcrLine[]> ReadAsync(Bitmap image)
+    public static async Task<VendorOcrLine[]> ReadAsync(Bitmap image, bool restorePosition = false)
     {
         if (image == null)
             throw new ArgumentNullException("image");
 
         try
         {
-            return await RecognizeAsync(image).ConfigureAwait(false);
+            return await RecognizeAsync(image, restorePosition).ConfigureAwait(false);
         }
         catch (COMException error)
         {
@@ -87,7 +87,7 @@ internal static class VendorOcr
         return new InvalidOperationException("Windows text recognition is unavailable on this system.", error);
     }
 
-    private static async Task<VendorOcrLine[]> RecognizeAsync(Bitmap image)
+    private static async Task<VendorOcrLine[]> RecognizeAsync(Bitmap image, bool restorePosition)
     {
         OcrEngine engine = OcrEngine.TryCreateFromLanguage(new Language("en-US"));
         if (engine == null)
@@ -128,7 +128,8 @@ internal static class VendorOcr
                     if (result == null)
                         throw new InvalidOperationException("Windows text recognition returned no result.");
 
-                    return ReadLines(result, (double)image.Width / targetWidth, (double)image.Height / targetHeight);
+                    return ReadLines(result, (double)image.Width / targetWidth, (double)image.Height / targetHeight,
+                        image.Size, restorePosition ? result.TextAngle.GetValueOrDefault() : 0);
                 }
             }
         }
@@ -139,7 +140,20 @@ internal static class VendorOcr
         return (Task<T>)AsTask.MakeGenericMethod(typeof(T)).Invoke(null, new[] { operation });
     }
 
-    private static VendorOcrLine[] ReadLines(OcrResult result, double xScale, double yScale)
+    // Windows reports boxes in its deskewed image. The game itself draws
+    // horizontal captions, so project each word center back before grouping.
+    internal static Rectangle RestorePosition(Rectangle box, Size image, double degrees)
+    {
+        if (degrees == 0) return box;
+        double angle = degrees * (Math.PI / 180);
+        double x = box.X + (box.Width - image.Width) * .5;
+        double y = box.Y + (box.Height - image.Height) * .5;
+        box.Offset((int)Math.Round(x * Math.Cos(angle) - y * Math.Sin(angle) - x),
+            (int)Math.Round(x * Math.Sin(angle) + y * Math.Cos(angle) - y));
+        return box;
+    }
+
+    private static VendorOcrLine[] ReadLines(OcrResult result, double xScale, double yScale, Size image, double degrees)
     {
         var lines = new List<VendorOcrLine>();
         foreach (OcrLine line in result.Lines)
@@ -154,6 +168,7 @@ internal static class VendorOcr
                     (int)Math.Floor(wordBounds.Top * yScale),
                     (int)Math.Ceiling(wordBounds.Right * xScale),
                     (int)Math.Ceiling(wordBounds.Bottom * yScale));
+                box = RestorePosition(box, image, degrees);
                 bounds = bounds.IsEmpty ? box : Rectangle.Union(bounds, box);
                 words.Add(new VendorOcrWord(word.Text, box));
             }

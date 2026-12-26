@@ -328,9 +328,13 @@ internal sealed class LootBrowser : Panel
             detail = (rule.BelowStack ? "Stack < " : "Stack ≥ ") + rule.MinStack.ToString("N0");
         if (rule != null && item.Gear && (rule.MinLevel > 1 || rule.Rarity != "Any"))
             detail = (rule.Rarity == "Any" ? "Gear" : rule.Rarity) + (rule.MinLevel > 1 ? " · iLvl " + rule.MinLevel + "+" : "");
+        if (rule != null && rule.HideBelowTier != 0)
+            detail = "Hide < T" + rule.HideBelowTier + (rule.Rarity != "Any" ? " · " + rule.Rarity : "");
         TextRenderer.DrawText(e.Graphics, detail, Font, new Rectangle(type, box.Top, mode - type, box.Height),
             item.Category == Missing ? LootTheme.Rose : LootTheme.Muted, flags);
-        TextRenderer.DrawText(e.Graphics, rule == null ? "Base" : rule.Hidden ? "Hide" : "Show", Font,
+        string action = rule == null ? "Base" : rule.HideBelowTier != 0 ? "T" + rule.HideBelowTier +
+            (rule.Hidden ? "+ base" : "+ show") : rule.Hidden ? "Hide" : "Show";
+        TextRenderer.DrawText(e.Graphics, action, Font,
             new Rectangle(mode, box.Top, Px(53), box.Height), ink, flags | TextFormatFlags.Right);
     }
 

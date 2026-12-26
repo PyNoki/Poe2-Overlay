@@ -28,14 +28,24 @@ The picker uses Windows English text recognition locally. It works with visible 
 - To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter. Uncut gems and waystones have separate entries by level or tier.
 - Click **Divine**, **Exalted** or **Chaos** to show the selected drops with the corresponding orb's label, beam, map icon and alert. These use supported settings from the selected base filter's style sample, with built-in presets when no sample is available. Your quantity, rarity and level conditions stay in place. **Classic**, **Gold**, **Frost** and **Violet** change only label colors and size. Use **Undo** to reverse a preset.
 - Adjust the text, border, background, label size, beam and minimap icon. Changing appearance or sound switches the item to **Show**. The preview redraws immediately. **Base style sample** uses an example from an exact-name Show rule. The editor cannot simulate every condition, imported file or custom effect. **Inherited** uses a generic example when no suitable sample exists.
-- Choose a numbered alert and volume or **Custom file…** to select an MP3 or WAV directly inside the filter folder. **Mute drop sound** silences the ordinary impact while keeping your alert. See the [game's item filter reference](https://www.pathofexile.com/item-filter/about) for sound IDs and effects.
+- Choose a numbered alert or **Custom file…** for an MP3 or WAV directly inside the filter folder. Changing the alert, adjusting its volume or choosing a currency preset with sound plays up to six seconds. **Play** repeats the preview. **No alert** clears it. **Mute drop sound** silences the ordinary impact while keeping your alert.
+- The first preview of each numbered sound needs internet access to [FilterBlade](https://www.filterblade.xyz/?game=Poe2). Cached previews and custom files play locally. You can apply a filter even if a preview is unavailable.
 - Hold **Ctrl** to select multiple rows or **Shift** for a range. **Select all** targets the current results. Style edits change the chosen setting across the selection. Select only gear or only stackable items to edit their common conditions. Review the count before hiding a group.
+
+### Hide gear below a tier
+
+1. Choose **Pick loot** and click **Refined Trap (Tier 2)**, or search for **Refined Trap** under **Gear**.
+2. Under **Gear rules**, change **All tiers** to **Hide below T3**. This hides matching drops below Tier 3. It uses the [unidentified item tier](https://www.pathofexile.com/item-filter/about) shown on the ground label. **Min. item level** and **Rarity** further limit which items the rule affects. Unique items keep following your base filter.
+3. Check the caption under the preview. **T3+ use base** leaves Tier 3 and higher to your base filter, which may hide some of them. To make those drops visible, choose **Show** or a preset like **Divine**. If you already had a Show rule, it stays in effect for T3 and higher. Choose **Hide** with the cutoff set to return higher tiers to the base filter.
+4. Use **Apply** or **Apply & reload** to save. To remove the entire override later, select the item and choose **Use base**.
 
 ### Save and reload
 
 **Undo** and **Redo** work within the current editing session and profile. **Esc** closes the editor and keeps your draft. **Manage** lets you create, duplicate, rename or remove a profile, inspect the generated text, or open the filter folder. Switching profiles changes the draft. Apply a profile to make it the contents of the shared output file.
 
-With **Poe2 Overlay** already selected, close chat and open the editor from the wheel. **Apply & reload** saves the filter, closes the editor, replaces the clipboard with [`/reloaditemfilter`](https://poe2db.tw/us/Commands) and sends that command once. Keep focus on PoE2 and release other keys. The command reloads whichever filter is selected. Check the game for errors and test on new drops. The notice confirms only that Windows received the input.
+The bottom of the editor shows **Saves to Poe2 Overlay.filter** and the **PoE2 filter** selected in the game. Hover over the filename for its full path or click it to open the folder. If the selection differs, the game reports a load failure or the editor cannot verify the selection, you can still **Apply**. To enable one-click reload, refresh **Options → Game → Item Filter** in PoE2, select **Poe2 Overlay**, then click **Refresh** in the editor.
+
+With **Poe2 Overlay** already selected, close chat and open the editor from the wheel. **Apply & reload** saves the filter, closes the editor, replaces the clipboard with [`/reloaditemfilter`](https://poe2db.tw/us/Commands) and sends that command once. Keep focus on PoE2 and release other keys. Check the game for errors and test on new drops. The notice confirms only that Windows received the input.
 
 If Chat Seller is active, the game is running with higher permissions, or you opened the editor outside the game, use **Apply** and refresh in PoE2 instead. If a reload is interrupted, check chat and press **Esc** to discard any partial command. There is no automatic retry.
 

@@ -50,10 +50,13 @@ internal static class LootScreenReader
         foreach (Rectangle tile in Tiles(frame.Size))
         {
             token.ThrowIfCancellationRequested();
-            int scale = frame.Height < 900 && frame.Width <= 2000 ? 2 : 1;
-            var lines = await ReadAreaAsync(frame, tile, scale).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            hits.AddRange(PlainHits(lines, tile, resolve, scale).Where(h => InTile(h.Bounds, tile, frame.Size)));
+            int maxScale = frame.Height < 900 && frame.Width <= 2000 ? 2 : 1;
+            for (int scale = 1; scale <= maxScale; scale++)
+            {
+                var lines = await ReadAreaAsync(frame, tile, scale).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                hits.AddRange(PlainHits(lines, tile, resolve, scale).Where(h => InTile(h.Bounds, tile, frame.Size)));
+            }
         }
         return Merge(hits);
     }
@@ -153,7 +156,7 @@ internal static class LootScreenReader
     private static async Task<VendorOcrLine[]> ReadAreaAsync(Bitmap frame, Rectangle area, double scale)
     {
         if (scale == 1 && area.Size == frame.Size)
-            return await VendorOcr.ReadAsync(frame).ConfigureAwait(false);
+            return await VendorOcr.ReadAsync(frame, true).ConfigureAwait(false);
         int width = Math.Max(1, (int)Math.Round(area.Width * scale));
         int height = Math.Max(1, (int)Math.Round(area.Height * scale));
         using (var crop = new Bitmap(width, height, PixelFormat.Format24bppRgb))
@@ -164,7 +167,7 @@ internal static class LootScreenReader
                 g.PixelOffsetMode = PixelOffsetMode.Half;
                 g.DrawImage(frame, new Rectangle(0, 0, width, height), area, GraphicsUnit.Pixel);
             }
-            return await VendorOcr.ReadAsync(crop).ConfigureAwait(false);
+            return await VendorOcr.ReadAsync(crop, true).ConfigureAwait(false);
         }
     }
 

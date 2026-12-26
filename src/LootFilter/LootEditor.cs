@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -29,11 +30,18 @@ internal sealed partial class LootEditor : Form
     private readonly ComboBox profiles = LootTheme.Picker(), sources = LootTheme.Picker();
     private readonly Button manage = LootTheme.Button("Manage…");
     private readonly Button refresh = LootTheme.Button("Refresh");
+    private readonly LinkLabel destination = new LinkLabel {
+        Name = "LootDestination", Text = "Saves to " + FilterStore.FileName, UseMnemonic = false,
+        LinkArea = new LinkArea("Saves to ".Length, FilterStore.FileName.Length), TextAlign = ContentAlignment.MiddleLeft,
+        LinkColor = LootTheme.Accent, ActiveLinkColor = LootTheme.Mint, VisitedLinkColor = LootTheme.Accent
+    };
+    private readonly Label gameFilter = LootTheme.Label("", 9, true);
     private readonly Label status = LootTheme.Label("");
     private readonly Label guidance = LootTheme.Label("");
     private readonly Button apply = LootTheme.Button("Apply"), reload = LootTheme.Button("Apply & reload");
     private FilterEntry[] entries;
     private Dictionary<string, LootRule> samples;
+    private LootSelection selection;
     private bool syncing, unsaved, canReload;
     private float scale = 1;
     private Point? drag;
@@ -58,15 +66,19 @@ internal sealed partial class LootEditor : Form
         DoubleBuffered = true;
         ClientSize = new Size(1000, 704);
         Controls.AddRange(new Control[] { title, totals, pick, undo, redo, close, profileLabel, profiles, manage, sourceLabel,
-            sources, refresh, browser, inspector, status, guidance, apply, reload });
-        foreach (Label label in new[] { title, totals, profileLabel, sourceLabel, status, guidance })
+            sources, refresh, browser, inspector, destination, gameFilter, status, guidance, apply, reload });
+        foreach (Label label in new[] { title, totals, profileLabel, sourceLabel, gameFilter, status, guidance })
         {
             label.AutoSize = false;
             label.AutoEllipsis = true;
             label.TextAlign = ContentAlignment.MiddleLeft;
         }
         totals.ForeColor = LootTheme.Accent;
-        guidance.ForeColor = sourceLabel.ForeColor = profileLabel.ForeColor = LootTheme.Muted;
+        destination.ForeColor = sourceLabel.ForeColor = profileLabel.ForeColor = LootTheme.Muted;
+        gameFilter.Name = "GameFilter";
+        guidance.Name = "LootGuidance";
+        destination.LinkClicked += delegate { OpenFilterFolder(); };
+        tips.SetToolTip(destination, store.Output + Environment.NewLine + "Open the filter folder.");
         profiles.Name = "Profiles";
         sources.Name = "BaseFilter";
         profiles.AccessibleName = "Loot profile";
@@ -79,7 +91,7 @@ internal sealed partial class LootEditor : Form
         pick.Click += delegate { if (PickRequested != null && SaveDraft()) PickRequested(); };
         LootTheme.Emphasize(apply, LootTheme.Mint);
         tips.SetToolTip(apply, "Write Poe2 Overlay.filter and keep the editor open. Ctrl+S");
-        tips.SetToolTip(refresh, "Check the game folder for new or updated filters.");
+        tips.SetToolTip(refresh, "Check the available filters and the filter selected in PoE2.");
         tips.SetToolTip(close, "Save your draft and close. Does not apply changes.");
         tips.SetToolTip(undo, "Undo the last edit in this profile (Ctrl+Z).");
         tips.SetToolTip(redo, "Redo an edit (Ctrl+Y).");
@@ -101,7 +113,11 @@ internal sealed partial class LootEditor : Form
         browser.SelectionChanged += Inspect;
         browser.Choose += Choose;
         browser.PasteRequested += delegate { PasteItem(false); };
-        inspector.ApplyEdit += Edit;
+        inspector.ApplyEdit += change => Edit(change);
+        inspector.TierChanged += cutoff => {
+            Edit(r => r.HideBelowTier = cutoff, cutoff != 0);
+            Inspect();
+        };
         draft.Tick += delegate { SaveDraft(false); };
         close.Click += delegate { ExitEditor(false); };
         undo.Click += delegate { Navigate(false); };
@@ -145,7 +161,7 @@ internal sealed partial class LootEditor : Form
             Show();
             browser.RevealSelection();
         }
-        UpdateActions();
+        UpdateActions(true);
         Activate();
     }
 
@@ -183,8 +199,10 @@ internal sealed partial class LootEditor : Form
         inspector.SetBounds(divider, bodyTop, right - divider, footer - bodyTop);
         reload.SetBounds(right - Px(143), footer + Px(17), Px(143), Px(40));
         apply.SetBounds(reload.Left - gap - Px(94), reload.Top, Px(94), reload.Height);
-        status.SetBounds(pad, footer + Px(12), apply.Left - Px(32), Px(24));
-        guidance.SetBounds(pad, footer + Px(36), status.Width, Px(24));
+        destination.SetBounds(pad, footer + Px(6), destination.PreferredWidth + Px(4), Px(21));
+        gameFilter.SetBounds(destination.Right, destination.Top, apply.Left - pad - destination.Right, destination.Height);
+        status.SetBounds(pad, footer + Px(27), apply.Left - Px(32), Px(21));
+        guidance.SetBounds(pad, footer + Px(48), status.Width, Px(21));
         ResumeLayout();
         Invalidate();
     }
@@ -196,17 +214,43 @@ internal sealed partial class LootEditor : Form
         if (Icon != null) e.Graphics.DrawIcon(Icon, new Rectangle(Px(17), Px(13), Px(28), Px(28)));
     }
 
-    private void UpdateActions()
+    private void OpenFilterFolder()
+    {
+        if (!Directory.Exists(store.Root)) { Report("Open PoE2 once to create the filter folder.", true); return; }
+        try { Process.Start(new ProcessStartInfo(store.Root) { UseShellExecute = true }); }
+        catch (Exception ex) { Report(ex.Message, true); }
+    }
+
+    private bool Published { get { return !String.IsNullOrEmpty(book.OutputHash) && File.Exists(store.Output); } }
+
+    // Recheck the actual game setting before each stage of the one-click
+    // command, including the final Enter. The chosen base is independent.
+    internal bool CanReloadSelection()
+    {
+        return canReload && Published && LootSelection.Read(store).CanReload;
+    }
+
+    private void UpdateActions(bool refreshSelection = false)
     {
         undo.Enabled = history.Count > 0;
         redo.Enabled = future.Count > 0;
         int hidden = Profile.Rules.Values.Count(r => r.Hidden);
         totals.Text = (Profile.Rules.Count - hidden) + " shown   ·   " + hidden + " hidden";
-        bool published = !String.IsNullOrEmpty(book.OutputHash) && File.Exists(store.Output);
-        reload.Enabled = canReload && published;
-        string note = !published ? "Click Apply, then choose Poe2 Overlay under Options → Game → Item Filter." :
-            !canReload ? "Reload in PoE2 after applying. Open from the wheel for one-click reload." :
-            "Select Poe2 Overlay in game. Close chat. Reload uses the clipboard and sends /reloaditemfilter.";
+        bool published = Published;
+        if (refreshSelection || selection == null)
+        {
+            selection = LootSelection.Read(store);
+            gameFilter.Text = "·    PoE2 filter    " + selection.DisplayName +
+                (selection.LoadFailed ? "   ·   Load failed" : selection.Known && !selection.IsOutputSelected ? "   ·   Different filter" : "");
+            gameFilter.ForeColor = selection.CanReload ? LootTheme.Mint : LootTheme.Gold;
+            tips.SetToolTip(gameFilter, gameFilter.Text);
+        }
+        reload.Enabled = canReload && published && selection.CanReload;
+        string note = !published ? "Click Apply, then select Poe2 Overlay under Options → Game → Item Filter." :
+            !selection.CanReload ? "Refresh Options → Game → Item Filter, select Poe2 Overlay, then click Refresh here." :
+            !canReload ? "Refresh in PoE2 after applying. Open from the wheel for one-click reload." :
+            "Close chat first. Reload uses the clipboard and sends /reloaditemfilter once.";
+        guidance.ForeColor = selection.CanReload ? LootTheme.Muted : LootTheme.Gold;
         guidance.Text = note;
         tips.SetToolTip(guidance, note);
         tips.SetToolTip(reload, note);
@@ -252,7 +296,7 @@ internal sealed partial class LootEditor : Form
         finally { syncing = false; }
         inspector.SetCurrencyPresets(samples);
         browser.Populate(Profile, entries, keep);
-        UpdateActions();
+        UpdateActions(true);
     }
 
     private void Inspect()
@@ -285,7 +329,7 @@ internal sealed partial class LootEditor : Form
         Inspect();
     }
 
-    private void Edit(Action<LootRule> change)
+    private void Edit(Action<LootRule> change, bool hideNew = false)
     {
         var selected = browser.Selection;
         if (selected.Length == 0 || change != null && selected.Any(e => e.Conditions == "")) return;
@@ -297,7 +341,12 @@ internal sealed partial class LootEditor : Form
             {
                 LootRule rule;
                 if (!Profile.Rules.TryGetValue(item.Key, out rule))
+                {
                     rule = samples.TryGetValue(item.Key, out rule) ? rule.Copy() : new LootRule();
+                    // A new Hide below rule leaves higher tiers to the base.
+                    // Preserve a prior explicit Show style if there is one.
+                    rule.Hidden = hideNew;
+                }
                 change(rule);
                 Profile.Rules[item.Key] = rule;
             }
@@ -366,12 +415,18 @@ internal sealed partial class LootEditor : Form
         {
             bool changed = library.Apply(book);
             unsaved = false;
-            UpdateActions();
+            UpdateActions(true);
+            if (sendCommand && !reload.Enabled)
+            {
+                Report("Saved Poe2 Overlay.filter. Reload stopped because the game selection could not be verified.", true);
+                return;
+            }
             Report(changed ? "Applied to Poe2 Overlay.filter. Your base file is unchanged." :
                 "Poe2 Overlay.filter already matches this profile.");
         }
         catch (Exception ex)
         {
+            UpdateActions(true);
             Report(ex.Message, true);
             if (unsaved)
             {

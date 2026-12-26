@@ -59,7 +59,9 @@ internal static class LootRulesTest
         rules["Gear:Heavy Belt"] = new LootRule { Hidden = true };
         text = LootRules.Generate(entries, rules, "").Replace("\r", "");
         Check(text.Contains("Hide\n    BaseType == \"Heavy Belt\"\n    Rarity <= Rare") &&
-            text.EndsWith("\nShow\n", StringComparison.Ordinal), "standalone allows unmatched items and protects uniques");
+            !text.Contains("UnidentifiedItemTier") && text.EndsWith("\nShow\n", StringComparison.Ordinal),
+            "standalone allows unmatched items and protects uniques without a cutoff");
+        GearTiers(entries);
         foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
             new LootRule { MinStack = 2 }, new LootRule { MinLevel = 101 }, new LootRule { BelowStack = true },
             new LootRule { Sound = 17 }, new LootRule { Volume = 301 }, new LootRule { Beam = "Red\nHide" },
@@ -76,6 +78,38 @@ internal static class LootRulesTest
             Check(!LootRules.SoundName(bad), "unsafe custom sound");
     }
 
+    private static void GearTiers(FilterEntry[] entries)
+    {
+        var rules = new LootProfile().Rules;
+        var trap = new LootRule { Hidden = true, HideBelowTier = 3, MinLevel = 82, Beam = "Blue", Sound = 8 };
+        rules["Gear:Refined Trap"] = trap;
+        var hidden = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
+        Check(hidden.EndsWith("Hide\n    BaseType == \"Refined Trap\"\n    Rarity <= Rare\n    ItemLevel >= 82\n" +
+            "    UnidentifiedItemTier <= 2\n    DisableDropSound\n\n" + LootRules.Boundary + "\n" + BaseText,
+            StringComparison.Ordinal), "hide below T3 protects uniques and leaves T3+ to the base filter");
+
+        trap.Hidden = false;
+        trap.Rarity = "Rare";
+        const string constraints = "\n    BaseType == \"Refined Trap\"\n    Rarity Rare\n    ItemLevel >= 82\n";
+        foreach (int tier in new[] { 2, 3, 4, 5 })
+        {
+            trap.HideBelowTier = tier;
+            var text = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
+            Check(text.Contains("Hide" + constraints + "    UnidentifiedItemTier <= " + (tier - 1) +
+                "\n    DisableDropSound\n\nShow" + constraints + "    UnidentifiedItemTier >= " + tier +
+                "\n    SetFontSize 38\n") && text.Contains("PlayEffect Blue\n    PlayAlertSound 8 150\n\n" +
+                LootRules.Boundary), "complementary gear tiers and upper-tier style at T" + tier);
+        }
+        foreach (int invalid in new[] { -1, 1, 6 })
+        {
+            trap.HideBelowTier = invalid;
+            Reject(() => LootRules.Generate(entries, rules, ""), "invalid gear cutoff " + invalid);
+        }
+        rules.Clear();
+        rules["Divine Orb"] = new LootRule { HideBelowTier = 3 };
+        Reject(() => LootRules.Generate(entries, rules, ""), "a gear cutoff on currency");
+    }
+
     private static void Files(string root)
     {
         var store = new FilterStore(root, Path.Combine(root, "drafts.json"));
@@ -90,18 +124,22 @@ internal static class LootRulesTest
         Check(profile.Source == "local:Shop Desk" && !File.Exists(store.StatePath) && !File.Exists(store.Output),
             "active base without writes");
         profile.Rules["Divine Orb"] = new LootRule { Sound = 4 };
+        profile.Rules["Gear:Refined Trap"] = new LootRule { Hidden = true };
         var copy = profile.Copy();
         copy.Name = "Maps";
         copy.Rules["Divine Orb"].Sound = 5;
+        copy.Rules["Gear:Refined Trap"].HideBelowTier = 3;
         book.Profiles.Add(copy);
         book.Selected = 1;
         library.Save(book);
         book = library.Load();
         Check(book.Profiles.Count == 2 && book.Selected == 1 && book.Profiles[0].Rules["divine orb"].Sound == 4 &&
             !File.Exists(store.Output), "drafts, deep copy and selection");
+        Check(book.Profiles[0].Rules["Gear:Refined Trap"].HideBelowTier == 0 &&
+            book.Profiles[1].Rules["Gear:Refined Trap"].HideBelowTier == 3, "each profile keeps its own gear cutoff");
         Check(library.Apply(book) && !library.Apply(library.Load()), "initial apply and unchanged apply");
         string first = File.ReadAllText(store.Output);
-        Check(first.Contains("PlayAlertSound 5 150") && !File.Exists(backup) &&
+        Check(first.Contains("PlayAlertSound 5 150") && first.Contains("UnidentifiedItemTier <= 2") && !File.Exists(backup) &&
             !store.Sources().Any(s => s.Path == store.Output), "selected profile only and output excluded");
         book.Selected = 0;
         Check(library.Apply(book) && File.ReadAllText(backup) == first, "atomic version backup");

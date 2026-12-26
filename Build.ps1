@@ -15,6 +15,7 @@ $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $runtimeFacade = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll'
 $metadata = Join-Path $env:WINDIR 'System32\WinMetadata'
 $references = @('System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Xml.dll', 'System.Web.Extensions.dll',
+    (Join-Path $framework 'WPF\WindowsBase.dll'), (Join-Path $framework 'WPF\PresentationCore.dll'),
     'System.Net.Http.dll', (Join-Path $framework 'System.Runtime.WindowsRuntime.dll'), $runtimeFacade)
 foreach ($namespace in @('Foundation', 'Globalization', 'Graphics', 'Media', 'Storage')) {
     $references += Join-Path $metadata "Windows.$namespace.winmd"
@@ -55,7 +56,8 @@ try {
             $options += '/define:LOOT_FILTER'
             $sources += 'src\LootFilter\FilterBases.cs', 'src\LootFilter\FilterEngine.cs', 'src\LootFilter\FilterJackpot.cs',
                 'Tests\LootRulesTest.cs', 'Tests\LootEditorTest.cs', 'Tests\LootReloadTest.cs', 'Tests\LootSamplesTest.cs',
-                'Tests\LootLabelMatchTest.cs', 'Tests\LootScreenReaderTest.cs'
+                'Tests\LootLabelMatchTest.cs', 'Tests\LootScreenReaderTest.cs', 'Tests\LootSelectionTest.cs',
+                'Tests\LootAlertFilesTest.cs'
         }
     } else {
         if (!$Output) { $Output = 'Poe2Overlay.exe' }

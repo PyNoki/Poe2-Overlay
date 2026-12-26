@@ -16,7 +16,9 @@ Click the icon above your flasks and choose **[Loot filter](docs/Guide.md#loot-f
 
 To edit a visible drop, choose **[Pick loot](docs/Guide.md#pick-loot-from-the-screen)** on the wheel. Click a highlighted label to open that item, then try **Divine**, **Exalted** or **Chaos** to copy the orb's style and alert. **On screen** lists the other recognized items from the same snapshot. The game keeps running while you pick.
 
-For later edits, open the wheel with chat closed. **Apply & reload** writes the file, returns to PoE2 and uses the clipboard to send `/reloaditemfilter` once. This reloads the currently selected filter. **Apply** alone leaves chat and the clipboard untouched.
+To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. Changing the alert or volume plays a short preview. Click **Play** to hear it again.
+
+The editor shows both the file it saves and the filter selected in PoE2. If they differ, select **Poe2 Overlay** in the game, then click **Refresh** in the editor. With chat closed, use **Apply & reload** from the wheel to write the file, return to PoE2 and send `/reloaditemfilter` once using the clipboard. **Apply** alone leaves chat and the clipboard untouched.
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
 
@@ -83,7 +85,8 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 
 ## Data and controls
 
-- The loot editor works offline. It reads local filters, cached PoE2 subscriptions and the name of the selected filter. Drafts live in `%LOCALAPPDATA%\Poe2Overlay\loot-editor.json`. Applying a profile writes `Poe2 Overlay.filter` in your PoE2 filter folder and keeps the previous version as a backup. The editor never edits the game configuration or the source filter.
+- Editing and applying loot filters work offline. The editor reads local filters, cached PoE2 subscriptions and the game's selected and last successfully loaded filters. Drafts live in `%LOCALAPPDATA%\Poe2Overlay\loot-editor.json`. Applying a profile writes `Poe2 Overlay.filter` in your PoE2 filter folder and keeps the previous version as a backup. The editor never edits the game configuration or the source filter.
+- Numbered alert previews download from [FilterBlade](https://www.filterblade.xyz/?game=Poe2) on first use and are cached in `%LOCALAPPDATA%\Poe2Overlay\AlertPreviews`. The request identifies the alert number. Your filter, item names and custom sound files stay on your PC.
 - **Pick loot** reads the visible PoE2 window once per request with Windows English OCR. It keeps the image in memory only for the selection and recognition work. Only matching catalog entries remain in the editor. Picking an item sends no clicks or keystrokes to PoE2.
 - Screen captures are processed locally. Tracking covers the first two buff rows by default and can be turned off under **Infusions**. Rage and Glory checks use small areas of the lower HUD only when enabled. Glory calibration saves a grid of average colours in your settings.
 - While PoE2 has focus, the overlay can intercept the selected function keys and Chat Seller shortcuts. Pausing a rotation releases the paste and send key while keeping the resume shortcut available. The scan backup checks the selected scan key, modifiers and, during Ritual verification, Ctrl+C. The overlay never records typed text. It compares Windows elevation for the verified game and overlay to diagnose input failures.

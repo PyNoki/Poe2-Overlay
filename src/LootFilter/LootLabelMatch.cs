@@ -14,6 +14,9 @@ internal static class LootLabelMatch
     private static readonly Regex Rank = new Regex(
         @"\A([^0-9()]+?)(?:\(\s*)?(Level|Tier)\s*([1-9][0-9]?)\s*\)?\z", IgnoreCase);
     private static readonly Regex Separators = new Regex(@"[\s'’‘\p{Pd}\p{Mn},()]");
+    // Socket indicators sit outside the name. Windows often appends them as
+    // Unicode bullet characters, especially after a closing tier parenthesis.
+    private static readonly char[] Sockets = { ' ', '\t', '•', '·', '▪', '■', '●', '◦', '□', '○', '◼', '▫' };
 
     private static string Key(string name)
     {
@@ -43,7 +46,7 @@ internal static class LootLabelMatch
     {
         if (String.IsNullOrWhiteSpace(text) || text.Length > 180 || text.Contains("\n") || text.Contains("\r"))
             return null;
-        string name = text.Trim();
+        string name = text.Trim().TrimEnd(Sockets);
         if (Gold.IsMatch(name)) name = "Gold";
         var stack = Stack.Match(name);
         if (stack.Success) name = name.Substring(stack.Length);

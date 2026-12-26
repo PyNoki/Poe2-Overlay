@@ -27,6 +27,10 @@ internal static class LootLabelMatchTest
         match("1,540 Gold", "Gold");
         match("1 234 567 Gold", "Gold");
         match("Freebooter Cap (Tier 4)", "Gear:Freebooter Cap");
+        match("REFINED TRAP (TIER 2) •", "Gear:Refined Trap");
+        match("Refined Trap ( Tier 2 ) ▪ ▪", "Gear:Refined Trap");
+        match("Gelid Staff ■", "Gear:Gelid Staff");
+        match("Diluted Liquid Guilt", "Diluted Liquid Guilt");
         match("Two–Stone Ring ( tier 1 )", "Gear:Two-Stone Ring");
         match("Heavy Belt", "Gear:Heavy Belt");
         match("Heavy Belt Tier 5", "Gear:Heavy Belt");
@@ -41,7 +45,8 @@ internal static class LootLabelMatchTest
             "Uncut Skill Gem", "Uncut Skill Gem (Level I8)", "Uncut Skill Gem (Level 1 8)",
             "Uncut Support Gem (Level 18)", "2x Uncut Skill Gem (Level 18)", "Freebooter Cap (Tier 6)",
             "Fine Heavy Belt of Thorns", "Headhunter", "Heavy Belt (Level 4)", "Waystone", "Waystone (Tier 17)",
-            "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)" })
+            "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)", "Hourglass Hideout",
+            "Refined Trap (Tier 2) • Chaos Orb", "Refined Trap (Tier 9) •", "Refined • Trap" })
             Check(resolve(bad) == null, "unexpected match for " + bad);
 
         // Every exact entry must round-trip, including source-specific entries.

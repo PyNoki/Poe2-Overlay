@@ -10,6 +10,8 @@ internal sealed class LootInspector : UserControl
 {
     internal static readonly Size MinimumLogicalSize = new Size(366, 340);
     internal event Action<Action<LootRule>> ApplyEdit;
+    internal event Action<int> TierChanged;
+    internal event Action<LootRule> PreviewRequested;
 
     private readonly string root;
     private readonly Panel page = new Panel { Dock = DockStyle.Top };
@@ -27,11 +29,13 @@ internal sealed class LootInspector : UserControl
     private readonly Label audio = LootTheme.Label("Alert sound", 10, true);
     private readonly CheckBox mute = new CheckBox { Text = "Mute drop sound", AutoSize = true };
     private readonly ComboBox sound = LootTheme.Picker();
+    private readonly Button replay = LootTheme.Button("Play");
     private readonly Label volumeLabel = LootTheme.Label("Volume");
     private readonly NumericUpDown volume = Number("Alert volume", 0, 300);
     private readonly Label conditions = LootTheme.Label("Conditions", 10, true);
     private readonly Label rarityLabel = LootTheme.Label("Rarity");
     private readonly ComboBox rarity = LootTheme.Picker();
+    private readonly ComboBox tier = LootTheme.Picker();
     private readonly ComboBox threshold = LootTheme.Picker();
     private readonly Label minimumLabel = LootTheme.Label("");
     private readonly NumericUpDown minimum = Number("Minimum stack", 1, 5000);
@@ -45,7 +49,7 @@ internal sealed class LootInspector : UserControl
     internal bool Picking
     {
         get { return beam.DroppedDown || icon.DroppedDown || iconColor.DroppedDown ||
-            sound.DroppedDown || rarity.DroppedDown || threshold.DroppedDown; }
+            sound.DroppedDown || rarity.DroppedDown || threshold.DroppedDown || tier.DroppedDown; }
     }
 
     internal LootInspector(string filterRoot)
@@ -57,8 +61,8 @@ internal sealed class LootInspector : UserControl
         BackColor = LootTheme.Panel;
         ForeColor = LootTheme.Text;
         page.Controls.AddRange(new Control[] { preview, appearance, styleHint, sizeLabel, fontSize, beamLabel,
-            beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, volumeLabel, volume, conditions,
-            rarityLabel, rarity, threshold, minimumLabel, minimum });
+            beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, replay, volumeLabel, volume, conditions,
+            tier, rarityLabel, rarity, threshold, minimumLabel, minimum });
         int order = currencies.Length + presets.Length + swatches.Length;
         foreach (Control control in page.Controls)
         {
@@ -77,7 +81,9 @@ internal sealed class LootInspector : UserControl
             button.Click += delegate
             {
                 var style = (LootRule)button.Tag;
-                if (style != null) Edit(r => ApplyPreset(r, style, true));
+                if (style == null) return;
+                Edit(r => ApplyPreset(r, style, true));
+                PreviewSound();
             };
             page.Controls.Add(button);
         }
@@ -102,6 +108,10 @@ internal sealed class LootInspector : UserControl
         for (int i = 1; i <= 16; i++) sound.Items.Add("Alert " + i);
         sound.Items.Add("Custom file…");
         sound.SelectedIndexChanged += ChangeSound;
+        replay.Name = "ReplayAlert";
+        replay.ForeColor = LootTheme.Mint;
+        replay.Click += delegate { PreviewSound(); };
+        tips.SetToolTip(replay, "Replay this alert at the selected volume. Numbered previews come from FilterBlade.");
         mute.CheckedChanged += delegate
         {
             bool muted = mute.Checked;
@@ -109,13 +119,23 @@ internal sealed class LootInspector : UserControl
         };
         volume.ValueChanged += delegate
         {
+            if (syncing) return;
             int level = (int)volume.Value;
             Edit(r => r.Volume = level);
+            PreviewSound();
         };
         tips.SetToolTip(mute, "Mute the normal item drop sound. The selected alert can still play.");
         tips.SetToolTip(volume, "Alert volume from 0 to 300.");
         Options(rarity, "Gear rarity", new[] { "Any", "Normal", "Magic", "Rare" }, (r, value) => r.Rarity = value);
         tips.SetToolTip(rarity, "Any matches normal, magic and rare gear. Unique items are excluded.");
+        tier.AccessibleName = "Gear tier rule";
+        tier.Items.AddRange(new[] { "All tiers", "Hide below T2", "Hide below T3", "Hide below T4", "Hide below T5" });
+        tips.SetToolTip(tier, "Hide lower unidentified tiers. Higher tiers follow your base unless you choose Show or a preset.");
+        tier.SelectedIndexChanged += delegate
+        {
+            if (syncing || tier.SelectedIndex < 0 || item == null || !item.Gear || TierChanged == null) return;
+            TierChanged(tier.SelectedIndex == 0 ? 0 : tier.SelectedIndex + 1);
+        };
         threshold.AccessibleName = "Stack comparison";
         threshold.Items.AddRange(new[] { "At least", "Below" });
         threshold.SelectedIndexChanged += delegate
@@ -139,9 +159,14 @@ internal sealed class LootInspector : UserControl
         };
         page.Paint += delegate(object sender, PaintEventArgs e)
         {
+            if (item == null) return;
+            bool hasConditions = item.Gear || item.Stackable;
             using (var line = new Pen(LootTheme.Edge))
-                foreach (int y in new[] { 357, 442 })
-                    e.Graphics.DrawLine(line, Px(14), Px(y), page.Width - Px(14), Px(y));
+            {
+                if (hasConditions) e.Graphics.DrawLine(line, Px(14), Px(220), page.Width - Px(14), Px(220));
+                int y = Px(hasConditions ? 437 : 357);
+                e.Graphics.DrawLine(line, Px(14), y, page.Width - Px(14), y);
+            }
         };
         page.Resize += delegate { Arrange(); };
         Controls.Add(page);
@@ -272,6 +297,7 @@ internal sealed class LootInspector : UserControl
         syncing = true;
         try
         {
+            if (entry != item && PreviewRequested != null) PreviewRequested(null);
             item = entry;
             count = selectionCount;
             current = rule == null ? new LootRule() : rule.Copy();
@@ -279,7 +305,7 @@ internal sealed class LootInspector : UserControl
             preview.UpdateSample(item, current, rule == null, count, baseSample);
             foreach (Control control in page.Controls)
                 if (control != preview && control != rarity && control != rarityLabel && control != minimum &&
-                    control != minimumLabel && control != threshold) control.Visible = item != null;
+                    control != minimumLabel && control != threshold && control != tier) control.Visible = item != null;
             styleHint.Text = rule == null || baseSample ? "Edits switch to Show" : rule.Hidden ? "Style edits switch to Show" : "";
             ShowColor(swatches[0], current.TextColor);
             ShowColor(swatches[1], current.BorderColor);
@@ -296,10 +322,13 @@ internal sealed class LootInspector : UserControl
             tips.SetToolTip(sound, custom ? current.CustomSound : "Choose a game alert or a local MP3 or WAV file.");
             volume.Value = current.Volume;
             volume.Enabled = item != null && (custom || current.Sound > 0);
+            replay.Enabled = volume.Enabled && current.Volume > 0;
             mute.Checked = current.Mute;
             rarityLabel.Visible = gear || stack;
             rarityLabel.Text = gear ? "Rarity" : "Stack";
             rarity.Visible = gear;
+            tier.Visible = gear;
+            tier.SelectedIndex = current.HideBelowTier == 0 ? 0 : current.HideBelowTier - 1;
             rarity.SelectedItem = current.Rarity;
             threshold.Visible = stack;
             threshold.SelectedIndex = current.BelowStack ? 1 : 0;
@@ -308,8 +337,10 @@ internal sealed class LootInspector : UserControl
             minimum.Minimum = stack && current.BelowStack ? 2 : 1;
             minimum.Maximum = gear ? 100 : stack && item.Key == "Gold" ? 1000000 : 5000;
             minimum.Value = gear ? current.MinLevel : Math.Min(minimum.Maximum, current.MinStack);
-            conditions.Text = gear ? "Gear conditions" : stack ? "Stack condition" : "";
+            conditions.Visible = gear || stack;
+            conditions.Text = gear ? "Gear rules" : "Stack condition";
             Arrange();
+            page.Invalidate();
         }
         finally { syncing = false; }
     }
@@ -327,6 +358,12 @@ internal sealed class LootInspector : UserControl
         change(next);
         Inspect(item, next, count);
         if (ApplyEdit != null) ApplyEdit(change);
+    }
+
+    private void PreviewSound()
+    {
+        if (!syncing && item != null && PreviewRequested != null)
+            PreviewRequested(replay.Enabled ? current.Copy() : null);
     }
 
     private void ChangeSound(object sender, EventArgs args)
@@ -355,6 +392,7 @@ internal sealed class LootInspector : UserControl
             }
         }
         Edit(r => { r.Sound = selected == 17 ? 0 : selected; r.CustomSound = name; });
+        PreviewSound();
     }
 
     private int Px(float units) { return (int)Math.Round(units * scale); }
@@ -399,35 +437,39 @@ internal sealed class LootInspector : UserControl
         if (width < 280) return;
         page.SuspendLayout();
         Place(preview, left, 14, width, 124);
-        Place(appearance, left, 148, 110);
-        Place(styleHint, left + 110, 148, width - 110);
-        float cell = (width + 7) / 3;
-        for (int i = 0; i < currencies.Length; i++) Place(currencies[i], left + i * cell, 182, cell - 7);
-        cell = (width + 7) / 4;
-        for (int i = 0; i < presets.Length; i++) Place(presets[i], left + i * cell, 219, cell - 7);
-        cell = (width - 91) / 3;
-        for (int i = 0; i < swatches.Length; i++) Place(swatches[i], left + i * cell, 256, cell - 7);
-        Place(sizeLabel, right - 88, 256, 32);
-        Place(fontSize, right - 55, 256, 55);
-        cell = (width - 139) / 2;
-        Place(beamLabel, left, 294, cell - 9, 20);
-        Place(iconLabel, left + cell, 294, 139, 20);
-        Place(colorLabel, left + cell + 148, 294, cell - 9, 20);
-        Place(beam, left, 315, cell - 9);
-        Place(icon, left + cell, 315, 139);
-        Place(iconColor, left + cell + 148, 315, cell - 9);
-        Place(audio, left, 367, 145);
-        Place(mute, right - mute.PreferredSize.Width / scale, 367, mute.PreferredSize.Width / scale);
-        Place(sound, left, 398, width - 138);
-        Place(volumeLabel, right - 125, 398, 58);
-        Place(volume, right - 67, 398, 67);
-        Place(conditions, left, 451, width);
-        Place(rarityLabel, left, 482, 48);
-        Place(rarity, left + 48, 482, width - 222);
-        Place(threshold, left + 48, 482, width - 222);
+        Place(conditions, left, 145, width / 2);
+        Place(tier, right - width / 2, 145, width / 2);
+        Place(rarityLabel, left, 180, 48);
+        Place(rarity, left + 48, 180, width - 222);
+        Place(threshold, left + 48, 180, width - 222);
         float numberWidth = item != null && item.Stackable ? 92 : 67;
-        Place(minimumLabel, right - 162, 482, 162 - numberWidth);
-        Place(minimum, right - numberWidth, 482, numberWidth);
+        Place(minimumLabel, right - 162, 180, 162 - numberWidth);
+        Place(minimum, right - numberWidth, 180, numberWidth);
+
+        int offset = item != null && (item.Gear || item.Stackable) ? 80 : 0;
+        Place(appearance, left, 148 + offset, 110);
+        Place(styleHint, left + 110, 148 + offset, width - 110);
+        float cell = (width + 7) / 3;
+        for (int i = 0; i < currencies.Length; i++) Place(currencies[i], left + i * cell, 182 + offset, cell - 7);
+        cell = (width + 7) / 4;
+        for (int i = 0; i < presets.Length; i++) Place(presets[i], left + i * cell, 219 + offset, cell - 7);
+        cell = (width - 91) / 3;
+        for (int i = 0; i < swatches.Length; i++) Place(swatches[i], left + i * cell, 256 + offset, cell - 7);
+        Place(sizeLabel, right - 88, 256 + offset, 32);
+        Place(fontSize, right - 55, 256 + offset, 55);
+        cell = (width - 139) / 2;
+        Place(beamLabel, left, 294 + offset, cell - 9, 20);
+        Place(iconLabel, left + cell, 294 + offset, 139, 20);
+        Place(colorLabel, left + cell + 148, 294 + offset, cell - 9, 20);
+        Place(beam, left, 315 + offset, cell - 9);
+        Place(icon, left + cell, 315 + offset, 139);
+        Place(iconColor, left + cell + 148, 315 + offset, cell - 9);
+        Place(audio, left, 367 + offset, 100);
+        Place(replay, left + 102, 367 + offset, 60, 25);
+        Place(mute, right - mute.PreferredSize.Width / scale, 367 + offset, mute.PreferredSize.Width / scale);
+        Place(sound, left, 400 + offset, width - 138);
+        Place(volumeLabel, right - 125, 400 + offset, 58);
+        Place(volume, right - 67, 400 + offset, 67);
         page.ResumeLayout();
     }
 
@@ -465,6 +507,9 @@ internal sealed class LootInspector : UserControl
                 (item.Stackable && quantity > 1 ? quantity.ToString("N0") + "× " : "") + item.Name;
             status = baseSample ? "Base style sample" : inherited ? "Inherited  ·  sample style" :
                 rule.Hidden ? "Hidden  ·  style preview" : "Shown";
+            if (item != null && item.Gear && rule.HideBelowTier > 0)
+                status = "Hide below T" + rule.HideBelowTier + "  ·  T" + rule.HideBelowTier +
+                    (rule.Hidden ? "+ use base" : "+ shown");
             selection = count > 1 ? count.ToString("N0") + " selected" : "";
             indicator = inherited || baseSample ? LootTheme.Accent : rule.Hidden ? LootTheme.Gold : LootTheme.Mint;
             AccessibleName = style == null ? name : name + ", " + status;

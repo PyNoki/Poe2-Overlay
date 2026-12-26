@@ -27,7 +27,10 @@ internal static class LootEditorTest
         const string original = "Show\n    BaseType == \"Divine Orb\"\n    SetTextColor 100 160 200\n    SetFontSize 12\n" +
             "    PlayAlertSound 5 90\n    PlayEffect Cyan\n    MinimapIcon 1 Blue Diamond\n\nShow\n";
         File.WriteAllText(source, original);
-        File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"), "item_filter=Original");
+        string config = Path.Combine(store.Root, "poe2_production_Config.ini");
+        const string otherFilter = "item_filter=Original";
+        const string ownFilter = "item_filter=Poe2 Overlay.filter\nitem_filter_loaded_successfully=Poe2 Overlay.filter";
+        File.WriteAllText(config, otherFilter);
         var library = new LootLibrary(store);
         var work = new Rectangle(-16000, -15000, 1280, 720);
         using (var form = new LootEditor(store))
@@ -39,12 +42,20 @@ internal static class LootEditorTest
             var inspector = controls.OfType<LootInspector>().Single();
             var search = (TextBox)form.Controls.Find("FindLoot", true).Single();
             var reload = (Button)form.Controls.Find("ReloadLoot", true).Single();
+            var apply = (Button)form.Controls.Find("ApplyLoot", true).Single();
+            var destination = (LinkLabel)form.Controls.Find("LootDestination", true).Single();
+            var selected = (Label)form.Controls.Find("GameFilter", true).Single();
+            var guidance = (Label)form.Controls.Find("LootGuidance", true).Single();
             Action<string> click = text => controls.OfType<Button>().Single(b => b.Text == text).PerformClick();
             var sound = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Alert sound");
             Check(form.ClientRectangle.Contains(inspector.Bounds) && !browser.Bounds.IntersectsWith(inspector.Bounds) &&
                 work.Contains(form.Bounds), "the list and inspector should fit beside one another");
             Check(!reload.Enabled && !File.Exists(store.StatePath) && !File.Exists(store.Output) &&
                 list.Items.Count > 1500 && browser.Selection.Single().Name == "Divine Orb", "opening should be read-only");
+            Check(destination.Text.Contains(FilterStore.FileName) && selected.Text.Contains("Original (local)") &&
+                guidance.Text.Contains("Item Filter") && destination.Right <= selected.Left && selected.Right < apply.Left &&
+                browser.Bottom <= destination.Top && guidance.Bottom <= form.ClientRectangle.Bottom,
+                "distinct output, game selection and setup directions in the footer");
             Check(controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Label size").Value == 12,
                 "display small inherited label sizes accurately");
             sound.SelectedIndex = 11;
@@ -96,7 +107,26 @@ internal static class LootEditorTest
             bool command = false;
             form.LeaveEditor += send => command = send;
             form.Open(work, true, true);
-            Check(reload.Enabled, "reload after initial publish");
+            Check(!reload.Enabled && apply.Enabled && !form.CanReloadSelection() && selected.Text.Contains("Original") &&
+                File.ReadAllText(config) == otherFilter, "the source filter is selected in game, not our generated output");
+            File.WriteAllText(config, "item_filter=Poe2 Overlay\nitem_filter_loaded_successfully=None");
+            click("Refresh");
+            Check(!reload.Enabled && apply.Enabled && selected.Text.Contains("Load failed"), "failed load disables reload");
+            File.WriteAllText(config, "");
+            form.Open(work, true, true);
+            Check(!reload.Enabled && apply.Enabled && selected.Text.Contains("Unknown"), "unknown game selection");
+            File.WriteAllText(config, ownFilter);
+            click("Refresh");
+            Check(reload.Enabled && selected.Text.Contains("Poe2 Overlay") && form.CanReloadSelection(),
+                "refresh recognizes that the output is selected and loaded");
+            File.WriteAllText(config, otherFilter);
+            Check(!form.CanReloadSelection(), "a selection change stops the command even before refreshing the UI");
+            reload.PerformClick();
+            Check(!command && !reload.Enabled && form.Visible && selected.Text.Contains("Original") && apply.Enabled,
+                "stale reload click keeps the editor open and sends nothing");
+            File.WriteAllText(config, ownFilter);
+            form.Open(work, true, true);
+            Check(reload.Enabled, "reopening the editor checks the current selection");
             // This tests the request only. The editor has no access to the game or keyboard.
             reload.PerformClick();
             Check(command, "reload requested");
@@ -116,6 +146,7 @@ internal static class LootEditorTest
 
     private static void ScreenEdits(FilterStore store)
     {
+        File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"), "item_filter=Original");
         var work = new Rectangle(-16000, -15000, 1280, 720);
         var original = File.ReadAllText(store.Output);
         using (var form = new LootEditor(store))
@@ -176,6 +207,57 @@ internal static class LootEditorTest
         Check(File.ReadAllText(store.Output) == original, "screen picks and presets leave the applied file alone");
     }
 
+    private static void TiersAndPreviews(FilterStore store)
+    {
+        using (var form = new LootEditor(store))
+        {
+            form.Open(new Rectangle(-16000, -15000, 1280, 720), true, false);
+            var controls = Children(form).ToArray();
+            var inspector = controls.OfType<LootInspector>().Single();
+            var tier = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear tier rule");
+            var sound = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Alert sound");
+            var volume = controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Alert volume");
+            var replay = (Button)form.Controls.Find("ReplayAlert", true).Single();
+            var previews = new List<LootRule>();
+            inspector.PreviewRequested += r => { if (r != null) previews.Add(r); };
+            Action<string> click = name => controls.OfType<Button>().Single(b => b.Text == name).PerformClick();
+            var trap = form.Catalog.Single(e => e.Key == "Gear:Refined Trap");
+            var chaos = form.Catalog.Single(e => e.Key == "Chaos Orb");
+            var library = new LootLibrary(store);
+            form.ShowPicked(trap, new[] { trap, chaos });
+            Check(tier.Visible && tier.SelectedIndex == 0, "default gear tier rule");
+            tier.SelectedItem = "Hide below T3";
+            Check(form.SaveDraft(), "tier-only rule saved");
+            var rule = library.Load().Profiles[0].Rules[trap.Key];
+            Check(rule.HideBelowTier == 3 && rule.Hidden && previews.Count == 0,
+                "a fresh cutoff keeps higher tiers inherited without playing an alert");
+            click("Divine");
+            Check(form.SaveDraft() && previews.Count == 1 && previews[0].Sound == 5, "one preview on a preset");
+            rule = library.Load().Profiles[0].Rules[trap.Key];
+            Check(!rule.Hidden && rule.HideBelowTier == 3, "a preset styles only higher tiers");
+            sound.SelectedIndex = 7;
+            Check(previews.Count == 2 && previews.Last().Sound == 7 && replay.Enabled, "preview on changing sound");
+            volume.Value = 125;
+            Check(previews.Count == 3 && previews.Last().Volume == 125, "preview on changing volume");
+            replay.PerformClick();
+            Check(previews.Count == 4, "manual replay");
+            volume.Value = 0;
+            Check(!replay.Enabled && previews.Count == 4, "silent volume");
+            volume.Value = 120;
+            sound.SelectedIndex = 0;
+            Check(!replay.Enabled && previews.Count == 5, "no alert leaves the preview silent");
+            click("Undo");
+            Check(previews.Count == 5 && tier.SelectedIndex == 2, "undo is silent and preserves the cutoff");
+            click("Hide");
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules[trap.Key].Hidden && tier.SelectedIndex == 2,
+                "return upper tiers to the base filter");
+            click("Use base");
+            Check(form.SaveDraft() && !library.Load().Profiles[0].Rules.ContainsKey(trap.Key), "reset cutoff");
+            form.ShowPicked(chaos, new[] { chaos });
+            Check(!tier.Visible && previews.Count == 5, "currency has no gear tier and selecting is silent");
+        }
+    }
+
     private static void Clicks()
     {
         var first = new LootScreenHit(new Rectangle(200, 50, 100, 24), new FilterEntry { Key = "A" });
@@ -210,6 +292,7 @@ internal static class LootEditorTest
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
             Clicks();
             ScreenEdits(new FilterStore(temp, Path.Combine(temp, "picker.json")));
+            TiersAndPreviews(new FilterStore(temp, Path.Combine(temp, "tier.json")));
         }
         finally
         {

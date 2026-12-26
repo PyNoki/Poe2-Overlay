@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -31,10 +30,7 @@ internal sealed partial class LootEditor
         }).Enabled = book.Profiles.Count > 1;
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("View generated filter…", null, delegate { ViewFilter(); });
-        menu.Items.Add("Open filter folder", null, delegate {
-            try { Process.Start(new ProcessStartInfo(store.Root) { UseShellExecute = true }); }
-            catch (Exception ex) { Report(ex.Message, true); }
-        }).Enabled = Directory.Exists(store.Root);
+        menu.Items.Add("Open filter folder", null, delegate { OpenFilterFolder(); }).Enabled = Directory.Exists(store.Root);
         menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
         menu.Show(manage, new Point(0, manage.Height));
     }

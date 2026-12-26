@@ -18,6 +18,7 @@ internal sealed partial class OverlayApp
     {
         if (lootEditor != null) return;
         lootEditor = new LootEditor(FilterStore.Local()) { Icon = desk.Icon };
+        lootEditor.EnableAlertPreviews();
         lootEditor.LeaveEditor += CloseLootEditor;
         lootEditor.PickRequested += delegate { PickLoot(true); };
     }
@@ -162,13 +163,17 @@ internal sealed partial class OverlayApp
         reloadingLoot = true;
         try
         {
+            bool selectionChanged = false;
             string fail = !verified || GameInputAccess.IsGameElevatedAboveOverlay(target) != false
                 ? "Check game focus and permissions, then reload in PoE2."
                 : await LootReload.SendAsync(target, delegate {
-                    return !desk.IsDisposed && !lootEditor.IsDisposed && !lootEditor.Visible &&
-                        !desk.Seller.IsActive && !filters.Visible && !scanning;
+                    if (desk.IsDisposed || lootEditor.IsDisposed || lootEditor.Visible ||
+                        desk.Seller.IsActive || filters.Visible || scanning) return false;
+                    if (!lootEditor.CanReloadSelection()) selectionChanged = true;
+                    return !selectionChanged;
                 });
             if (desk.IsDisposed) return;
+            if (selectionChanged) fail = "Reload stopped. Check chat and select Poe2 Overlay in PoE2.";
             string notice = fail == null ? "Filter saved. Reload command sent." : "Filter saved. " + fail;
             if (GameWindows.Foreground == target && GameWindows.TryGetGameArea(target, out area) &&
                 clipboardNotice.ShowNear(new Point(area.Left + 24, area.Bottom - area.Height / 3), area, notice))
