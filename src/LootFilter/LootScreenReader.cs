@@ -28,7 +28,7 @@ internal static class LootScreenReader
     internal static async Task<LootScreenHit[]> ReadAsync(Bitmap frame, FilterEntry[] entries, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var resolve = LootLabelMatch.Resolver(entries);
+        var resolve = LootLabelMatch.Resolver(entries, true);
         var hits = new List<LootScreenHit>();
         var boxes = GroundLabels.Find(frame);
         // The ground reader isolates dense piles and normalizes each caption
@@ -139,16 +139,41 @@ internal static class LootScreenReader
         return overlap.Height * 2 > Math.Min(a.Height, b.Height) && overlap.Width * 2 > Math.Min(a.Width, b.Width);
     }
 
+    // A shorter read may have missed the leading word. Preserve an explicit
+    // prefix, but reject two different prefixes or two different bases.
+    private static FilterEntry Agree(FilterEntry a, FilterEntry b)
+    {
+        if (a.Key != b.Key) return null;
+        if (b.Variant == LootVariant.Unknown || b.Variant == LootVariant.Plain || a.Variant == b.Variant) return a;
+        return a.Variant == LootVariant.Unknown || a.Variant == LootVariant.Plain ? b : null;
+    }
+
+    internal static LootScreenHit Reconcile(LootScreenHit hit, LootScreenHit[] hits, bool crop = false)
+    {
+        var entry = hit.Entry;
+        foreach (var other in hits)
+        {
+            if (other == hit || !other.Bounds.IntersectsWith(hit.Bounds)) continue;
+            // Even the edge of a different label inside a hand-drawn crop
+            // makes the selection ambiguous.
+            if (crop && other.Entry.Key != entry.Key) return null;
+            if (!SameLabel(hit.Bounds, other.Bounds)) continue;
+            entry = Agree(entry, other.Entry);
+            if (entry == null) return null;
+        }
+        return entry == hit.Entry ? hit : new LootScreenHit(hit.Bounds, entry);
+    }
+
     internal static LootScreenHit[] Merge(IEnumerable<LootScreenHit> detections)
     {
         var hits = detections.ToArray();
         var result = new List<LootScreenHit>();
         foreach (var hit in hits)
         {
-            // Prefer the full bordered box over the word rectangle. If the
-            // two passes disagree on a name, offer neither as a click target.
-            if (hits.Any(h => h.Entry.Key != hit.Entry.Key && SameLabel(h.Bounds, hit.Bounds))) continue;
-            if (!result.Any(h => SameLabel(h.Bounds, hit.Bounds))) result.Add(hit);
+            // The full bordered box comes before the word rectangle.
+            if (result.Any(h => SameLabel(h.Bounds, hit.Bounds))) continue;
+            var match = Reconcile(hit, hits);
+            if (match != null) result.Add(match);
         }
         return result.OrderBy(h => h.Bounds.Top).ThenBy(h => h.Bounds.Left).ToArray();
     }
@@ -177,7 +202,7 @@ internal static class LootScreenReader
         token.ThrowIfCancellationRequested();
         if (area.Width < 12 || area.Height < 8 || !new Rectangle(Point.Empty, frame.Size).Contains(area))
             return null;
-        var resolve = LootLabelMatch.Resolver(entries);
+        var resolve = LootLabelMatch.Resolver(entries, true);
         // A tight hand-drawn box may contain the ink only. Enlarge small
         // lettering before trying the padded ground-caption treatment.
         double scale = Math.Min(4, Math.Max(1, 60d / area.Height));
@@ -186,13 +211,11 @@ internal static class LootScreenReader
         token.ThrowIfCancellationRequested();
         var captions = Captions(lines);
         if (captions.Count > 1) return null;
-        if (captions.Count == 1)
-        {
-            var entry = resolve(String.Join(" ", captions[0].Select(w => w.Text)));
-            if (entry != null) return entry;
-        }
+        var entry = captions.Count == 1 ? resolve(String.Join(" ", captions[0].Select(w => w.Text))) : null;
+        if (entry != null && !entry.Gear) return entry;
         var text = await GroundOcr.ReadAsync(frame, new[] { area }).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return resolve(text[0]);
+        var ground = resolve(text[0]);
+        return entry == null ? ground : ground == null ? entry : Agree(entry, ground);
     }
 }

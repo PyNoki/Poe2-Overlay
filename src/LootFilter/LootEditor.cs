@@ -171,7 +171,9 @@ internal sealed partial class LootEditor : Form
     internal void ShowPicked(FilterEntry entry, IEnumerable<FilterEntry> drops)
     {
         browser.ShowPicked(entry, drops);
-        Report("Picked " + entry.Name + ". Choose Show, Hide, Use base or a preset.");
+        Report(entry.Variant == LootVariant.Unknown ? "Picked " + entry.Name + ". Choose Show, Hide, Use base or a preset." :
+            "Picked " + (entry.Variant == LootVariant.Plain ? "plain " : "") + entry.DropName +
+            ". Choose variants below the preview. They share one style.");
     }
 
     private int Px(int value) { return (int)Math.Round(value * scale); }
@@ -333,6 +335,17 @@ internal sealed partial class LootEditor : Form
             if (rule != null && rule.MinStack > 5000) { rule = rule.Copy(); rule.MinStack = 5000; }
         }
         inspector.Inspect(first, rule, selection.Length, inherited);
+        CheckMixedProtection(selection);
+    }
+
+    private void CheckMixedProtection(FilterEntry[] selected)
+    {
+        if (selected.Length < 2 || !selected.All(item => item.Gear)) return;
+        int unprotected = selected.Count(item => {
+            LootRule rule;
+            return Profile.Rules.TryGetValue(item.Key, out rule) && !rule.ProtectUniques;
+        });
+        if (unprotected > 0 && unprotected < selected.Length) inspector.MarkMixedProtection();
     }
 
     private void Choose(LootBrowser.Choice choice)
@@ -365,6 +378,7 @@ internal sealed partial class LootEditor : Form
             }
         }
         browser.RefreshRows(change == null);
+        CheckMixedProtection(selected);
         MarkDraft();
     }
 

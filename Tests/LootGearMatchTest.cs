@@ -6,7 +6,8 @@ using System.Text.RegularExpressions;
 // Stop at the boundary so a permissive base cannot mask a missing override.
 internal static class LootGearMatchTest
 {
-    internal static string First(string generated, string baseName, string rarity, int level, int tier)
+    internal static string First(string generated, string baseName, string rarity, int level, int tier,
+        int quality = 0, int sockets = 0)
     {
         string action = null;
         bool matches = false;
@@ -27,7 +28,7 @@ internal static class LootGearMatchTest
             else if (line == "Class == \"Waystones\"") matches = false;
             else if (line == "Rarity <= Rare")
                 matches = rarity == "Normal" || rarity == "Magic" || rarity == "Rare";
-            else if (Regex.IsMatch(line, @"^Rarity( Normal| Magic| Rare)+$"))
+            else if (Regex.IsMatch(line, @"^Rarity( Normal| Magic| Rare| Unique)+$"))
                 matches = line.Split(' ').Skip(1).Contains(rarity);
             else if (Regex.IsMatch(line, @"^ItemLevel (<|>=) \d+$"))
             {
@@ -38,6 +39,20 @@ internal static class LootGearMatchTest
             {
                 int cutoff = Int32.Parse(line.Split(' ')[2]);
                 matches = line.Contains("<=") ? tier <= cutoff : tier >= cutoff;
+            }
+            else if (Regex.IsMatch(line, @"^(Quality|Sockets) (?:(?:[<>]=?|==?) )?\d+$"))
+            {
+                var parts = line.Split(' ');
+                int actual = parts[0] == "Quality" ? quality : sockets;
+                int cutoff = Int32.Parse(parts.Last());
+                switch (parts[1])
+                {
+                    case "<": matches = actual < cutoff; break;
+                    case ">": matches = actual > cutoff; break;
+                    case "<=": matches = actual <= cutoff; break;
+                    case ">=": matches = actual >= cutoff; break;
+                    default: matches = actual == cutoff; break;
+                }
             }
             else if (!Regex.IsMatch(line, @"^(DisableDropSound|SetFontSize|Set(Text|Background|Border)Color|PlayEffect|MinimapIcon|PlayAlertSound|CustomAlertSoundOptional)\b"))
                 throw new InvalidOperationException("Unexpected gear filter condition " + line);
@@ -127,7 +142,92 @@ internal static class LootGearMatchTest
             First(priority, name, "Magic", 82, 2) != "Hide" || First(priority, name, "Unique", 83, 5) != "Base")
             throw new InvalidOperationException("Always show must precede Hide without including uniques.");
         RarityLevels(entries);
-        Console.WriteLine("PASS  Gear levels and tiers by rarity, OR exceptions, unique exclusion and existing rules.");
+        Variants(entries);
+        UniqueFocus(entries);
+        Console.WriteLine("PASS  Gear variants, levels and tiers by rarity, OR exceptions, unique exclusion and existing rules.");
+    }
+
+    private static void UniqueFocus(FilterEntry[] entries)
+    {
+        const string name = "Sacred Focus";
+        const string source = "Show\n    BaseType == \"Sacred Focus\"\n    Rarity Unique\n    PlayAlertSound 6 300\n";
+        var rules = new LootProfile().Rules;
+        var focus = new LootRule { Hidden = true };
+        rules["Gear:" + name] = focus;
+        string text = LootRules.Generate(entries, rules, source);
+        if (First(text, name, "Rare", 82, 0) != "Hide" || First(text, name, "Unique", 82, 0) != "Base" ||
+            !text.EndsWith(source, StringComparison.Ordinal))
+            throw new InvalidOperationException("Hiding Sacred Focus must keep the original unique rule and alert.");
+        focus.ProtectUniques = false;
+        focus.MinLevel = 80;
+        focus.Variants = LootVariant.Plain | LootVariant.Superior;
+        text = LootRules.Generate(entries, rules, source);
+        if (First(text, name, "Unique", 82, 0) != "Hide" ||
+            First(text, name, "Unique", 80, 0, 15) != "Hide" ||
+            First(text, name, "Unique", 79, 0) != "Base" ||
+            First(text, name, "Unique", 80, 0, 0, 2) != "Base" ||
+            First(text, "Other Focus", "Unique", 90, 0) != "Base")
+            throw new InvalidOperationException("Unprotected uniques must still match the selected base, level and variants.");
+        focus.Hidden = false;
+        text = LootRules.Generate(entries, rules, source);
+        if (First(text, name, "Unique", 79, 0) != "Base" ||
+            First(text, name, "Unique", 80, 0, 22) != "Base" || First(text, name, "Unique", 80, 0) != "Base")
+            throw new InvalidOperationException("A Show exclusion must never hide uniques.");
+    }
+
+    private static void Variants(FilterEntry[] entries)
+    {
+        var rules = new LootProfile().Rules;
+        var rule = new LootRule();
+        foreach (string name in new[] { "Knight Armour", "Adorned Gloves" })
+        {
+            rules.Clear();
+            rules["Gear:" + name] = rule;
+            int extra = name == "Knight Armour" ? 3 : 2;
+            for (int mask = 1; mask <= 7; mask++)
+            foreach (bool hide in new[] { false, true })
+            {
+                rule.Variants = (LootVariant)mask;
+                rule.Hidden = hide;
+                string text = LootRules.Generate(entries, rules, "Show\n");
+                if (mask == 7 && (text.Contains("Quality ") || text.Contains("Sockets ")))
+                    throw new InvalidOperationException("All variants should preserve the original unqualified blocks.");
+                foreach (int quality in new[] { 0, 1, 20, 21, 30 })
+                foreach (int sockets in new[] { 0, extra - 1, extra })
+                {
+                    var variant = quality > 20 || sockets >= extra ? LootVariant.Exceptional :
+                        quality > 0 ? LootVariant.Superior : LootVariant.Plain;
+                    bool included = (rule.Variants & variant) != 0;
+                    string expected = hide ? (included ? "Hide" : "Base") : (included ? "Show" : "Hide");
+                    if (First(text, name, "Normal", 82, 0, quality, sockets) != expected ||
+                        First(text, name, "Unique", 82, 0, quality, sockets) != "Base")
+                        throw new InvalidOperationException(String.Format(
+                            "{0} Q{1} sockets {2} mask {3} hide {4} expected {5}, unique must use base.",
+                            name, quality, sockets, mask, hide, expected));
+                }
+            }
+        }
+
+        const string armour = "Knight Armour";
+        rules.Clear();
+        rules["Gear:" + armour] = new LootRule { Variants = LootVariant.Superior, MinLevel = 82,
+            RarityTiers = new[] { LootRule.UseBase, 2, LootRule.Excluded }, AlwaysShowTier = 3 };
+        foreach (bool hide in new[] { false, true })
+        {
+            rules["Gear:" + armour].Hidden = hide;
+            string text = LootRules.Generate(entries, rules, "Show\n");
+            if (First(text, armour, "Normal", 82, 1, 1) != "Base" ||
+                First(text, armour, "Normal", 82, 1, 0) != "Base" ||
+                First(text, armour, "Magic", 81, 1, 1) != (hide ? "Base" : "Hide") ||
+                First(text, armour, "Magic", 82, 1, 1) != "Hide" ||
+                First(text, armour, "Magic", 82, 2, 1) != (hide ? "Base" : "Show") ||
+                First(text, armour, "Magic", 82, 2, 1, 3) != (hide ? "Base" : "Hide") ||
+                First(text, armour, "Rare", 82, 1, 1) != (hide ? "Base" : "Hide") ||
+                First(text, armour, "Rare", 1, 3, 0) != "Show" ||
+                First(text, armour, "Magic", 1, 3, 22) != "Show" ||
+                First(text, armour, "Unique", 82, 3, 1) != "Base")
+                throw new InvalidOperationException("Gear variants must respect level, rarity and tier exceptions.");
+        }
     }
 
     private static void RarityLevels(FilterEntry[] entries)

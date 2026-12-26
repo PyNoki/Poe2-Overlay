@@ -32,6 +32,8 @@ internal static class LootLabelMatchTest
         match("Gelid Staff ■", "Gear:Gelid Staff");
         match("SUPERIOR ARCANE RAIMENT", "Gear:Arcane Raiment");
         match("Superior  Arcane Raiment (Tier 3) ▪", "Gear:Arcane Raiment");
+        match("Exceptional Knight Armour", "Gear:Knight Armour");
+        match("EXCEPTIONAL KNIGHT ARMOUR (TIER 4) ▪ ▪ ▪", "Gear:Knight Armour");
         match("Diluted Liquid Guilt", "Diluted Liquid Guilt");
         match("Two–Stone Ring ( tier 1 )", "Gear:Two-Stone Ring");
         match("Heavy Belt", "Gear:Heavy Belt");
@@ -50,15 +52,29 @@ internal static class LootLabelMatchTest
             "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)", "Hourglass Hideout",
             "Refined Trap (Tier 2) • Chaos Orb", "Refined Trap (Tier 9) •", "Refined • Trap",
             "Superior Divine Orb", "Superior Waystone (Tier 3)", "2x Superior Arcane Raiment",
-            "Superior Arcane Raiment (Tier 6)", "Superior Arcane Raiment (Level 3)", "Superior Heavy Belt of Thorns" })
+            "Superior Arcane Raiment (Tier 6)", "Superior Arcane Raiment (Level 3)", "Superior Heavy Belt of Thorns",
+            "Exceptional Chaos Orb", "Exceptional Waystone (Tier 3)", "2x Exceptional Knight Armour",
+            "Exceptional Knight Armour (Tier 6)", "Exceptional Superior Knight Armour", "ExceptionalKnight Armour" })
             Check(resolve(bad) == null, "unexpected match for " + bad);
 
         // Every exact entry must round-trip, including source-specific entries.
         foreach (var entry in entries) Check(resolve(entry.Name) == entry, "catalog mismatch for " + entry.Name);
+        var scan = LootLabelMatch.Resolver(entries, true);
+        var armour = resolve("Knight Armour");
+        var plain = scan("Knight Armour");
+        var superior = scan("Superior Knight Armour");
+        var exceptional = scan("EXCEPTIONAL Knight Armour (Tier 2) ▪ ▪ ▪");
+        Check(plain.Variant == LootVariant.Plain && superior.Variant == LootVariant.Superior &&
+            exceptional.Variant == LootVariant.Exceptional && armour.Variant == LootVariant.Unknown &&
+            new[] { plain, superior, exceptional }.All(e => e.Key == armour.Key && e.Name == armour.Name &&
+                e.Conditions == armour.Conditions), "scan variants preserve one base and never change the catalog");
+        Check(scan("Exceptional Verisium") == resolve("Exceptional Verisium") &&
+            scan("Exceptional Verisium").Variant == LootVariant.Unknown, "exact currency name wins over prefix");
         var extra = new FilterEntry { Key = "Gear:Tester's Helm", Name = "Tester's Helm", Gear = true };
         var conflict = new FilterEntry { Key = "Gear:Testers Helm", Name = "Testers Helm", Gear = true };
         var named = new FilterEntry { Key = "Gear:Superior Testers Helm", Name = "Superior Testers Helm", Gear = true };
         Check(LootLabelMatch.Resolve("Superior Testers Helm", new[] { extra, conflict }) == null &&
+            LootLabelMatch.Resolve("Exceptional Testers Helm", new[] { extra, conflict }) == null &&
             LootLabelMatch.Resolve("Superior Testers Helm (Tier 3)", new[] { extra, named }) == named,
             "quality prefixes must respect ambiguous and exact catalog names");
         Check(LootLabelMatch.Resolve("Testers Helm", new[] { extra }) == extra &&

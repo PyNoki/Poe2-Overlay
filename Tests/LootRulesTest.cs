@@ -65,6 +65,7 @@ internal static class LootRulesTest
         GearLevels(entries);
         LootGearMatchTest.CheckLevels(entries);
         foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
+            new LootRule { Variants = LootVariant.Unknown }, new LootRule { Variants = (LootVariant)9 },
             new LootRule { RarityTiers = new[] { 1, 1 } }, new LootRule { RarityTiers = new[] { 0, 0, 0 } },
             new LootRule { RarityTiers = new[] { 1, 1, 6 } }, new LootRule { RarityTiers = new[] { 1, -2, 1 } },
             new LootRule { RarityLevels = new[] { 0, 82 } }, new LootRule { RarityLevels = new[] { -1, 0, 0 } },
@@ -152,6 +153,10 @@ internal static class LootRulesTest
         Reject(() => LootRules.Generate(entries, rules, ""), "per-rarity levels on currency");
         rules["Divine Orb"] = new LootRule { AlwaysShowTier = 3 };
         Reject(() => LootRules.Generate(entries, rules, ""), "tier exception on currency");
+        rules["Divine Orb"] = new LootRule { Variants = LootVariant.Superior };
+        Reject(() => LootRules.Generate(entries, rules, ""), "gear variants on currency");
+        rules["Divine Orb"] = new LootRule { ProtectUniques = false };
+        Reject(() => LootRules.Generate(entries, rules, ""), "unique gear toggle on currency");
     }
 
     private static void Presets(string root)
@@ -160,11 +165,13 @@ internal static class LootRulesTest
         var store = new FilterStore(root, Path.Combine(root, "drafts.json"));
         var library = new LootLibrary(store);
         File.WriteAllText(store.StatePath, "{\"Profiles\":[{\"Rules\":{\"Gold\":{\"MinStack\":300," +
-            "\"TextColor\":\"#ABCDEF\",\"Sound\":8}}}]}");
+            "\"TextColor\":\"#ABCDEF\",\"Sound\":8},\"Gear:Knight Armour\":{\"MinLevel\":82}}}]}");
         var book = library.Load();
         var gold = book.Profiles.Single().Rules["Gold"];
-        Check(book.Presets.Count == 0 && gold.TextColor == "#ABCDEF" && gold.Sound == 8 && gold.MinStack == 300,
-            "older drafts retain their flat style fields and start with no custom presets");
+        var armour = book.Profiles.Single().Rules["Gear:Knight Armour"];
+        Check(book.Presets.Count == 0 && gold.TextColor == "#ABCDEF" && gold.Sound == 8 && gold.MinStack == 300 &&
+            armour.MinLevel == 82 && armour.Variants == LootVariant.All && armour.ProtectUniques,
+            "older drafts retain styles, protect uniques and default to all variants");
 
         var source = new LootRule { FontSize = 43, TextColor = "#CDEF12", BorderColor = "#123456",
             BackgroundColor = "#654321", Beam = "Pink", Icon = "Star", IconColor = "Red", CustomSound = "Bell.wav",
@@ -188,11 +195,15 @@ internal static class LootRulesTest
             gold.Beam == "None" && gold.Icon == "None" && !gold.Mute, "label preset keeps stack, effects and audio");
         var dagger = new LootRule { MinLevel = 82, RarityTiers = new[] { 1, 2, 0 }, AlwaysShowTier = 3, Sound = 6 };
         dagger.SetRarityLevel(1, 80);
+        dagger.Variants = LootVariant.Superior | LootVariant.Exceptional;
+        colors.ApplyTo(dagger);
+        Check(dagger.Variants == (LootVariant.Superior | LootVariant.Exceptional), "label preset keeps gear variants");
         full.ApplyTo(dagger);
         Check(dagger.Sound == 0 && dagger.CustomSound == "Bell.wav" && dagger.Mute && dagger.Volume == 95 &&
             dagger.Beam == "Pink" && dagger.Icon == "Star" && dagger.IconColor == "Red" && dagger.TextColor == "#CDEF12" &&
             dagger.MinLevel == 82 && dagger.AlwaysShowTier == 3 && dagger.RarityTiers.SequenceEqual(new[] { 1, 2, 0 }) &&
-            dagger.MinStack == 1 && dagger.LevelFor(1) == 80, "full preset snapshots effects without copying conditions");
+            dagger.MinStack == 1 && dagger.LevelFor(1) == 80 && dagger.Variants == (LootVariant.Superior | LootVariant.Exceptional),
+            "full preset snapshots effects without copying conditions");
         LootPreset.Capture("Reset", new LootRule(), true).ApplyTo(dagger);
         Check(dagger.CustomSound == "" && dagger.Sound == 0 && !dagger.Mute && dagger.Beam == "None" &&
             dagger.Icon == "None", "a silent preset clears previous effects");
@@ -237,6 +248,7 @@ internal static class LootRulesTest
         copy.Rules["Divine Orb"].Sound = 5;
         copy.Rules["Gear:Refined Trap"].HideBelowTier = 3;
         copy.Rules["Gear:Refined Trap"].SetRarityLevel(2, 0);
+        copy.Rules["Gear:Refined Trap"].Variants = LootVariant.Plain | LootVariant.Exceptional;
         book.Profiles.Add(copy);
         book.Selected = 1;
         library.Save(book);
@@ -247,6 +259,8 @@ internal static class LootRulesTest
             book.Profiles[1].Rules["Gear:Refined Trap"].HideBelowTier == 3, "each profile keeps its own gear cutoff");
         var originalTrap = book.Profiles[0].Rules["Gear:Refined Trap"];
         var copiedTrap = book.Profiles[1].Rules["Gear:Refined Trap"];
+        Check(originalTrap.Variants == LootVariant.All && copiedTrap.Variants == (LootVariant.Plain | LootVariant.Exceptional),
+            "gear variants survive a save independently in each profile");
         Check(originalTrap.LevelFor(0) == 80 && originalTrap.LevelFor(1) == 82 && originalTrap.LevelFor(2) == 85 &&
             copiedTrap.LevelFor(1) == 82 && copiedTrap.LevelFor(2) == 80, "independent level overrides after saving profiles");
         Check(library.Apply(book) && !library.Apply(library.Load()), "initial apply and unchanged apply");
@@ -254,7 +268,20 @@ internal static class LootRulesTest
         Check(first.Contains("PlayAlertSound 5 150") && first.Contains("UnidentifiedItemTier <= 2") && !File.Exists(backup) &&
             !store.Sources().Any(s => s.Path == store.Output), "selected profile only and output excluded");
         book.Selected = 0;
-        Check(library.Apply(book) && File.ReadAllText(backup) == first, "atomic version backup");
+        using (var reader = new FileStream(store.Output, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Reject(() => library.Apply(book), "persistent file lock");
+            Check(library.Load().OutputHash == FilterStore.Digest(first) && File.ReadAllText(store.Output) == first,
+                "a locked filter keeps its original ownership record and contents");
+            var release = new System.Threading.Thread(() => {
+                System.Threading.Thread.Sleep(100);
+                reader.Dispose();
+            });
+            release.Start();
+            try { Check(library.Apply(book), "recover from a temporary file lock"); }
+            finally { release.Join(); }
+        }
+        Check(File.ReadAllText(backup) == first, "atomic version backup");
         string second = File.ReadAllText(store.Output);
         Check(second.Contains("PlayAlertSound 4 150") && File.ReadAllText(original) == BaseText &&
             File.ReadAllText(config) == "item_filter=\"Shop Desk.filter\"", "source and game config untouched");

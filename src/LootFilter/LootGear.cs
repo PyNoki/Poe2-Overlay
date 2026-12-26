@@ -33,6 +33,37 @@ internal static class LootGear
         return !entry.Gear ? entry.Category : Types.TryGetValue(entry.Name, out family) ? family : "Other gear";
     }
 
+    internal static string VariantSummary(LootVariant variants)
+    {
+        switch (variants)
+        {
+            case LootVariant.Plain | LootVariant.Superior: return "Plain + Superior";
+            case LootVariant.Superior | LootVariant.Exceptional: return "All but Plain";
+            case LootVariant.Plain | LootVariant.Exceptional: return "All but Superior";
+            default: return variants.ToString();
+        }
+    }
+
+    // The first socket count above the family's ordinary limit.
+    // Unknown and non-socketable families only use the quality check.
+    internal static int ExceptionalSockets(FilterEntry entry)
+    {
+        switch (Family(entry))
+        {
+            case "Body Armours": case "Grasping Mail":
+            case "Bows": case "Crossbows": case "Trarthan Cannon":
+            case "Quarterstaves": case "Staves": case "Talismans": case "Traps":
+            case "Two Hand Axes": case "Two Hand Maces": case "Two Hand Swords":
+                return 3;
+            case "Boots": case "Gloves": case "Helmets": case "Bucklers":
+            case "Crest Shields": case "Foci": case "Targes": case "Tower Shields":
+            case "Claws": case "Daggers": case "Flails": case "Spears": case "Sceptres": case "Wands":
+            case "One Hand Axes": case "One Hand Maces": case "One Hand Swords":
+                return 2;
+            default: return 0;
+        }
+    }
+
     internal static string PastedName(string text, IEnumerable<FilterEntry> items)
     {
         Poe2ClipboardItem item;

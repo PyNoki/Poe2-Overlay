@@ -25,7 +25,7 @@ internal static class LootLabelMatch
 
     // Normalize the active catalog once per capture, including any extra
     // names supplied by the selected base filter. Reject ambiguous spellings.
-    internal static Func<string, FilterEntry> Resolver(IEnumerable<FilterEntry> entries)
+    internal static Func<string, FilterEntry> Resolver(IEnumerable<FilterEntry> entries, bool annotateVariants = false)
     {
         var index = new Dictionary<string, FilterEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
@@ -34,7 +34,13 @@ internal static class LootLabelMatch
             string key = Key(entry.Name);
             index[key] = index.ContainsKey(key) ? null : entry;
         }
-        return text => Find(text, index);
+        return text => {
+            LootVariant variant;
+            var entry = Find(text, index, out variant);
+            // A scan can contain several variants of one base. Never mutate
+            // the catalog entry shared by those hits and the editor.
+            return annotateVariants && entry != null && entry.Gear ? entry.WithVariant(variant) : entry;
+        };
     }
 
     internal static FilterEntry Resolve(string text, IEnumerable<FilterEntry> entries)
@@ -42,8 +48,9 @@ internal static class LootLabelMatch
         return Resolver(entries)(text);
     }
 
-    private static FilterEntry Find(string text, Dictionary<string, FilterEntry> index)
+    private static FilterEntry Find(string text, Dictionary<string, FilterEntry> index, out LootVariant variant)
     {
+        variant = LootVariant.Plain;
         if (String.IsNullOrWhiteSpace(text) || text.Length > 180 || text.Contains("\n") || text.Contains("\r"))
             return null;
         string name = text.Trim().TrimEnd(Sockets);
@@ -70,11 +77,13 @@ internal static class LootLabelMatch
             if (index.TryGetValue(Key(name), out entry)) return entry != null && entry.Gear ? entry : null;
         }
 
-        // Quality adds "Superior" to the ground label, not to the filter's
-        // BaseType. Only strip this prefix after exact catalog matches.
-        const string quality = "Superior ";
-        return name.StartsWith(quality, StringComparison.OrdinalIgnoreCase) &&
-            index.TryGetValue(Key(name.Substring(quality.Length)), out entry) &&
-            entry != null && entry.Gear ? entry : null;
+        // Strip only a recognized gear prefix, after exact catalog names
+        // (including non-gear names like Exceptional Verisium) had priority.
+        var prefix = Regex.Match(name, @"\A(Superior|Exceptional)\s+", IgnoreCase);
+        if (!prefix.Success || !index.TryGetValue(Key(name.Substring(prefix.Length)), out entry) ||
+            entry == null || !entry.Gear) return null;
+        variant = prefix.Groups[1].Value.Equals("Superior", StringComparison.OrdinalIgnoreCase) ?
+            LootVariant.Superior : LootVariant.Exceptional;
+        return entry;
     }
 }

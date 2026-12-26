@@ -16,6 +16,10 @@ Click the icon above your flasks and choose **[Loot filter](docs/Guide.md#loot-f
 
 To edit a visible drop, choose **[Pick loot](docs/Guide.md#pick-loot-from-the-screen)** on the wheel. Click a highlighted label to open that item, then try **Divine**, **Exalted** or **Chaos** to copy the orb's style and alert. **On screen** lists the other recognized items from the same snapshot. The game keeps running while you pick.
 
+Use **Variants** under the preview to choose **Plain**, **Superior** or **Exceptional** gear in any combination. They share one style per base. For example, pick **Superior Knight Armour**, choose **Show** and uncheck **Plain** to keep Superior and Exceptional drops. [How quality and sockets work](docs/Guide.md#choose-gear-variants).
+
+**Protect uniques** is on by default. Hiding **Sacred Focus** leaves its unique drops with your base filter. Turn protection off for that base to include matching uniques in **Hide**.
+
 Choose **Browse all…** for 20 label colors and 8 full styles. Use **+ Save preset** to keep a custom look across your profiles. [Manage your presets](docs/Guide.md#save-and-reuse-loot-presets) under **Browse all… → My presets**.
 
 To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. For different thresholds by rarity, choose **Show**, set **Default ilvl** and customize the minimum level and tier under **Normal**, **Magic** and **Rare**. **OR show → T3+** lets Tier 3 and higher through at any item level, even for unchecked rarities. See the [Storm Dagger example](docs/Guide.md#choose-rarities-and-a-minimum-item-level).

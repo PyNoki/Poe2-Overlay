@@ -21,8 +21,8 @@ internal sealed class LootBrowser : Panel
     private readonly Button[] tabs = { LootTheme.Button("All"), LootTheme.Button("Currency"),
         LootTheme.Button("Gear"), LootTheme.Button("My rules"), LootTheme.Button("On screen") };
     private const int ScreenTab = 4;
-    // Only catalog keys survive closing the picker. No pixels or OCR text enter the draft.
-    private readonly HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    // One row per base, with the scanned variant kept only for this snapshot.
+    private readonly Dictionary<string, LootVariant> seen = new Dictionary<string, LootVariant>(StringComparer.OrdinalIgnoreCase);
     private readonly ComboBox group = LootTheme.Picker();
     private readonly Label count = LootTheme.Label("");
     private readonly Button all = LootTheme.Button("Select all");
@@ -62,7 +62,7 @@ internal sealed class LootBrowser : Panel
         tips.SetToolTip(all, "Select all matching items (Ctrl+A). Use Ctrl or Shift to select several rows.");
         tips.SetToolTip(inherit, "Remove the selected overrides and use the underlying filter.");
         tips.SetToolTip(visible, "Always show matching drops with your chosen style.");
-        tips.SetToolTip(hidden, "Hide matching drops. Gear rules leave unique items alone.");
+        tips.SetToolTip(hidden, "Hide matching drops. Protect uniques keeps unique gear with your base filter.");
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
@@ -158,7 +158,7 @@ internal sealed class LootBrowser : Panel
     {
         profile = current;
         var valid = new HashSet<string>(available.Select(e => e.Key), StringComparer.OrdinalIgnoreCase);
-        seen.IntersectWith(valid);
+        foreach (string key in seen.Keys.Where(k => !valid.Contains(k)).ToArray()) seen.Remove(key);
         tabs[ScreenTab].Visible = seen.Count != 0;
         if (tab == ScreenTab && seen.Count == 0) tab = 0;
         Arrange();
@@ -180,8 +180,15 @@ internal sealed class LootBrowser : Panel
     internal void ShowPicked(FilterEntry picked, IEnumerable<FilterEntry> drops)
     {
         seen.Clear();
-        foreach (var drop in drops) seen.Add(drop.Key);
-        seen.Add(picked.Key);
+        foreach (var drop in drops)
+        {
+            LootVariant variants;
+            seen.TryGetValue(drop.Key, out variants);
+            seen[drop.Key] = variants | drop.Variant;
+        }
+        // Keep the clicked label in the preview even if a second copy of
+        // the same base has a different prefix in the same snapshot.
+        seen[picked.Key] = picked.Variant;
         tabs[ScreenTab].Visible = true;
         Arrange();
         SwitchTo(ScreenTab, "", picked.Key);
@@ -239,9 +246,11 @@ internal sealed class LootBrowser : Panel
         string[] tokens = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         var matches = entries.Where(e => (tab != 1 || e.Category == "Currency") && (tab != 2 || e.Gear)
             && (tab != 3 || profile.Rules.ContainsKey(e.Key))
-            && (tab != ScreenTab || seen.Contains(e.Key) && e.Category != Missing)
-            && (category == null || (tab == 2 ? LootGear.Family(e) : e.Category) == category)
-            && tokens.All(t => e.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
+            && (tab != ScreenTab || seen.ContainsKey(e.Key) && e.Category != Missing)
+            && (category == null || (tab == 2 ? LootGear.Family(e) : e.Category) == category))
+            .Select(e => tab == ScreenTab && seen[e.Key] != LootVariant.Unknown ? e.WithVariant(seen[e.Key]) : e)
+            .Where(e => tokens.All(t => e.DropName.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (e.Variant != LootVariant.Unknown && e.Variant.ToString().IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) ||
                 LootGear.Family(e).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0))
             .OrderBy(e => e.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 :
                 e.Category == Missing ? 1 : e.Category == "Currency" ? 2 : 3).ToArray();
@@ -321,7 +330,7 @@ internal sealed class LootBrowser : Panel
         int type = box.Width - Px(177), mode = box.Width - Px(64);
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-        TextRenderer.DrawText(e.Graphics, item.Name, semibold, new Rectangle(left, box.Top, type - left - Px(8), box.Height),
+        TextRenderer.DrawText(e.Graphics, item.DropName, semibold, new Rectangle(left, box.Top, type - left - Px(8), box.Height),
             LootTheme.Text, flags);
         string detail = LootGear.Family(item);
         if (rule != null && rule.MinStack > 1)
@@ -342,6 +351,10 @@ internal sealed class LootBrowser : Panel
                 "T" + rule.AlwaysShowTier + "+";
         if (rule != null && rule.RarityLevels != null)
             detail = rule.AlwaysShowTier > 0 ? "By rarity · T" + rule.AlwaysShowTier + "+" : "iLvl by rarity";
+        if (rule != null && rule.Variants != LootVariant.All)
+            detail = LootGear.VariantSummary(rule.Variants);
+        else if (item.Variant != LootVariant.Unknown && item.DropName == item.Name)
+            detail = item.Variant == LootVariant.Plain ? "Plain" : "Mixed variants";
         TextRenderer.DrawText(e.Graphics, detail, Font, new Rectangle(type, box.Top, mode - type, box.Height),
             item.Category == Missing ? LootTheme.Rose : LootTheme.Muted, flags);
         string action = rule == null ? "Base" : rule.CommonTier() > 1 ? "T" + rule.CommonTier() +

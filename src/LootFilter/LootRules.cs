@@ -7,8 +7,13 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
+[Flags]
+internal enum LootVariant { Unknown = 0, Plain = 1, Superior = 2, Exceptional = 4, All = 7 }
+
 internal sealed class LootRule : LootStyle
 {
+    public LootVariant Variants = LootVariant.All;
+    public bool ProtectUniques = true;
     public bool Hidden = false, BelowStack = false;
     public int MinStack = 1, MinLevel = 1;
     public int HideBelowTier = 0, AlwaysShowTier = 0;
@@ -136,6 +141,9 @@ internal static class LootRules
     internal static void Validate(string key, LootRule rule)
     {
         if (!ValidStyle(rule) || String.IsNullOrWhiteSpace(key) || key.Any(Char.IsControl) ||
+            rule.Variants == LootVariant.Unknown || (rule.Variants & ~LootVariant.All) != 0 ||
+            ((rule.Variants != LootVariant.All || !rule.ProtectUniques) &&
+                !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase)) ||
             rule.MinLevel < 1 || rule.MinLevel > 100 ||
             rule.MinStack < (rule.BelowStack ? 2 : 1) || rule.MinStack > (key == "Gold" ? 1000000 : 5000) ||
             (rule.HideBelowTier != 0 && (rule.HideBelowTier < 2 || rule.HideBelowTier > 5 ||
@@ -164,11 +172,23 @@ internal static class LootRules
         Validate(entry.Key, rule);
         if (!entry.Stackable && rule.MinStack != 1 ||
             !entry.Gear && (rule.MinLevel != 1 || rule.Rarity != "Any" || rule.HideBelowTier != 0 ||
-                rule.AlwaysShowTier != 0 || rule.RarityTiers != null || rule.RarityLevels != null))
+                rule.AlwaysShowTier != 0 || rule.RarityTiers != null || rule.RarityLevels != null ||
+                rule.Variants != LootVariant.All || !rule.ProtectUniques))
             throw new IOException("The conditions do not apply to " + entry.Name + ".");
 
+        // A unique can only be hidden by an explicit Hide with protection
+        // switched off. Show's implicit rejection blocks always stop at Rare.
+        if (rule.Hidden && !rule.ProtectUniques)
+        {
+            var unique = rule.Copy();
+            unique.Rarity = "Unique";
+            int tier = rule.CommonTier();
+            unique.HideBelowTier = tier > 1 ? tier : 0;
+            WriteRange(text, entry, unique);
+        }
+
         // The tier exception is an independent OR. It must match before
-        // any item-level or rarity exclusion, including a full Hide rule.
+        // any level, rarity or variant exclusion, including a full Hide rule.
         if (rule.AlwaysShowTier != 0)
         {
             var exception = rule.Copy();
@@ -200,14 +220,54 @@ internal static class LootRules
             {
                 part.Hidden = true;
                 part.MinLevel = 1;
+                part.Variants = LootVariant.All;
             }
             part.HideBelowTier = choice > LootRule.AllTiers ? choice : 0;
             WriteRange(text, entry, part);
         }
     }
 
+    // A drop with an extra socket counts as Exceptional even at zero
+    // quality. Separate blocks express OR. A single block is an AND.
+    private static IEnumerable<string> VariantMatches(FilterEntry entry, LootVariant variants)
+    {
+        int extra = LootGear.ExceptionalSockets(entry);
+        string ordinary = extra == 0 ? "" : Environment.NewLine + "    Sockets < " + extra;
+        if (variants == (LootVariant.Plain | LootVariant.Superior))
+        {
+            yield return "Quality <= 20" + ordinary;
+            yield break;
+        }
+        if ((variants & LootVariant.Plain) != 0)
+            yield return "Quality = 0" + ordinary;
+        if ((variants & LootVariant.Superior) != 0)
+            yield return "Quality >= 1" + Environment.NewLine + "    Quality <= 20" + ordinary;
+        if ((variants & LootVariant.Exceptional) != 0)
+        {
+            yield return "Quality >= 21";
+            if (extra > 0) yield return "Sockets >= " + extra;
+        }
+    }
+
     private static void WriteRange(StringBuilder text, FilterEntry entry, LootRule rule)
     {
+        if (rule.Variants != LootVariant.All)
+        {
+            // Hide is scoped to the checked variants. Show explicitly rejects
+            // unchecked ones first, so the base filter cannot reveal them.
+            LootVariant hide = rule.Hidden ? rule.Variants : LootVariant.All ^ rule.Variants;
+            foreach (string condition in VariantMatches(entry, hide))
+            {
+                if (rule.Hidden) WriteBlock(text, entry, rule, true, condition);
+                else
+                {
+                    WriteMatch(text, entry, rule, true);
+                    text.AppendLine("    " + condition);
+                    text.AppendLine("    DisableDropSound").AppendLine();
+                }
+            }
+            if (rule.Hidden) return;
+        }
         // A Show minimum must stop lower levels before the base filter can
         // show them. It applies even when a low-level item has a high tier.
         if (entry.Gear && !rule.Hidden && rule.MinLevel > 1)
@@ -232,9 +292,10 @@ internal static class LootRules
                 ? "Rarity " + rule.Rarity : line);
     }
 
-    private static void WriteBlock(StringBuilder text, FilterEntry entry, LootRule rule, bool hidden)
+    private static void WriteBlock(StringBuilder text, FilterEntry entry, LootRule rule, bool hidden, string variant = null)
     {
         WriteMatch(text, entry, rule, hidden);
+        if (variant != null) text.AppendLine("    " + variant);
         if (rule.MinLevel > 1) text.AppendLine("    ItemLevel >= " + rule.MinLevel);
         if (rule.MinStack > 1) text.AppendLine((rule.BelowStack ? "    StackSize < " : "    StackSize >= ") + rule.MinStack);
         if (rule.HideBelowTier != 0)
@@ -340,6 +401,23 @@ internal sealed class LootLibrary
     }
 
     internal bool Apply(LootBook book)
+    {
+        // A reader can briefly hold the filter or backup during rapid edits.
+        // Retry only Windows sharing, lock or replace conflicts. Each attempt
+        // rechecks ownership after rollback, before writing either file.
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return ApplyOnce(book); }
+            catch (IOException ex)
+            {
+                int code = ex.HResult & 0xffff;
+                if (attempt >= 3 || (code != 32 && code != 33 && code != 1175)) throw;
+                System.Threading.Thread.Sleep(35 * (attempt + 1));
+            }
+        }
+    }
+
+    private bool ApplyOnce(LootBook book)
     {
         Validate(book);
         if (!Directory.Exists(store.Root))

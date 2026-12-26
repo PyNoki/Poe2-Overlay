@@ -129,10 +129,8 @@ internal sealed class LootPicker : Form
             region = Rectangle.Empty;
             if (!selection.IsEmpty)
             {
-                // A crop must not replace a conflicting name from the full read.
-                if (results.Length == 1 && !Hits.Any(h => h.Bounds.IntersectsWith(selection) &&
-                    h.Entry.Key != results[0].Entry.Key))
-                    Choose(results[0]);
+                var match = results.Length == 1 ? LootScreenReader.Reconcile(results[0], Hits, true) : null;
+                if (match != null) Choose(match);
                 else Warn("No single match. Drag a tight box around the full name.");
                 return;
             }
@@ -179,7 +177,7 @@ internal sealed class LootPicker : Form
         foreach (var hit in hits)
         {
             if (!hit.Bounds.Contains(point)) continue;
-            if (found != null && found.Entry.Key != hit.Entry.Key) return null;
+            if (found != null && (found.Entry.Key != hit.Entry.Key || found.Entry.Variant != hit.Entry.Variant)) return null;
             found = hit;
         }
         return found;
@@ -333,7 +331,7 @@ internal sealed class LootPicker : Form
 
     private void DrawName(Graphics g)
     {
-        string text = "Edit    " + hover.Entry.Name;
+        string text = "Edit    " + hover.Entry.DropName;
         int width = Math.Min(ClientSize.Width - 12, TextRenderer.MeasureText(text, hint.Font).Width + Px(22));
         int height = hint.Font.Height + Px(14);
         var box = NameBox(hover.Bounds, new Size(width, height), ClientRectangle, bar.Bounds, Hits, Px(10));

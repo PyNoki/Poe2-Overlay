@@ -432,6 +432,87 @@ internal static class LootEditorTest
         }
     }
 
+    private static void VariantEdits(FilterStore store)
+    {
+        var work = new Rectangle(-16000, -15000, 1280, 800);
+        var library = new LootLibrary(store);
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, true, false);
+            var controls = Children(form).ToArray();
+            var browser = controls.OfType<LootBrowser>().Single();
+            var resolve = LootLabelMatch.Resolver(form.Catalog, true);
+            var plain = resolve("Knight Armour");
+            var superior = resolve("Superior Knight Armour");
+            var exceptional = resolve("Exceptional Knight Armour");
+            var orb = resolve("Chaos Orb");
+            var variants = controls.OfType<CheckBox>().Where(c =>
+                (c.AccessibleName ?? "").EndsWith(" variant")).ToArray();
+            var list = (ListBox)form.Controls.Find("LootItems", true).Single();
+            form.ShowPicked(superior, new[] { exceptional, superior, plain, orb });
+            Check(list.Items.Count == 2 && browser.Selection.Single().DropName == "Superior Knight Armour" &&
+                variants.Length == 3 && variants.All(c => c.Visible && c.Checked) && !File.Exists(store.StatePath),
+                "one row per base with clicked prefix and no automatic changes");
+            variants.Single(c => c.Text == "Plain").Checked = false;
+            ButtonNamed(form, "Frost").PerformClick();
+            ButtonNamed(form, "Apply").PerformClick();
+            string text = File.ReadAllText(store.Output);
+            var rule = library.Load().Profiles[0].Rules.Single();
+            Check(rule.Key == plain.Key && rule.Value.Variants == (LootVariant.Superior | LootVariant.Exceptional) &&
+                !text.Contains("Superior Knight Armour") && !text.Contains("Exceptional Knight Armour") &&
+                LootGearMatchTest.First(text, plain.Name, "Normal", 80, 1, 0, 2) == "Hide" &&
+                LootGearMatchTest.First(text, plain.Name, "Magic", 80, 1, 1, 2) == "Show" &&
+                LootGearMatchTest.First(text, plain.Name, "Rare", 80, 1, 0, 3) == "Show",
+                "one style for Superior and Exceptional, with the exact base in the game file");
+            form.ShowPicked(exceptional, new[] { plain, superior, exceptional });
+            Check(browser.Selection.Single().DropName == "Exceptional Knight Armour" &&
+                !variants.Single(c => c.Text == "Plain").Checked, "picking another variant reopens the same rule");
+            variants.Single(c => c.Text == "Superior").Checked = false;
+            ButtonNamed(form, "Undo").PerformClick();
+            Check(variants.Single(c => c.Text == "Superior").Checked &&
+                browser.Selection.Single().DropName == "Exceptional Knight Armour", "undo keeps the scanned prefix");
+            ButtonNamed(form, "Gear").PerformClick();
+            browser.Locate(plain.Name);
+            Check(browser.Selection.Single().Variant == LootVariant.Unknown, "scan annotations stay out of the catalog");
+            form.ShowPicked(orb, new[] { orb, plain });
+            Check(variants.All(c => !c.Visible), "no variant controls for currency");
+            var protect = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Protect uniques");
+            Check(!protect.Visible, "unique toggle is gear only");
+            var focus = resolve("Sacred Focus");
+            form.ShowPicked(focus, new[] { focus });
+            ButtonNamed(form, "Hide").PerformClick();
+            ButtonNamed(form, "Apply").PerformClick();
+            Check(protect.Visible && protect.Checked &&
+                LootGearMatchTest.First(File.ReadAllText(store.Output), focus.Name, "Unique", 82, 0) == "Base",
+                "hiding a new base protects uniques");
+            protect.Checked = false;
+            ButtonNamed(form, "Apply").PerformClick();
+            Check(LootGearMatchTest.First(File.ReadAllText(store.Output), focus.Name, "Unique", 82, 0) == "Hide" &&
+                library.Load().Profiles[0].Rules[plain.Key].ProtectUniques, "unique opt-out is specific to Sacred Focus");
+            form.ShowPicked(focus, new[] { focus, plain });
+            ButtonNamed(form, "Select all").PerformClick();
+            Check(protect.CheckState == CheckState.Indeterminate, "show mixed protection across gear");
+            ButtonNamed(form, "Hide").PerformClick();
+            Check(protect.CheckState == CheckState.Indeterminate && form.SaveDraft() &&
+                library.Load().Profiles[0].Rules[plain.Key].ProtectUniques, "bulk Hide preserves each protection choice");
+            ButtonNamed(form, "Undo").PerformClick();
+            form.ShowPicked(focus, new[] { focus });
+            ButtonNamed(form, "Undo").PerformClick();
+            Check(protect.Checked, "undo restores protection");
+            ButtonNamed(form, "Redo").PerformClick();
+        }
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, false, false);
+            Check(!Children(form).OfType<CheckBox>().Single(c => c.Text == "Plain").Checked &&
+                Children(form).OfType<CheckBox>().Single(c => c.Text == "Exceptional").Checked,
+                "variant selections survive restart");
+            Children(form).OfType<LootBrowser>().Single().Locate("Sacred Focus");
+            Check(!Children(form).OfType<CheckBox>().Single(c => c.AccessibleName == "Protect uniques").Checked,
+                "the per-base unique choice survives restart");
+        }
+    }
+
     private static void RepeatReloads(FilterStore store)
     {
         File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"),
@@ -525,6 +606,8 @@ internal static class LootEditorTest
         Directory.CreateDirectory(rarity);
         string gallery = Path.Combine(temp, "gallery");
         Directory.CreateDirectory(gallery);
+        string variants = Path.Combine(temp, "variants");
+        Directory.CreateDirectory(variants);
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
@@ -534,10 +617,11 @@ internal static class LootEditorTest
             RepeatReloads(new FilterStore(repeat, Path.Combine(repeat, "draft.json")));
             RarityEdits(new FilterStore(rarity, Path.Combine(rarity, "draft.json")));
             Gallery(new FilterStore(gallery, Path.Combine(gallery, "draft.json")));
+            VariantEdits(new FilterStore(variants, Path.Combine(variants, "draft.json")));
         }
         finally
         {
-            foreach (string folder in new[] { repeat, rarity, gallery, temp })
+            foreach (string folder in new[] { repeat, rarity, gallery, variants, temp })
             {
                 foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
                 Directory.Delete(folder);

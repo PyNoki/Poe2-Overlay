@@ -58,6 +58,22 @@ internal static class LootScreenReaderTest
         var conflict = new LootScreenHit(bordered.Bounds, orb);
         Check(LootScreenReader.Merge(merged.Concat(new[] { conflict })).Length == 2,
             "conflicting reads of a single label must not select either item");
+        var armour = new FilterEntry { Name = "Knight Armour", Key = "Gear:Knight Armour", Gear = true };
+        var quality = LootLabelMatch.Resolver(new[] { armour }, true);
+        var plain = new LootScreenHit(new Rectangle(20, 22, 242, 40), quality("Knight Armour"));
+        var superior = new LootScreenHit(new Rectangle(27, 28, 230, 27), quality("Superior Knight Armour"));
+        var exceptional = new LootScreenHit(superior.Bounds, quality("Exceptional Knight Armour"));
+        var nearby = new LootScreenHit(new Rectangle(20, 65, 242, 40), exceptional.Entry);
+        var gear = LootScreenReader.Merge(new[] { plain, superior, nearby });
+        Check(gear.Length == 2 && gear[0].Bounds == plain.Bounds && gear[0].Entry.Variant == LootVariant.Superior &&
+            gear[1].Entry.Variant == LootVariant.Exceptional &&
+            LootScreenReader.Merge(new[] { superior, plain }).Single().Entry.Variant == LootVariant.Superior,
+            "prefer explicit prefixes across passes, keeping neighboring variants separate");
+        Check(LootScreenReader.Merge(new[] { plain, superior, exceptional }).Length == 0 &&
+            LootScreenReader.Reconcile(superior, new[] { exceptional }, true) == null &&
+            LootScreenReader.Reconcile(plain, new[] { superior }, true).Entry.Variant == LootVariant.Superior &&
+            LootScreenReader.Reconcile(plain, new[] { new LootScreenHit(new Rectangle(260, 22, 100, 40), orb) }, true) == null,
+            "scans and drags reject conflicting prefixes and preserve an unambiguous one");
         var size = new Size(7680, 4320);
         var tiles = LootScreenReader.Tiles(size).ToArray();
         Check(tiles.Any(t => t.Contains(new Rectangle(3750, 3970, 540, 45))) &&

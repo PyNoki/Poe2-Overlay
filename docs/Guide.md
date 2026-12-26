@@ -18,14 +18,14 @@ Click the Poe2 Overlay icon above your flasks and choose **Loot filter**. You ca
 1. With the drops visible and your character somewhere safe, open the wheel above the flasks and choose **Pick loot**. You can also use **Pick loot** at the top of the in-game editor. The picker shows a still image of the game area. **PoE2 keeps running.**
 2. Hover over a highlighted name to check the match. Click the label itself to open that item in the editor. If a label is missing, drag a tight box around its full name, including any level or tier. **Rescan** takes a new snapshot. **Esc** or a right-click cancels the pick.
 3. The **On screen** tab groups the recognized drops by item. **View list** opens this tab directly from the picker. Use **Ctrl** or **Shift** to select several items, then edit them together. You can start another scan with **Pick loot**.
-4. Check the name and conditions before applying. A stack selects its currency and a gear label selects its base. For example, **Superior Arcane Raiment** opens **Arcane Raiment**, so edits affect that base at any quality. Gem levels and waystone tiers have distinct entries. The picker does not infer item level, quantity thresholds or a specific unique from the name. Picking alone leaves your rules unchanged.
+4. Check the name and conditions before applying. A stack selects its currency. A gear label keeps its **Superior** or **Exceptional** prefix in the preview and opens the shared rule for that base. Pick the variants you want under the preview. Gem levels and waystone tiers have distinct entries. The picker does not infer exact quality, item level, quantity thresholds or a specific unique from the name. Picking alone leaves your rules unchanged.
 
 The picker uses Windows English text recognition locally. It works with visible English names that match the catalog. Hidden labels, icons without names, overlapping text and uncommon fonts can prevent a match. Use **Editor** to search manually or **Paste item** for a copied item. Switching away from the picker or moving the game window cancels the scan. The picker saves no screenshots.
 
 ### Edit a drop
 
 - To hide small piles of gold, search for **Gold**, select **Hide**, set **Stack** to **Below** and enter the cutoff. Larger piles keep following the base filter. **At least** matches the chosen quantity and above.
-- To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter. Uncut gems and waystones have separate entries by level or tier.
+- To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter by default. Uncut gems and waystones have separate entries by level or tier.
 - Click **Divine**, **Exalted** or **Chaos** to show the selected drops with the corresponding orb's label, beam, map icon and alert. These use supported settings from the selected base filter's style sample, with built-in presets when no sample is available. Your quantity, rarity and level conditions stay in place. **Classic**, **Gold**, **Frost** and **Violet** change only label colors and size. Use **Undo** to reverse a preset.
 - Adjust the text, border, background, label size, beam and minimap icon. Changing appearance or sound switches the item to **Show**. The preview redraws immediately. **Base style sample** uses an example from an exact-name Show rule. The editor cannot simulate every condition, imported file or custom effect. **Inherited** uses a generic example when no suitable sample exists.
 - Choose a numbered alert or **Custom file…** for an MP3 or WAV directly inside the filter folder. Changing the alert, adjusting its volume or choosing a currency preset with sound plays up to six seconds. **Play** repeats the preview. **No alert** clears it. **Mute drop sound** silences the ordinary impact while keeping your alert.
@@ -41,6 +41,26 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 Custom presets are saved locally with your loot profiles and are available in every profile on this PC. Saving a preset leaves the applied game file alone. A custom sound is stored by filename, so keep its MP3 or WAV in the filter folder.
 
+### Choose gear variants
+
+Pick **Superior Knight Armour** or find **Knight Armour** under **Gear**. Choose **Show**, uncheck **Plain** and keep **Superior** and **Exceptional** checked. Choose a style and click **Apply & reload** with chat closed. To keep only Exceptional drops, uncheck **Superior** too.
+
+| Variant | How the overlay matches Knight Armour |
+| --- | --- |
+| Plain | 0% quality and fewer than 3 sockets |
+| Superior | 1–20% quality and fewer than 3 sockets |
+| Exceptional | 21% or more quality, or 3 or more sockets at any quality |
+
+PoE2 exposes [quality and socket count](https://www.pathofexile.com/item-filter/about) as separate conditions. The editor checks [Exceptional items](https://poe2db.tw/us/Quality) using either property. The extra socket threshold depends on the equipment family, such as three for body armours and two for gloves. Unknown families and gear without a known socket threshold use quality alone. Other sources of extra sockets, such as corruption, can also match.
+
+All three variants start checked, including on older rules. They share the same style, effects and gear conditions. **Normal**, **Magic** and **Rare** control rarity separately. A Magic item can be Superior. **Show** hides unchecked variants for the selected rarities. **Hide** affects checked variants only and leaves the others to the base filter. **OR show** takes priority over variants, rarity and minimum item level for non-unique drops. Leave it **Off** for a strict variant selection.
+
+### Protect unique drops
+
+**Protect uniques** is checked by default for each base. For example, choose **Sacred Focus** and click **Hide**. Unique Sacred Focus drops keep the visibility, styling and sounds from your base filter. If your base filter already hides one, this setting leaves it hidden.
+
+Uncheck **Protect uniques** on Sacred Focus to let **Hide** include matching uniques on that base. The unique rule follows the selected variants, default item level and any shared tier cutoff. Individual Normal, Magic and Rare thresholds do not apply to uniques. **Show** and **OR show** always leave uniques to the base filter. A mixed checkbox means the selected bases have different protection settings. Bulk Hide preserves those settings until you change the checkbox.
+
 ### Choose rarities and a minimum item level
 
 To show Normal and Magic Storm Daggers from item level 82 **or** any non-unique Storm Dagger from Tier 3, follow these steps.
@@ -55,7 +75,7 @@ To show Normal and Magic Storm Daggers from item level 82 **or** any non-unique 
 | Rare | Hide | Hide | Show |
 | Unique | Base filter | Base filter | Base filter |
 
-**OR show** takes priority over the other conditions for this base, including **Hide** and **Use base** on an individual rarity. It never overrides unique items. Leave it **Off** to enforce the minimum at every tier. To require both ilvl 82 and T3 on Rare items, keep **OR show** off and select **T3+** in the Rare menu instead.
+**OR show** takes priority over the other conditions for this base, including unchecked variants, **Hide** and **Use base** on an individual rarity. It never overrides unique items. Leave it **Off** to enforce the minimum at every tier. To require both ilvl 82 and T3 on Rare items, keep **OR show** off and select **T3+** in the Rare menu instead.
 
 The top tier menu reads **Per rarity** when your cutoffs differ. Choose a cutoff there to set every checked rarity together. Select **Use base** under one rarity to leave it to the base filter apart from any **OR show** exception.
 
