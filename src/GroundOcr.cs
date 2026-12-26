@@ -96,10 +96,34 @@ internal static class GroundOcr
         return Math.Max(data[p], Math.Max(data[p + 1], data[p + 2]));
     }
 
+    // Medium backgrounds can carry either light or dark text. Compare the
+    // strokes against both margins before choosing how to amplify contrast.
+    private static bool DarkText(byte[] pixels, int width, int height, int stride, out bool midtone)
+    {
+        int lit = 0, mid = 0, dark = 0, bright = 0, lastRow = (height - 1) * stride;
+        for (int x = 0; x < width; ++x)
+        {
+            int top = Light(pixels, 3 * x);
+            if (top > 150) lit++;
+            int bottom = Light(pixels, lastRow + 3 * x);
+            int low = Math.Min(top, bottom), high = Math.Max(top, bottom);
+            if (low < 90 || high > 190) continue;
+            mid++;
+            for (int y = height / 4; y < height * 3 / 4; y++)
+            {
+                int value = Light(pixels, y * stride + 3 * x);
+                if (value < low - 60) dark++;
+                if (value > high + 60) bright++;
+            }
+        }
+        midtone = mid * 5 > width * 3 && Math.Max(dark, bright) > width * height / 40;
+        return midtone ? dark > bright : lit * 5 > width * 3;
+    }
+
     // The brightest channel preserves cyan gems and muted tan currency.
-    // A bright filter background can instead carry dark lettering. Subtract
-    // the light behind each column to suppress beams crossing translucent boxes.
-    private static Bitmap Prepare(Bitmap frame, Rectangle box, out int left)
+    // Subtract the light behind each column to suppress beams crossing
+    // translucent boxes.
+    internal static Bitmap Prepare(Bitmap frame, Rectangle box, out int left)
     {
         int width = box.Width, height = box.Height, stride = (width * 3 + 3) & ~3;
         var pixels = new byte[stride * height];
@@ -110,11 +134,9 @@ internal static class GroundOcr
                 Marshal.Copy(IntPtr.Add(src.Scan0, y * src.Stride), pixels, y * stride, width * 3);
         }
         finally { frame.UnlockBits(src); }
-        int lit = 0, lastRow = (height - 1) * stride;
-        for (int x = 0; x < width; ++x)
-            if (Light(pixels, 3 * x) > 150)
-                lit++;
-        bool invert = lit * 5 > width * 3;
+        bool midtone;
+        bool invert = DarkText(pixels, width, height, stride, out midtone);
+        int lastRow = (height - 1) * stride;
         int first = -1;
         for (int x = 0; x < width; ++x)
         {
@@ -126,8 +148,10 @@ internal static class GroundOcr
                 int p = y * stride + 3 * x;
                 int v = Light(pixels, p);
                 if (invert)
-                    v = 255 - v;
-                if (v >= 90)
+                    v = midtone ? Math.Max(0, 255 - 2 * v) : 255 - v;
+                // A medium fill alone is not a vertical border. Counting it
+                // would erase the edges of light letters near the sides.
+                if (v >= 90 && (!midtone || v > cutoff))
                     ++bright;
                 pixels[p] = pixels[p + 1] = pixels[p + 2] = (byte)Math.Max(0, Math.Min(255, (v - cutoff) * 2));
                 if (pixels[p] > 100)

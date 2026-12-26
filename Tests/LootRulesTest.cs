@@ -63,6 +63,7 @@ internal static class LootRulesTest
             "standalone allows unmatched items and protects uniques without a cutoff");
         GearTiers(entries);
         GearLevels(entries);
+        TrialKeys();
         LootGearMatchTest.CheckLevels(entries);
         foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
             new LootRule { Variants = LootVariant.Unknown }, new LootRule { Variants = (LootVariant)9 },
@@ -86,6 +87,32 @@ internal static class LootRulesTest
         foreach (var bad in new[] { null, "", ".wav", "a.wav;b.wav", @"..\a.mp3", "a\".mp3", "a#b.mp3",
             "test.ogg", "a\nHide.mp3", @"C:\a.mp3", "child/a.wav" })
             Check(!LootRules.SoundName(bad), "unsafe custom sound");
+    }
+
+    private static void TrialKeys()
+    {
+        const string source = "Show\n    Class == \"Quest Items\"\n    BaseType == \"Chimeral Inscribed Ultimatum\" \"Balbala's Barya\"\n\n" +
+            "Show\n    Rarity Normal\n    BaseType == \"Inscribed Ultimatum\" \"Djinn Barya\"\n";
+        var entries = FilterCatalog.Editor(source);
+        Check(!entries.Any(e => e.Name == "Chimeral Inscribed Ultimatum" || e.Name == "Balbala's Barya"),
+            "quest items in the source stay outside the trial key catalog");
+        var rules = new LootProfile().Rules;
+        foreach (var key in entries.Where(e => e.Category == "Trial Keys"))
+            rules[key.Key] = new LootRule { Hidden = key.Key == "Inscribed Ultimatum" };
+        Check(rules.Count >= 6 && rules.ContainsKey("Inscribed Ultimatum") && rules.ContainsKey("Djinn Barya"),
+            "a source rarity constraint cannot reclassify trial keys as gear");
+        string text = LootRules.Generate(entries, rules, source).Replace("\r", "");
+        foreach (var pair in rules)
+        {
+            string action = pair.Value.Hidden ? "Hide" : "Show";
+            Check(text.Contains(action + "\n    BaseType == \"" + pair.Key + "\"\n    Rarity <= Rare\n") &&
+                LootGearMatchTest.First(text, pair.Key, "Unique", 80, 0) == "Base",
+                "exact trial key override preserves unique drops for " + pair.Key);
+        }
+        Check(text.EndsWith(LootRules.Boundary + "\n" + source, StringComparison.Ordinal),
+            "trial key overrides preserve the original quest rules");
+        rules["Inscribed Ultimatum"].MinStack = 2;
+        Reject(() => LootRules.Generate(entries, rules, source), "trial key stack count");
     }
 
     private static void GearLevels(FilterEntry[] entries)

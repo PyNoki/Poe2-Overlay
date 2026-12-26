@@ -8,13 +8,13 @@ using System.Runtime.InteropServices;
 // be a gradient, a solid line, or shared with the next caption in a pile.
 internal static class GroundLabels
 {
-    public static Rectangle[] Find(Bitmap frame)
+    public static Rectangle[] Find(Bitmap frame, bool includeMidtones = false)
     {
         if (frame == null)
             throw new ArgumentNullException("frame");
         if (frame.Width < 40 || frame.Height < 18)
             return new Rectangle[0];
-        return new Detector(frame).Find();
+        return new Detector(frame).Find(includeMidtones);
     }
 
     private sealed class Detector
@@ -47,7 +47,7 @@ internal static class GroundLabels
             public double Score;
         }
 
-        public Rectangle[] Find()
+        public Rectangle[] Find(bool includeMidtones)
         {
             int minHeight = Math.Max(14, height / 60);
             int maxHeight = Math.Min(height, Math.Max(100, height / 18));
@@ -57,6 +57,15 @@ internal static class GroundLabels
             for (int i = 0; i < light.Length; i++)
                 light[i] = (byte)(255 - light[i]);
             Collect(matches, minHeight, maxHeight);
+            if (includeMidtones)
+            {
+                // Black type on a medium fill (e.g. purple) still has bright
+                // margins after inversion. Stretch just the dark half of the
+                // original range, retaining the same stroke and margin tests.
+                for (int i = 0; i < light.Length; i++)
+                    light[i] = (byte)Math.Max(0, 2 * light[i] - 255);
+                Collect(matches, minHeight, maxHeight);
+            }
             return Deduplicate(matches);
         }
 

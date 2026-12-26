@@ -18,8 +18,52 @@ internal static class LootScreenReaderTest
             words.Select(w => w.Bounds).Aggregate(Rectangle.Union), words);
     }
 
+    // Simulate caption strokes without relying on an installed game font.
+    private static void CaptionContrast()
+    {
+        using (var frame = new Bitmap(420, 240))
+        using (var purple = new SolidBrush(Color.FromArgb(120, 48, 148)))
+        {
+            var label = new Rectangle(54, 30, 309, 46);
+            var pale = new Rectangle(54, 100, 309, 46);
+            var empty = new Rectangle(54, 170, 309, 46);
+            using (var g = Graphics.FromImage(frame))
+            {
+                g.Clear(Color.FromArgb(48, 42, 52));
+                foreach (var box in new[] { label, pale, empty })
+                {
+                    g.FillRectangle(Brushes.Black, box);
+                    g.FillRectangle(box == pale ? Brushes.Gold : purple, Rectangle.Inflate(box, -1, -1));
+                    if (box == empty) continue;
+                    for (int x = 9; x < box.Width - 9; x += 7)
+                        g.FillRectangle(Brushes.Black, box.X + x, box.Y + 13, 4, 20);
+                }
+            }
+            var boxes = GroundLabels.Find(frame, includeMidtones: true);
+            Check(boxes.SequenceEqual(new[] { label, pale }), "dark strokes on purple and gold, no blank labels or duplicates");
+            int left;
+            foreach (var box in boxes)
+            {
+                using (var ink = GroundOcr.Prepare(frame, Rectangle.Inflate(box, -2, -5), out left))
+                    Check(left == 7 && ink.GetPixel(7, 14).R > 200 && ink.GetPixel(13, 14).R < 10,
+                        "normalize dark lettering and suppress its background");
+            }
+            using (var g = Graphics.FromImage(frame))
+            using (var violet = new SolidBrush(Color.FromArgb(125, 52, 158)))
+            {
+                g.FillRectangle(violet, empty);
+                for (int x = 9; x < empty.Width - 9; x += 7)
+                    g.FillRectangle(Brushes.White, empty.X + x, empty.Y + 13, 4, 20);
+            }
+            using (var ink = GroundOcr.Prepare(frame, empty, out left))
+                Check(left == 9 && ink.GetPixel(9, 14).R > 140 && ink.GetPixel(15, 14).R < 10,
+                    "keep white lettering on medium backgrounds bright");
+        }
+    }
+
     internal static void Run()
     {
+        CaptionContrast();
         var centered = new Size(1000, 500);
         var word = new Rectangle(600, 240, 80, 20);
         Check(VendorOcr.RestorePosition(word, centered, 0) == word &&

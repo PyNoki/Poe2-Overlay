@@ -36,7 +36,7 @@ internal static class FilterCatalog
         string conditions = "BaseType == \"" + type + "\"";
         if (gem.Success)
             conditions += "\nGemLevel " + gem.Groups[2].Value;
-        if (gear)
+        if (gear || category == "Trial Keys")
             conditions += "\nRarity <= Rare";
         entries.Add(name, new FilterEntry {
             Name = name, Key = gear ? "Gear:" + name : name, Category = category,

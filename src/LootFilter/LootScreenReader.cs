@@ -30,7 +30,7 @@ internal static class LootScreenReader
         token.ThrowIfCancellationRequested();
         var resolve = LootLabelMatch.Resolver(entries, true);
         var hits = new List<LootScreenHit>();
-        var boxes = GroundLabels.Find(frame);
+        var boxes = GroundLabels.Find(frame, includeMidtones: true);
         // The ground reader isolates dense piles and normalizes each caption
         // independently. Limit work between cancellation checks to one batch.
         for (int first = 0; first < boxes.Length; first += 30)

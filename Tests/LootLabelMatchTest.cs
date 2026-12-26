@@ -43,6 +43,7 @@ internal static class LootLabelMatchTest
         match("12XGlassblower’s Bauble", "Glassblower's Bauble");
         match("Greater Exalted Orb", "Greater Exalted Orb");
         match("Morrigans Insight", "Mórrigan's Insight");
+        match("INSCRIBED  ULTIMATUM", "Inscribed Ultimatum");
 
         foreach (string bad in new[] { null, "", "Go to camp", "Unknown", "Divine Orb stash", "Divine Orb\nChaos Orb",
             "0x Regal Shard", "x Regal Shard", "2x Heavy Belt", "1,54 Gold", "0 Gold", "Divine Orb (Tier 3)",
@@ -50,6 +51,8 @@ internal static class LootLabelMatchTest
             "Uncut Support Gem (Level 18)", "2x Uncut Skill Gem (Level 18)", "Freebooter Cap (Tier 6)",
             "Fine Heavy Belt of Thorns", "Headhunter", "Heavy Belt (Level 4)", "Waystone", "Waystone (Tier 17)",
             "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)", "Hourglass Hideout",
+            "Checkpoint", "Chimeral Inscribed Ultimatum", "Balbala's Barya", "2x Inscribed Ultimatum",
+            "Inscribed Ultimatum (Tier 3)", "Superior Djinn Barya", "Test of Time Barya (Level 4)",
             "Refined Trap (Tier 2) • Chaos Orb", "Refined Trap (Tier 9) •", "Refined • Trap",
             "Superior Divine Orb", "Superior Waystone (Tier 3)", "2x Superior Arcane Raiment",
             "Superior Arcane Raiment (Tier 6)", "Superior Arcane Raiment (Level 3)", "Superior Heavy Belt of Thorns",
@@ -60,6 +63,13 @@ internal static class LootLabelMatchTest
         // Every exact entry must round-trip, including source-specific entries.
         foreach (var entry in entries) Check(resolve(entry.Name) == entry, "catalog mismatch for " + entry.Name);
         var scan = LootLabelMatch.Resolver(entries, true);
+        foreach (string name in new[] { "Inscribed Ultimatum", "Djinn Barya", "Test of Cunning Barya",
+            "Test of Strength Barya", "Test of Time Barya", "Test of Will Barya" })
+        {
+            var trial = scan(name.ToUpperInvariant());
+            Check(trial != null && trial.Key == name && trial.Category == "Trial Keys" && !trial.Gear &&
+                !trial.Stackable && trial.Variant == LootVariant.Unknown, "non-stackable trial key " + name);
+        }
         var armour = resolve("Knight Armour");
         var plain = scan("Knight Armour");
         var superior = scan("Superior Knight Armour");
@@ -80,6 +90,6 @@ internal static class LootLabelMatchTest
         Check(LootLabelMatch.Resolve("Testers Helm", new[] { extra }) == extra &&
             LootLabelMatch.Resolve("Testers Helm", new[] { extra, conflict }) == null &&
             resolve("Testers Helm") == null, "ambiguous or stale source catalog");
-        Console.WriteLine("PASS  Ground label selection for stacks, gold, gear, gem levels and waystone tiers.");
+        Console.WriteLine("PASS  Ground label selection for stacks, gold, gear, trial keys, gem levels and waystone tiers.");
     }
 }

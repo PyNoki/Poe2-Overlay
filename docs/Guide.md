@@ -24,6 +24,7 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 ### Edit a drop
 
+- To edit a trial key, click **Inscribed Ultimatum** or a Barya in **Pick loot**, or search under **All**. Each key has its own rule. Unique drops and quest items such as **Chimeral Inscribed Ultimatum** keep following your base filter.
 - To hide small piles of gold, search for **Gold**, select **Hide**, set **Stack** to **Below** and enter the cutoff. Larger piles keep following the base filter. **At least** matches the chosen quantity and above.
 - To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter by default. Uncut gems and waystones have separate entries by level or tier.
 - Click **Divine**, **Exalted** or **Chaos** to show the selected drops with the corresponding orb's label, beam, map icon and alert. These use supported settings from the selected base filter's style sample, with built-in presets when no sample is available. Your quantity, rarity and level conditions stay in place. **Classic**, **Gold**, **Frost** and **Violet** change only label colors and size. Use **Undo** to reverse a preset.
