@@ -32,10 +32,32 @@ The picker uses Windows English text recognition locally. It works with visible 
 - The first preview of each numbered sound needs internet access to [FilterBlade](https://www.filterblade.xyz/?game=Poe2). Cached previews and custom files play locally. You can apply a filter even if a preview is unavailable.
 - Hold **Ctrl** to select multiple rows or **Shift** for a range. **Select all** targets the current results. Style edits change the chosen setting across the selection. Select only gear or only stackable items to edit their common conditions. Review the count before hiding a group.
 
+### Choose rarities and a minimum item level
+
+To show Normal and Magic Storm Daggers from item level 82 **or** any non-unique Storm Dagger from Tier 3, follow these steps.
+
+1. Pick **Storm Dagger** and choose **Show**. Leave the top tier menu at **All tiers**.
+2. Set **Min. ilvl** to **82**. Check **Normal** and **Magic** and uncheck **Rare**. The Rare menu should read **Hide**.
+3. Set **OR show** to **T3+**. Check the preview for **Normal / Magic ilvl 82+ OR T3+**.
+
+| Storm Dagger | Below T3, ilvl 80 | Below T3, ilvl 82 | T3 or higher, any ilvl |
+| --- | --- | --- | --- |
+| Normal or Magic | Hide | Show | Show |
+| Rare | Hide | Hide | Show |
+| Unique | Base filter | Base filter | Base filter |
+
+**OR show** takes priority over the other conditions for this base, including **Hide** and **Use base** on an individual rarity. It never overrides unique items. Leave it **Off** to enforce the minimum at every tier. To require both ilvl 82 and T3 on Rare items, keep **OR show** off and select **T3+** in the Rare menu instead.
+
+The top tier menu reads **Per rarity** when your cutoffs differ. Choose a cutoff there to set every checked rarity together. Select **Use base** under one rarity to leave it to the base filter apart from any **OR show** exception.
+
+**Show** hides checked items below the minimum even if the underlying filter would show them. Set the minimum to **1** to accept all item levels. Existing Show rules with a minimum pick up this change the next time you apply. **Hide** hides checked rarities at or above the minimum, limited to lower tiers if you set a tier cutoff. Unchecked rarities and lower levels use the base filter in that mode.
+
+Click **Apply & reload** with chat closed. You can also use **Manage → View generated filter** to inspect the rules before applying.
+
 ### Hide gear below a tier
 
 1. Choose **Pick loot** and click **Refined Trap (Tier 2)**, or search for **Refined Trap** under **Gear**.
-2. Under **Gear rules**, change **All tiers** to **Hide below T3**. This hides matching drops below Tier 3. It uses the [unidentified item tier](https://www.pathofexile.com/item-filter/about) shown on the ground label. **Min. item level** and **Rarity** further limit which items the rule affects. Unique items keep following your base filter.
+2. Under **Gear rules**, change **All tiers** to **Hide below T3**. This hides matching drops below Tier 3. It uses the [unidentified item tier](https://www.pathofexile.com/item-filter/about) shown on the ground label. Leave **Min. ilvl** at **1** to cover every item level.
 3. Check the caption under the preview. **T3+ use base** leaves Tier 3 and higher to your base filter, which may hide some of them. To make those drops visible, choose **Show** or a preset like **Divine**. If you already had a Show rule, it stays in effect for T3 and higher. Choose **Hide** with the cutoff set to return higher tiers to the base filter.
 4. Use **Apply** or **Apply & reload** to save. To remove the entire override later, select the item and choose **Use base**.
 

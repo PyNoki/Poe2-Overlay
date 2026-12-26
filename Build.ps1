@@ -57,7 +57,7 @@ try {
             $sources += 'src\LootFilter\FilterBases.cs', 'src\LootFilter\FilterEngine.cs', 'src\LootFilter\FilterJackpot.cs',
                 'Tests\LootRulesTest.cs', 'Tests\LootEditorTest.cs', 'Tests\LootReloadTest.cs', 'Tests\LootSamplesTest.cs',
                 'Tests\LootLabelMatchTest.cs', 'Tests\LootScreenReaderTest.cs', 'Tests\LootSelectionTest.cs',
-                'Tests\LootAlertFilesTest.cs'
+                'Tests\LootAlertFilesTest.cs', 'Tests\LootGearMatchTest.cs'
         }
     } else {
         if (!$Output) { $Output = 'Poe2Overlay.exe' }

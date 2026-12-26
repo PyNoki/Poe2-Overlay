@@ -16,7 +16,9 @@ Click the icon above your flasks and choose **[Loot filter](docs/Guide.md#loot-f
 
 To edit a visible drop, choose **[Pick loot](docs/Guide.md#pick-loot-from-the-screen)** on the wheel. Click a highlighted label to open that item, then try **Divine**, **Exalted** or **Chaos** to copy the orb's style and alert. **On screen** lists the other recognized items from the same snapshot. The game keeps running while you pick.
 
-To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. Changing the alert or volume plays a short preview. Click **Play** to hear it again.
+To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. For different thresholds by rarity, choose **Show** and set **Normal**, **Magic** and **Rare** separately. **Min. ilvl** hides lower levels for checked rarities. **OR show → T3+** lets Tier 3 and higher through at any item level, even for unchecked rarities. See the [Storm Dagger example](docs/Guide.md#choose-rarities-and-a-minimum-item-level).
+
+Changing the alert or volume plays a short preview. Click **Play** to hear it again.
 
 The editor shows both the file it saves and the filter selected in PoE2. If they differ, select **Poe2 Overlay** in the game, then click **Refresh** in the editor. With chat closed, use **Apply & reload** from the wheel to write the file, return to PoE2 and send `/reloaditemfilter` once using the clipboard. **Apply** alone leaves chat and the clipboard untouched.
 

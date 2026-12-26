@@ -62,7 +62,14 @@ internal static class LootRulesTest
             !text.Contains("UnidentifiedItemTier") && text.EndsWith("\nShow\n", StringComparison.Ordinal),
             "standalone allows unmatched items and protects uniques without a cutoff");
         GearTiers(entries);
+        GearLevels(entries);
+        LootGearMatchTest.CheckLevels(entries);
         foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
+            new LootRule { RarityTiers = new[] { 1, 1 } }, new LootRule { RarityTiers = new[] { 0, 0, 0 } },
+            new LootRule { RarityTiers = new[] { 1, 1, 6 } }, new LootRule { RarityTiers = new[] { 1, -2, 1 } },
+            new LootRule { Rarity = "Magic", RarityTiers = new[] { 1, 1, 1 } },
+            new LootRule { HideBelowTier = 3, RarityTiers = new[] { 1, 1, 3 } },
+            new LootRule { AlwaysShowTier = 1 }, new LootRule { AlwaysShowTier = 6 },
             new LootRule { MinStack = 2 }, new LootRule { MinLevel = 101 }, new LootRule { BelowStack = true },
             new LootRule { Sound = 17 }, new LootRule { Volume = 301 }, new LootRule { Beam = "Red\nHide" },
             new LootRule { Icon = "Dummy" }, new LootRule { TextColor = "#ff00ff\nHide" } })
@@ -76,6 +83,30 @@ internal static class LootRulesTest
         foreach (var bad in new[] { null, "", ".wav", "a.wav;b.wav", @"..\a.mp3", "a\".mp3", "a#b.mp3",
             "test.ogg", "a\nHide.mp3", @"C:\a.mp3", "child/a.wav" })
             Check(!LootRules.SoundName(bad), "unsafe custom sound");
+    }
+
+    private static void GearLevels(FilterEntry[] entries)
+    {
+        var rules = new LootProfile().Rules;
+        var dagger = new LootRule { MinLevel = 82, Sound = 6 };
+        rules["Gear:Storm Dagger"] = dagger;
+        const string match = "\n    BaseType == \"Storm Dagger\"\n    Rarity <= Rare\n";
+        const string permissive = "Show\n    BaseType == \"Storm Dagger\"\n\nShow\n";
+        var text = LootRules.Generate(entries, rules, permissive).Replace("\r", "");
+        Check(text.Contains("Hide" + match + "    ItemLevel < 82\n    DisableDropSound\n\nShow" + match +
+            "    ItemLevel >= 82\n    SetFontSize") &&
+            text.EndsWith("    PlayAlertSound 6 150\n\n" + LootRules.Boundary + "\n" + permissive,
+                StringComparison.Ordinal), "the lower-level hide stops a permissive base from showing an ilvl 80 Storm Dagger");
+
+        dagger.Hidden = true;
+        text = LootRules.Generate(entries, rules, permissive).Replace("\r", "");
+        Check(!text.Contains("ItemLevel <") && text.Contains("Hide" + match +
+            "    ItemLevel >= 82\n    DisableDropSound"), "explicit Hide still targets the matching level range");
+        dagger.Hidden = false;
+        dagger.MinLevel = 1;
+        text = LootRules.Generate(entries, rules, "").Replace("\r", "");
+        Check(!text.Contains("ItemLevel") && !text.Contains("Hide\n") && text.Contains("Show" + match),
+            "resetting the minimum removes the lower-level hide");
     }
 
     private static void GearTiers(FilterEntry[] entries)
@@ -95,7 +126,8 @@ internal static class LootRulesTest
         {
             trap.HideBelowTier = tier;
             var text = LootRules.Generate(entries, rules, BaseText).Replace("\r", "");
-            Check(text.Contains("Hide" + constraints + "    UnidentifiedItemTier <= " + (tier - 1) +
+            Check(text.Contains("Hide\n    BaseType == \"Refined Trap\"\n    Rarity Rare\n" +
+                "    ItemLevel < 82\n    DisableDropSound\n\nHide" + constraints + "    UnidentifiedItemTier <= " + (tier - 1) +
                 "\n    DisableDropSound\n\nShow" + constraints + "    UnidentifiedItemTier >= " + tier +
                 "\n    SetFontSize 38\n") && text.Contains("PlayEffect Blue\n    PlayAlertSound 8 150\n\n" +
                 LootRules.Boundary), "complementary gear tiers and upper-tier style at T" + tier);
@@ -108,6 +140,10 @@ internal static class LootRulesTest
         rules.Clear();
         rules["Divine Orb"] = new LootRule { HideBelowTier = 3 };
         Reject(() => LootRules.Generate(entries, rules, ""), "a gear cutoff on currency");
+        rules["Divine Orb"] = new LootRule { RarityTiers = new[] { 1, 1, 3 } };
+        Reject(() => LootRules.Generate(entries, rules, ""), "an independent rarity on currency");
+        rules["Divine Orb"] = new LootRule { AlwaysShowTier = 3 };
+        Reject(() => LootRules.Generate(entries, rules, ""), "tier exception on currency");
     }
 
     private static void Files(string root)

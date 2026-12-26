@@ -329,10 +329,20 @@ internal sealed class LootBrowser : Panel
         if (rule != null && item.Gear && (rule.MinLevel > 1 || rule.Rarity != "Any"))
             detail = (rule.Rarity == "Any" ? "Gear" : rule.Rarity) + (rule.MinLevel > 1 ? " · iLvl " + rule.MinLevel + "+" : "");
         if (rule != null && rule.HideBelowTier != 0)
-            detail = "Hide < T" + rule.HideBelowTier + (rule.Rarity != "Any" ? " · " + rule.Rarity : "");
+            detail = rule.MinLevel > 1 ? "iLvl " + rule.MinLevel + "+ · T" + rule.HideBelowTier + "+" :
+                "Hide < T" + rule.HideBelowTier + (rule.Rarity != "Any" ? " · " + rule.Rarity : "");
+        if (rule != null && rule.RarityTiers != null)
+        {
+            detail = rule.CommonTier() == 0 ? "Per rarity" : String.Join("/", LootRule.GearRarities
+                .Where((name, index) => rule.TierFor(index) > 0).Select(name => name.Substring(0, 1)));
+            if (rule.MinLevel > 1) detail += " · " + rule.MinLevel + "+";
+        }
+        if (rule != null && rule.AlwaysShowTier > 0)
+            detail = (rule.MinLevel > 1 && !rule.Hidden ? "iLvl " + rule.MinLevel + "+ or " : "Always show ") +
+                "T" + rule.AlwaysShowTier + "+";
         TextRenderer.DrawText(e.Graphics, detail, Font, new Rectangle(type, box.Top, mode - type, box.Height),
             item.Category == Missing ? LootTheme.Rose : LootTheme.Muted, flags);
-        string action = rule == null ? "Base" : rule.HideBelowTier != 0 ? "T" + rule.HideBelowTier +
+        string action = rule == null ? "Base" : rule.CommonTier() > 1 ? "T" + rule.CommonTier() +
             (rule.Hidden ? "+ base" : "+ show") : rule.Hidden ? "Hide" : "Show";
         TextRenderer.DrawText(e.Graphics, action, Font,
             new Rectangle(mode, box.Top, Px(53), box.Height), ink, flags | TextFormatFlags.Right);

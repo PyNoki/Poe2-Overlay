@@ -65,7 +65,7 @@ internal sealed partial class LootEditor : Form
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         DoubleBuffered = true;
-        ClientSize = new Size(1000, 704);
+        ClientSize = new Size(1000, 740);
         Controls.AddRange(new Control[] { title, totals, pick, undo, redo, close, profileLabel, profiles, manage, sourceLabel,
             sources, refresh, browser, inspector, destination, gameFilter, status, guidance, apply, reload });
         foreach (Label label in new[] { title, totals, profileLabel, sourceLabel, gameFilter, status, guidance })
@@ -116,7 +116,7 @@ internal sealed partial class LootEditor : Form
         browser.PasteRequested += delegate { PasteItem(false); };
         inspector.ApplyEdit += change => Edit(change);
         inspector.TierChanged += cutoff => {
-            Edit(r => r.HideBelowTier = cutoff, cutoff != 0);
+            Edit(r => r.SetCommonTier(cutoff), cutoff != 0);
             Inspect();
         };
         draft.Tick += delegate { SaveDraft(false); };
@@ -153,7 +153,7 @@ internal sealed partial class LootEditor : Form
         {
             using (var g = CreateGraphics()) scale = g.DpiX / 96f;
             int width = Math.Min(Px(1020), work.Width - Px(16));
-            int height = Math.Min(Px(704), work.Height - Px(16));
+            int height = Math.Min(Px(740), work.Height - Px(16));
             // On a small desktop, provide access to both panes without clipping.
             AutoScroll = width < Px(850) || height < Px(536);
             AutoScrollMinSize = AutoScroll ? new Size(Px(850), Px(536)) : Size.Empty;

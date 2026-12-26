@@ -94,8 +94,8 @@ internal static class LootEditorTest
             search.Text = "Heavy Belt";
             Check(list.Items.Count == 1 && browser.Selection.Single().Gear, "find a base");
             click("Show");
-            var rarity = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear rarity");
-            rarity.SelectedItem = "Rare";
+            controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Include Normal").Checked = false;
+            controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Include Magic").Checked = false;
             var level = controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Min. item level");
             level.Focus();
             level.Text = "83";
@@ -176,7 +176,8 @@ internal static class LootEditorTest
             form.ShowPicked(belt, new[] { chaos });
             Check(browser.Selection.Single() == belt && list.Items.Count == 2, "a drag selection joins the other hits");
             click("Hide");
-            controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear rarity").SelectedItem = "Rare";
+            controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Normal tier rule").SelectedItem = "Use base";
+            controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Magic tier rule").SelectedItem = "Use base";
             controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Min. item level").Value = 82;
             click("Divine");
             Check(form.SaveDraft(), "save Divine appearance");
@@ -184,7 +185,8 @@ internal static class LootEditorTest
             var rule = library.Load().Profiles[0].Rules[belt.Key];
             Check(!rule.Hidden && rule.TextColor == "#64A0C8" && rule.Sound == 5 && rule.Volume == 90 &&
                 rule.Beam == "Cyan" && rule.Icon == "Diamond" && rule.IconColor == "Blue" && rule.FontSize == 12 &&
-                rule.MinLevel == 82 && rule.Rarity == "Rare", "sampled Divine style includes sound but keeps gear conditions");
+                rule.MinLevel == 82 && rule.RarityTiers.SequenceEqual(new[] { -1, -1, 1 }),
+                "sampled Divine style includes sound but keeps gear conditions");
             click("Undo");
             Check(browser.Selection.Single().Key == belt.Key && form.SaveDraft() &&
                 library.Load().Profiles[0].Rules[belt.Key].Hidden, "undo the whole preset in one step");
@@ -255,6 +257,68 @@ internal static class LootEditorTest
             Check(form.SaveDraft() && !library.Load().Profiles[0].Rules.ContainsKey(trap.Key), "reset cutoff");
             form.ShowPicked(chaos, new[] { chaos });
             Check(!tier.Visible && previews.Count == 5, "currency has no gear tier and selecting is silent");
+        }
+    }
+
+    private static void RarityEdits(FilterStore store)
+    {
+        var library = new LootLibrary(store);
+        var work = new Rectangle(-16000, -15000, 1280, 720);
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, true, false);
+            var controls = Children(form).ToArray();
+            var dagger = form.Catalog.Single(e => e.Key == "Gear:Storm Dagger");
+            var orb = form.Catalog.Single(e => e.Key == "Chaos Orb");
+            form.ShowPicked(dagger, new[] { dagger, orb });
+            var level = controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Min. item level");
+            var common = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear tier rule");
+            var rare = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Rare tier rule");
+            var always = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Always show tier");
+            var included = controls.OfType<CheckBox>().Where(c => c.AccessibleName != null &&
+                c.AccessibleName.StartsWith("Include ")).ToArray();
+            var rareBox = included.Single(c => c.Text == "Rare");
+            Action<string> click = name => controls.OfType<Button>().Single(b => b.Text == name).PerformClick();
+            level.Value = 82;
+            Check(included.Length == 3 && included.All(c => c.Visible && c.Checked) &&
+                controls.Any(c => (c.AccessibleName ?? "").Contains("Hide below ilvl 82")), "gear minimum and rarity defaults");
+            rareBox.Checked = false;
+            Check(rare.Text == "Hide" && included.Count(c => c.Checked) == 2, "Normal and Magic only");
+            always.SelectedItem = "T3+";
+            click("Apply");
+            string generated = File.ReadAllText(store.Output);
+            Check(!rareBox.Checked && common.Text == "All tiers" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Rare", 80, 3) == "Show" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Rare", 82, 2) == "Hide" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Normal", 80, 2) == "Hide" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Magic", 82, 2) == "Show" &&
+                library.Load().Profiles[0].Rules[dagger.Key].AlwaysShowTier == 3,
+                "the OR condition independently shows even a low-level, unchecked Rare");
+            always.SelectedItem = "Off";
+            rare.SelectedItem = "T3+";
+            Check(rareBox.Checked && common.Text == "Per rarity", "tier exception checks Rare");
+            click("Divine");
+            click("Apply");
+            var rule = library.Load().Profiles[0].Rules[dagger.Key];
+            Check(!rule.Hidden && rule.MinLevel == 82 && rule.RarityTiers.SequenceEqual(new[] { 1, 1, 3 }) &&
+                LootGearMatchTest.First(File.ReadAllText(store.Output), dagger.Name, "Rare", 82, 2) == "Hide",
+                "apply saves each rarity and keeps the shared minimum with a preset");
+            common.SelectedItem = "Hide below T4";
+            Check(rare.Text == "T4+", "shared cutoff updates included rarities");
+            click("Undo");
+            Check(rare.Text == "T3+" && common.Text == "Per rarity", "undo restores separate cutoffs");
+            always.SelectedItem = "T4+";
+            form.ShowPicked(orb, new[] { orb });
+            Check(!rare.Visible && !always.Visible && included.All(c => !c.Visible), "unrelated items have no rarity options");
+        }
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, true, false);
+            var controls = Children(form).ToArray();
+            Check(controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Rare tier rule").Text == "T3+" &&
+                controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Always show tier").Text == "T4+" &&
+                controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Magic tier rule").Text == "All tiers",
+                "per-rarity controls survive restart");
         }
     }
 
@@ -347,6 +411,8 @@ internal static class LootEditorTest
         string temp = Path.Combine(Path.GetTempPath(), "Poe2LootUi-" + Guid.NewGuid().ToString("N"));
         string repeat = Path.Combine(temp, "repeat");
         Directory.CreateDirectory(repeat);
+        string rarity = Path.Combine(temp, "rarity");
+        Directory.CreateDirectory(rarity);
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
@@ -354,10 +420,11 @@ internal static class LootEditorTest
             ScreenEdits(new FilterStore(temp, Path.Combine(temp, "picker.json")));
             TiersAndPreviews(new FilterStore(temp, Path.Combine(temp, "tier.json")));
             RepeatReloads(new FilterStore(repeat, Path.Combine(repeat, "draft.json")));
+            RarityEdits(new FilterStore(rarity, Path.Combine(rarity, "draft.json")));
         }
         finally
         {
-            foreach (string folder in new[] { repeat, temp })
+            foreach (string folder in new[] { repeat, rarity, temp })
             {
                 foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
                 Directory.Delete(folder);
