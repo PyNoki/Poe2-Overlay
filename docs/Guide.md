@@ -380,7 +380,7 @@ Open **Infusions** in Poe2 Overlay or its tray menu. Check **Show buff rings in 
 
 With live tracking on, the selected buffs share a single check of the top two rows about six times a second while PoE2 has focus. The overlay reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection.
 
-For resource tracking alone, uncheck Ice, Lightning, Fire, Frenzy Charges and Sand timer. This skips the top rows entirely. Only the selected Rage bar or calibrated Glory slot is read. Clearing **Show buff rings in PoE2** stops all live buff and resource checks without changing your selections. The wheel, **Pick loot** and manual price checks remain available.
+For resource tracking alone, uncheck Ice, Lightning, Fire, Frenzy Charges and Sand timer. This skips the top rows entirely. The overlay reads only the selected resources on the lower HUD. Clearing **Show buff rings in PoE2** stops all live buff and resource checks without changing your selections. The wheel, **Pick loot** and manual price checks remain available.
 
 ### Sand timer
 
@@ -388,11 +388,12 @@ For resource tracking alone, uncheck Ice, Lightning, Fire, Frenzy Charges and Sa
 
 While the icon stays visible, the countdown uses the last readable time if the digits become obscured. It allows up to 1.6 seconds for a missing icon to reappear as buffs rearrange. The timer clears at expiry and double-checks an unexpectedly early **0:00**. Longer icon gaps appear in **Debug Log** under **Sand**. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
 
-### Rage and Glory
+### Rage, Shroud and Glory
 
-**Infusions → Resources** offers two optional indicators. Both start off. They need the default lower-right keyboard and mouse HUD visible.
+**Infusions → Resources** offers three optional indicators. All start off. They need the default lower-right keyboard and mouse HUD visible.
 
 - Enable **Track Rage** and set **Maximum Rage** to match your character. The red badge estimates Rage from the filled portion of the bar above the skill buttons. Its accuracy depends on the cap and visibility of the bar.
+- Enable **Track Shroud readiness** and choose the slot that holds Shroud. The default is **Upper row · right**. Click **OK** and enable **Show buff rings in PoE2**. A mint **SHROUD** badge appears beside your character when the skill icon looks ready. It disappears on cooldown or if the icon is covered. No calibration is needed. The badge tracks readiness only. If you move the skill, update **Shroud skill position**.
 - For Glory, put your skill in a visible slot. Enable **Track Glory readiness** and select its position, counting from the left on the chosen row. When the skill is ready, click **Learn ready icon**. The window hides. Return to PoE2 within five seconds and keep the pointer off the fully lit icon until the capture finishes.
 
 The gold **GLORY** badge lights when that slot resembles the learned icon. It shows readiness only. A cooldown, animation, weapon swap or covered slot can affect the match. Learn the icon again if you change skills, move it or alter the HUD. The overlay saves 36 average colours locally and discards the image.

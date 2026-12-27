@@ -6,12 +6,12 @@ using System.Runtime.InteropServices;
 internal struct InfusionStacks : IEquatable<InfusionStacks>
 {
     public static readonly InfusionStacks Empty = new InfusionStacks();
-    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory;
+    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory, Shroud;
     internal readonly int SandSample;
     public int SandSeconds { get { return SandSample == SandTimer.Expired ? 0 : SandSample; } }
 
     public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0,
-        int sandSeconds = 0)
+        int sandSeconds = 0, int shroud = 0)
     {
         Ice = ice;
         Lightning = lightning;
@@ -20,6 +20,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         Rage = rage;
         Glory = glory;
         SandSample = sandSeconds;
+        Shroud = shroud;
     }
 
     public bool HasActiveBuff(InfusionSettings settings)
@@ -27,13 +28,14 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         return (settings.TrackIce && Ice > 0) || (settings.TrackLightning && Lightning > 0) ||
             (settings.TrackFire && Fire > 0) || (settings.TrackFrenzy && Frenzy > 0) ||
             (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0) ||
-            (settings.TrackSand && SandSeconds > 0);
+            (settings.TrackSand && SandSeconds > 0) || (settings.TrackShroud && Shroud == 1);
     }
 
     public bool Equals(InfusionStacks other)
     {
         return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire &&
-            Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory && SandSeconds == other.SandSeconds;
+            Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory &&
+            SandSeconds == other.SandSeconds && Shroud == other.Shroud;
     }
 
     public override bool Equals(object obj)
@@ -43,7 +45,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override int GetHashCode()
     {
-        return (((((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy) * 31 + Rage) * 31 + Glory) * 31 + SandSeconds;
+        int buffs = ((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy;
+        return (((buffs * 31 + Rage) * 31 + Glory) * 31 + SandSeconds) * 31 + Shroud;
     }
 
     public static bool operator ==(InfusionStacks a, InfusionStacks b) { return a.Equals(b); }
@@ -51,8 +54,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override string ToString()
     {
-        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s",
-            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds);
+        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s, Shroud {7}",
+            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds, Shroud);
     }
 }
 

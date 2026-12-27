@@ -65,7 +65,7 @@ internal sealed class InfusionOverlay : GameOverlay
                 DebugLog.Write("Sand", "Icon missing for over 1.6 seconds. Countdown cleared.");
             if (seconds != stacks.SandSeconds)
                 stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
-                    stacks.Rage, stacks.Glory, seconds);
+                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud);
             Present(client, settings, stacks);
         }
         catch (InvalidOperationException) { ClearRings(); }
@@ -84,18 +84,30 @@ internal sealed class InfusionOverlay : GameOverlay
             using (var image = capture(strip))
                 if (image != null) buffs = InfusionReader.Read(image, client.Height, settings);
         }
-        int rage = -1, glory = -1;
+        int rage = -1, glory = -1, shroud = -1;
         if (settings.TrackRage)
         {
             using (var bar = capture(RageReader.Area(client)))
                 if (bar != null) rage = RageReader.Read(bar, client, settings.RageMax);
         }
+        bool shared = settings.ReadGlory && settings.TrackShroud && settings.GlorySlot == settings.ShroudSlot;
         if (settings.ReadGlory)
         {
-            using (var icon = capture(GloryReader.Area(client, settings.GlorySlot)))
-                if (icon != null) glory = GloryReader.Read(icon, settings.GloryReference);
+            using (var icon = capture(SkillBar.Area(client, settings.GlorySlot)))
+            {
+                if (icon != null)
+                {
+                    glory = GloryReader.Read(icon, settings.GloryReference);
+                    if (shared) shroud = ShroudReader.Read(icon);
+                }
+            }
         }
-        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample);
+        if (settings.TrackShroud && !shared)
+        {
+            using (var icon = capture(SkillBar.Area(client, settings.ShroudSlot)))
+                if (icon != null) shroud = ShroudReader.Read(icon);
+        }
+        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample, shroud);
     }
 
     internal static Bitmap CaptureRegion(IntPtr game, Rectangle client, Rectangle screen, Rectangle area)

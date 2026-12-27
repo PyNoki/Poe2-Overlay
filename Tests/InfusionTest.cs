@@ -49,6 +49,7 @@ internal static class InfusionTest
             TestResourceBadges();
             RageReaderTest.Run();
             GloryReaderTest.Run();
+            ShroudReaderTest.Run();
             FrenzyReaderTest.Run();
             SandTimerTest.Run();
             TestSandCountdown();
@@ -63,6 +64,8 @@ internal static class InfusionTest
                 SandTimerTest.Replay(args[1], args[2]);
             else if (args.Length == 3 && args[0] == "--sand-rows")
                 SandTimerTest.ReplayRows(args[1], args[2]);
+            else if (args.Length == 3 && args[0] == "--shroud-replay")
+                ShroudReaderTest.Replay(args[1], args[2]);
             else if (args.Length > 0)
                 TestCapture(args, fire, frenzy, sand);
             Console.WriteLine("PASS");
@@ -84,6 +87,7 @@ internal static class InfusionTest
         Check(!settings.TrackRage && settings.RageMax == 30, "Rage should start disabled with a limit of 30.");
         Check(!settings.TrackGlory && settings.GlorySlot == 0 && settings.GloryReference == "",
             "Glory should start disabled without a reference.");
+        Check(!settings.TrackShroud && settings.ShroudSlot == 7, "Shroud should default off in the upper-right slot.");
     }
 
     private static void TestSettings()
@@ -94,7 +98,8 @@ internal static class InfusionTest
         {
             var existing = ((ShopSettings)xml.Deserialize(input)).Infusions;
             Check(existing.CanTrack && existing.TrackIce && existing.TrackLightning && existing.TrackFire &&
-                !existing.TrackSand, "An upgrade must preserve enabled tracking and prior choices.");
+                !existing.TrackSand && !existing.TrackShroud && existing.ShroudSlot == 7,
+                "An upgrade must preserve enabled tracking and prior choices.");
         }
         using (var input = new StringReader("<ShopSettings><Infusions><Scale>115</Scale></Infusions></ShopSettings>"))
         {
@@ -128,6 +133,8 @@ internal static class InfusionTest
             old.Infusions.TrackGlory = true;
             old.Infusions.GlorySlot = 5;
             old.Infusions.GloryReference = "AAEC/w==";
+            old.Infusions.TrackShroud = true;
+            old.Infusions.ShroudSlot = 3;
             old.Infusions.Transparency = 37;
             xml.Serialize(stream, old);
             stream.Position = 0;
@@ -143,15 +150,18 @@ internal static class InfusionTest
             Check(saved.Infusions.TrackRage && saved.Infusions.RageMax == 48, "Rage settings did not round trip.");
             Check(saved.Infusions.TrackGlory && saved.Infusions.GlorySlot == 5 && saved.Infusions.GloryReference == "AAEC/w==",
                 "Glory slot or reference did not round trip.");
+            Check(saved.Infusions.TrackShroud && saved.Infusions.ShroudSlot == 3, "Shroud settings did not round trip.");
             saved.Infusions.FireMax = 0;
             saved.Infusions.FrenzyMax = 0;
             saved.Infusions.RageMax = -1;
             saved.Infusions.GlorySlot = 8;
+            saved.Infusions.ShroudSlot = -1;
             saved.Infusions.Normalize();
             Check(saved.Infusions.FireMax == 1, "Fire stack limit must be at least one.");
             Check(saved.Infusions.FrenzyMax == 1 && saved.Infusions.RageMax == 1, "Invalid minimum buff limits.");
             Check(saved.Infusions.GlorySlot == 0 && saved.Infusions.GloryReference == "",
                 "An invalid Glory slot must discard its reference.");
+            Check(saved.Infusions.ShroudSlot == 7, "Invalid Shroud slot should reset to upper right.");
             saved.Infusions.FireMax = 10;
             saved.Infusions.FrenzyMax = 10;
             saved.Infusions.RageMax = 201;
@@ -190,12 +200,24 @@ internal static class InfusionTest
         settings.TrackRage = false;
         settings.GloryReference = Convert.ToBase64String(new byte[108]);
         read();
-        Check(captures.Count == 1 && captures[0] == GloryReader.Area(client, settings.GlorySlot),
+        Check(captures.Count == 1 && captures[0] == SkillBar.Area(client, settings.GlorySlot),
             "Glory alone should only read its skill slot.");
         settings.TrackFire = true;
         read();
         Check(captures.Count == 2 && captures[0].Size == InfusionReader.StripSize(client, false),
             "A single element should use the shorter row without Sand.");
+        settings.TrackFire = settings.TrackGlory = false;
+        settings.TrackShroud = true;
+        read();
+        Check(captures.Count == 1 && captures[0] == SkillBar.Area(client, 7), "Shroud should read only its slot.");
+        settings.TrackGlory = true;
+        read();
+        Check(captures.Count == 2 && captures[0] == SkillBar.Area(client, 0) && captures[1] == SkillBar.Area(client, 7),
+            "Glory and Shroud should read their own slots.");
+        settings.ShroudSlot = 0;
+        read();
+        Check(captures.Count == 1 && captures[0] == SkillBar.Area(client, 0), "A shared slot should only be captured once.");
+        settings.TrackFire = true;
         settings.Transparency = 100;
         read();
         Check(captures.Count == 0, "Invisible rings must not scan.");
@@ -244,6 +266,20 @@ internal static class InfusionTest
             save = false;
             fire.Checked = false;
             Check(fire.Checked && shop.Infusions.TrackFire, "Failed save should restore the previous selection.");
+        }
+        var options = new InfusionSettings { TrackGlory = true, GlorySlot = 1, GloryReference = "saved" };
+        using (var dialog = new InfusionPanel.ResourceOptionsDialog(options))
+        {
+            var track = Find<CheckBox>(dialog, "Track Shroud readiness");
+            var slot = Find<ComboBox>(dialog, "Shroud skill position");
+            Check(!track.Checked && !slot.Enabled && slot.SelectedIndex == 7, "Shroud defaults missing in Resources.");
+            track.Checked = true;
+            Check(slot.Enabled, "Shroud skill position is unavailable.");
+            slot.SelectedIndex = 4;
+            dialog.Apply(options);
+            Check(options.TrackShroud && options.ShroudSlot == 4 && !options.Enabled &&
+                options.TrackGlory && options.GlorySlot == 1 && options.GloryReference == "saved",
+                "Shroud must preserve Glory calibration and the master switch.");
         }
     }
 
@@ -354,15 +390,19 @@ internal static class InfusionTest
         var frenzy = new InfusionStacks(0, 0, 0, 1);
         var rage = new InfusionStacks(0, 0, 0, rage: 10);
         var glory = new InfusionStacks(0, 0, 0, glory: 1);
+        var shroud = new InfusionStacks(0, 0, 0, shroud: 1);
         Check(frenzy.HasActiveBuff(options) && frenzy != InfusionStacks.Empty &&
             frenzy != new InfusionStacks(0, 0, 0, 2), "Frenzy alone must show and update the overlay.");
-        Check(!rage.HasActiveBuff(options) && !glory.HasActiveBuff(options), "Disabled resources kept rings visible.");
+        Check(!rage.HasActiveBuff(options) && !glory.HasActiveBuff(options) && !shroud.HasActiveBuff(options),
+            "Disabled resources kept rings visible.");
         options.TrackFrenzy = false;
         Check(!frenzy.HasActiveBuff(options) && new InfusionStacks(0, 1, 0, 1).HasActiveBuff(options),
             "Disabling Frenzy should only suppress Frenzy.");
-        options.TrackFrenzy = options.TrackRage = options.TrackGlory = true;
+        options.TrackFrenzy = options.TrackRage = options.TrackGlory = options.TrackShroud = true;
         Check(rage.HasActiveBuff(options) && glory.HasActiveBuff(options) &&
             rage != InfusionStacks.Empty && glory != InfusionStacks.Empty, "Resource-only changes must update the overlay.");
+        Check(shroud.HasActiveBuff(options) && shroud != InfusionStacks.Empty &&
+            !new InfusionStacks(0, 0, 0, shroud: -1).HasActiveBuff(options), "Only ready Shroud should activate the overlay.");
         Check(!InfusionStacks.Empty.HasActiveBuff(options) &&
             !new InfusionStacks(0, 0, 0, -1, -1, -1).HasActiveBuff(options), "Empty or unreadable buffs appeared active.");
     }
@@ -424,6 +464,30 @@ internal static class InfusionTest
                     "Rage badge visibility is incorrect.");
                 Check((image.GetPixel(73 - rect.Left, -112 - rect.Top).A > 0) == (stacks.Glory > 0),
                     "Glory badge visibility is incorrect.");
+            }
+        }
+
+        options.TrackShroud = true;
+        options.TrackFrenzy = false;
+        options.HideEmpty = false;
+        foreach (bool split in new[] { false, true })
+        foreach (bool resources in new[] { false, true })
+        foreach (bool sand in new[] { false, true })
+        {
+            options.Split = split;
+            options.TrackRage = options.TrackGlory = resources;
+            options.TrackSand = sand;
+            Rectangle rect = InfusionRings.Bounds(client, options);
+            int x = 73 - rect.Left, y = -(resources ? 149 : 75) - rect.Top;
+            foreach (int ready in new[] { -1, 0, 1 })
+            using (var image = InfusionRings.Render(client, options,
+                new InfusionStacks(0, 0, 0, rage: 12, glory: 1, sandSeconds: 12, shroud: ready)))
+            {
+                Check((image.GetPixel(x, y).A > 0) == (ready == 1), "Only ready Shroud should paint a badge.");
+                Check(x > 52 && y > 17 && image.GetPixel(x, 0).A == 0, "Shroud or Sand was clipped.");
+                if (sand)
+                    Check(image.GetPixel(x, y - 46).A > 0 && image.GetPixel(x, y - 20).A == 0,
+                        "Sand must stay above the Shroud row, even on cooldown.");
             }
         }
     }

@@ -97,6 +97,8 @@ After building the Expedition tests, run `.\Tests\ExpeditionTest.exe --idle` to 
 
 For an offline buff check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\InfusionTest.exe`. This tests ring layouts, saved settings, Frenzy counters, Sand countdowns, Rage bars and Glory icon matching with generated samples. To test a game screenshot, use `.\Tests\InfusionTest.exe .\sample.png 2 1 --fire 3 --frenzy 2 --sand 16` for two Ice, one Lightning, three Fire, two Frenzy Charges and 16 seconds of Sand. All three flags are optional. For a crop starting at the top of the client, add the original client height after the Lightning count. Include the full timer plate for `--sand`. The screenshot check reads the first two buff rows when available.
 
+The infusion tests also check Shroud readiness, cooldown shading, tracker selection and badge spacing. To replay the original 351×173 ready skill bar and 98×82 cooldown crops, run `.\Tests\InfusionTest.exe --shroud-replay <ready.png> <cooldown.png>`. This checks both states at 19 display heights with small position shifts and rejects the other seven skill slots. Keep the captures local.
+
 After building the infusion tests, use `.\Tests\InfusionTest.exe --sand-replay <sixteen.png> <five.png>` with the original 0:16 and 0:05 crops to check Sand across 18 display sizes, including moving icons and obscured timers.
 
 Use `.\Tests\InfusionTest.exe --sand-rows <five.png> <thirteen.png>` with the two full reference captures to check a vertical shift, a simulated wrap to the second row and the return to the first row. This replay removes the screen share borders and tests 19 display sizes.

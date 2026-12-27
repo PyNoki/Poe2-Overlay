@@ -253,7 +253,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         {
             try
             {
-                var slot = GloryReader.Area(client.Size, options.GlorySlot);
+                var slot = SkillBar.Area(client.Size, options.GlorySlot);
                 using (var icon = InfusionOverlay.CaptureRegion(active, client, Screen.FromHandle(active).Bounds, slot))
                 {
                     Rectangle current;

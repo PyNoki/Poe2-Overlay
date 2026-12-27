@@ -49,7 +49,8 @@ try {
                 'Tests\TradeHudTest.cs', 'Tests\TradePreferencesTest.cs', 'Tests\TradeLinkTest.cs', 'Tests\TradeControlsTest.cs'
         }
         if ($InfusionTest) {
-            $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs', 'Tests\SandTimerTest.cs'
+            $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs',
+                'Tests\ShroudReaderTest.cs', 'Tests\SandTimerTest.cs'
         }
         # Only the historical market-based generator depends on the price snapshots.
         if ($FilterTest) {

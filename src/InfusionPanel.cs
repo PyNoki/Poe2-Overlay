@@ -137,7 +137,7 @@ internal sealed class InfusionPanel : UserControl
         fields.SetColumnSpan(hideEmpty, 2);
         main.Controls.Add(fields, 1, 1);
         var resources = ActionButton("Resources…", EditResources);
-        resources.AccessibleDescription = "Configure Rage and Glory tracking";
+        resources.AccessibleDescription = "Configure Rage, Shroud and Glory tracking";
         resources.Anchor = AnchorStyles.Right;
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -314,24 +314,38 @@ internal sealed class InfusionPanel : UserControl
             footer.Text = "Live HUD scanning is off. Select a buff or open Resources.";
         else if (!value.ReadBuffRow)
             footer.Text = "While PoE2 is focused, only the selected resource areas are scanned.";
-        else if (value.TrackRage || value.ReadGlory)
+        else if (value.TrackRage || value.TrackShroud || value.ReadGlory)
             footer.Text = "While PoE2 is focused, the buff rows and selected resources are scanned.";
         else
             footer.Text = "While PoE2 is focused, the buff rows are scanned for selected buffs.";
     }
 
-    private sealed class ResourceOptionsDialog : Form
+    internal sealed class ResourceOptionsDialog : Form
     {
         private readonly CheckBox rage = new CheckBox { AutoSize = true, Text = "Track Rage" };
         private readonly NumericUpDown maximum = Picker("Maximum Rage", 1, 200, 1);
+        private readonly CheckBox shroud = new CheckBox { AutoSize = true, Text = "Track Shroud readiness" };
+        private readonly ComboBox shroudSlot = SkillSlot("Shroud skill position");
         private readonly CheckBox glory = new CheckBox { AutoSize = true, Text = "Track Glory readiness" };
-        private readonly ComboBox slot = new ComboBox
-        {
-            AccessibleName = "Glory skill position", DropDownStyle = ComboBoxStyle.DropDownList,
-            Anchor = AnchorStyles.Left | AnchorStyles.Right, FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(12, 16, 24), ForeColor = Color.White
-        };
+        private readonly ComboBox glorySlot = SkillSlot("Glory skill position");
         public bool LearnRequested { get; private set; }
+
+        private static ComboBox SkillSlot(string name)
+        {
+            var slot = new ComboBox
+            {
+                AccessibleName = name, DropDownStyle = ComboBoxStyle.DropDownList,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(12, 16, 24), ForeColor = Color.White
+            };
+            slot.Items.AddRange(new object[]
+            {
+                "Bottom row · 1st from left", "Bottom row · 2nd from left", "Bottom row · 3rd from left",
+                "Bottom row · 4th from left", "Bottom row · 5th from left",
+                "Upper row · left", "Upper row · middle", "Upper row · right"
+            });
+            return slot;
+        }
 
         public ResourceOptionsDialog(InfusionSettings current)
         {
@@ -359,36 +373,39 @@ internal sealed class InfusionPanel : UserControl
             Field(layout, 1, "Maximum Rage", maximum, ForeColor);
             Hint(layout, 2, "Keep your Rage bar visible. Set the maximum to match your character.");
 
+            shroud.Checked = shroudSlot.Enabled = current.TrackShroud;
+            shroudSlot.SelectedIndex = current.ShroudSlot;
+            shroud.CheckedChanged += delegate { shroudSlot.Enabled = shroud.Checked; };
+            layout.Controls.Add(shroud, 0, 3);
+            layout.SetColumnSpan(shroud, 2);
+            Field(layout, 4, "Shroud skill position", shroudSlot, ForeColor);
+            Hint(layout, 5, "SHROUD lights up beside your character when ready and disappears on cooldown. " +
+                "Keep the skill visible. No calibration needed.");
+
             glory.Checked = current.TrackGlory;
-            layout.Controls.Add(glory, 0, 3);
-            slot.Items.AddRange(new object[]
-            {
-                "Bottom row · 1st from left", "Bottom row · 2nd from left", "Bottom row · 3rd from left",
-                "Bottom row · 4th from left", "Bottom row · 5th from left",
-                "Upper row · 1st from left", "Upper row · 2nd from left", "Upper row · 3rd from left"
-            });
-            slot.SelectedIndex = current.GlorySlot;
-            Field(layout, 4, "Glory skill position", slot, ForeColor);
-            Hint(layout, 5, "Keep the skill bar visible. The overlay checks the slot position and ignores key bindings.");
+            layout.Controls.Add(glory, 0, 6);
+            layout.SetColumnSpan(glory, 2);
+            glorySlot.SelectedIndex = current.GlorySlot;
+            Field(layout, 7, "Glory skill position", glorySlot, ForeColor);
             var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
             var learn = ActionButton("Learn ready icon", delegate
             {
                 LearnRequested = true;
                 DialogResult = DialogResult.OK;
             });
-            layout.Controls.Add(status, 0, 6);
-            layout.Controls.Add(learn, 1, 6);
-            Hint(layout, 7, "When Glory is full, click Learn ready icon to save and start a 5-second countdown. " +
-                "Switch to PoE2 and keep your cursor off the icon until capture finishes.");
+            layout.Controls.Add(status, 0, 8);
+            layout.Controls.Add(learn, 1, 8);
+            Hint(layout, 9, "When Glory is full, click Learn ready icon to save. Switch to PoE2 within 5 seconds " +
+                "and keep the icon visible with your cursor off it.");
 
             EventHandler refresh = delegate
             {
-                slot.Enabled = learn.Enabled = glory.Checked;
-                bool saved = slot.SelectedIndex == current.GlorySlot && !String.IsNullOrWhiteSpace(current.GloryReference);
+                glorySlot.Enabled = learn.Enabled = glory.Checked;
+                bool saved = glorySlot.SelectedIndex == current.GlorySlot && !String.IsNullOrWhiteSpace(current.GloryReference);
                 status.Text = saved ? "Ready icon saved" : "Learn a full icon first";
                 status.ForeColor = saved ? InfusionRings.Frenzy : Muted;
             };
-            slot.SelectedIndexChanged += refresh;
+            glorySlot.SelectedIndexChanged += refresh;
             glory.CheckedChanged += refresh;
             refresh(this, EventArgs.Empty);
 
@@ -399,7 +416,7 @@ internal sealed class InfusionPanel : UserControl
             var actions = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false };
             actions.Controls.Add(ok);
             actions.Controls.Add(cancel);
-            layout.Controls.Add(actions, 1, 8);
+            layout.Controls.Add(actions, 1, 10);
             Controls.Add(layout);
         }
 
@@ -418,10 +435,12 @@ internal sealed class InfusionPanel : UserControl
         {
             value.TrackRage = rage.Checked;
             value.RageMax = (int)maximum.Value;
+            value.TrackShroud = shroud.Checked;
+            value.ShroudSlot = shroudSlot.SelectedIndex;
             value.TrackGlory = glory.Checked;
-            if (value.GlorySlot != slot.SelectedIndex)
+            if (value.GlorySlot != glorySlot.SelectedIndex)
                 value.GloryReference = "";
-            value.GlorySlot = slot.SelectedIndex;
+            value.GlorySlot = glorySlot.SelectedIndex;
         }
     }
 
@@ -443,7 +462,8 @@ internal sealed class InfusionPanel : UserControl
         {
             if (Options == null || Options.TrackIce != value.TrackIce || Options.TrackLightning != value.TrackLightning ||
                 Options.TrackFire != value.TrackFire || Options.TrackFrenzy != value.TrackFrenzy || Options.TrackSand != value.TrackSand ||
-                Options.TrackRage != value.TrackRage || Options.TrackGlory != value.TrackGlory)
+                Options.TrackRage != value.TrackRage || Options.TrackGlory != value.TrackGlory ||
+                Options.TrackShroud != value.TrackShroud)
                 step = 0;
             Options = value;
             int ice = value.TrackIce ? value.IceMax : 0;
@@ -452,10 +472,11 @@ internal sealed class InfusionPanel : UserControl
             int frenzy = value.TrackFrenzy ? value.FrenzyMax : 0;
             int rage = value.TrackRage ? value.RageMax : 0;
             int glory = value.TrackGlory ? 1 : 0;
+            int shroud = value.TrackShroud ? 1 : 0;
             samples.Clear();
             AddSample(new InfusionStacks((ice + 1) / 2, (lightning + 1) / 2, (fire + 1) / 2,
-                (frenzy + 1) / 2, (rage + 1) / 2, glory, value.TrackSand ? 16 : 0));
-            AddSample(new InfusionStacks(ice, lightning, fire, frenzy, rage, glory, value.TrackSand ? 5 : 0));
+                (frenzy + 1) / 2, (rage + 1) / 2, glory, value.TrackSand ? 16 : 0, shroud));
+            AddSample(new InfusionStacks(ice, lightning, fire, frenzy, rage, glory, value.TrackSand ? 5 : 0, shroud));
             AddSample(new InfusionStacks(Math.Min(1, ice), Math.Min(1, lightning), Math.Min(1, fire), Math.Min(1, frenzy)));
             AddSample(new InfusionStacks(ice, 0, 0));
             AddSample(new InfusionStacks(0, lightning, 0));
@@ -463,6 +484,7 @@ internal sealed class InfusionPanel : UserControl
             AddSample(new InfusionStacks(0, 0, 0, frenzy));
             if (value.TrackSand) AddSample(new InfusionStacks(0, 0, 0, sandSeconds: 3));
             AddSample(new InfusionStacks(0, 0, 0, 0, rage, glory));
+            if (value.TrackShroud) AddSample(new InfusionStacks(0, 0, 0, shroud: 1));
             if (step >= samples.Count) step = 0;
             Invalidate();
         }

@@ -16,7 +16,7 @@ internal static class GloryReaderTest
             Rectangle previous = Rectangle.Empty;
             for (int slot = 0; slot < 8; slot++)
             {
-                Rectangle area = GloryReader.Area(client, slot);
+                Rectangle area = SkillBar.Area(client, slot);
                 Check(area.Width > 0 && new Rectangle(Point.Empty, client).Contains(area), "Glory capture outside client.");
                 if (slot == 5)
                     Check(area.Bottom < previous.Top, "Upper row overlaps lower row.");
