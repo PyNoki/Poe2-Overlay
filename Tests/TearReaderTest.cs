@@ -61,6 +61,18 @@ internal static class TearReaderTest
                 g.DrawEllipse(pen, 11, 7, 7, 11);
             Check(TearReader.Read(empty) == 0, "Zero charges lit up.");
         }
+        // A thick zero has two upright strokes. Matching just the right stroke
+        // previously reported one charge on the empty skill.
+        using (var zero = Sample(0))
+        {
+            using (var g = Graphics.FromImage(zero))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.FillEllipse(Brushes.White, 10, 6, 12, 15);
+                g.FillEllipse(Brushes.Black, 13, 8, 6, 11);
+            }
+            Check(TearReader.Read(zero) == 0, "The side of a thick zero was read as one Tear charge.");
+        }
         using (var icon = Sample(2))
         {
             using (var g = Graphics.FromImage(icon)) g.FillRectangle(Brushes.Green, 0, 22, 56, 26);
@@ -79,11 +91,31 @@ internal static class TearReaderTest
         Check(calls == 2, "Disabled tracking captured the Tear slot.");
     }
 
-    internal static void Replay(string onePath, string twoPath)
+    internal static void Replay(string onePath, string twoPath, string zeroPath = null, string secondZeroPath = null)
+    {
+        int cases = ReplaySlot(onePath, 1) + ReplaySlot(twoPath, 2);
+        if (zeroPath != null) cases += ReplaySlot(zeroPath, 0);
+        if (secondZeroPath != null) cases += ReplaySlot(secondZeroPath, 0);
+        Console.WriteLine("Tear replay passed for {0} counter samples and both neighbouring slots.", cases);
+    }
+
+    private static int ReplaySlot(string path, int expected)
+    {
+        using (var source = new Bitmap(path))
+        {
+            if (expected == 1) return ReplaySlot(source, 145, 45, expected);
+            if (expected == 2) return ReplaySlot(source, 142, 56, expected);
+            // Check both zero-charge crops at their actual HUD anchors.
+            // Reject unknown crops so a blank region cannot pass as zero.
+            if (source.Size == new Size(234, 91)) return ReplaySlot(source, 129, 45, 0);
+            if (source.Size == new Size(1551, 799)) return ReplaySlot(source, 1457, 760, 0);
+            throw new ArgumentException("Unrecognised zero-charge crop size " + source.Size);
+        }
+    }
+
+    private static int ReplaySlot(Bitmap source, int cx, int cy, int expected)
     {
         int cases = 0;
-        using (var one = new Bitmap(onePath))
-        using (var two = new Bitmap(twoPath))
         foreach (int height in new[] { 480, 540, 600, 720, 768, 800, 864, 900, 960, 1024, 1050,
             1080, 1200, 1353, 1360, 1440, 1600, 1800, 2160, 2880 })
         {
@@ -91,17 +123,13 @@ internal static class TearReaderTest
             for (int x = -8; x <= 8; x++)
             for (int y = -2; y <= 2; y++)
             {
-                Expect(one, 145 + x, 45 + y, area.Size, 1);
-                Expect(two, 142 + x, 56 + y, area.Size, 2);
-                cases += 2;
+                Expect(source, cx + x, cy + y, area.Size, expected);
+                cases++;
             }
             foreach (int offset in new[] { -64, 64 })
-            {
-                Expect(one, 145 + offset, 45, area.Size, 0);
-                Expect(two, 142 + offset, 56, area.Size, 0);
-            }
+                Expect(source, cx + offset, cy, area.Size, 0);
         }
-        Console.WriteLine("Tear replay passed for {0} counter samples and both neighbouring slots.", cases);
+        return cases;
     }
 
     private static void Expect(Bitmap source, int x, int y, Size size, int expected)
@@ -114,8 +142,9 @@ internal static class TearReaderTest
                 g.PixelOffsetMode = PixelOffsetMode.Half;
                 g.DrawImage(source, new Rectangle(Point.Empty, size), x - 34, y - 26, 56, 48, GraphicsUnit.Pixel);
             }
-            Check(TearReader.Read(icon) == expected, String.Format(
-                "Expected Tear {0} at {1},{2} in {3}.", expected, x, y, size));
+            int actual = TearReader.Read(icon);
+            Check(actual == expected, String.Format(
+                "Expected Tear {0}, got {1} at {2},{3} in {4}.", expected, actual, x, y, size));
         }
     }
 }

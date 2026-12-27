@@ -22,8 +22,11 @@ internal static class InfusionTest
     {
         try
         {
+            bool tearReplay = args.Length > 0 && args[0] == "--tear-replay";
+            if (tearReplay && (args.Length < 3 || args.Length > 5))
+                throw new ArgumentException("Expected --tear-replay <one> <two> [zero] [secondZero].");
             int? fire = null, frenzy = null, sand = null;
-            while (args.Length >= 5)
+            while (!tearReplay && args.Length >= 5)
             {
                 string option = args[args.Length - 2];
                 if (option == "--fire" && !fire.HasValue)
@@ -36,7 +39,7 @@ internal static class InfusionTest
                     throw new ArgumentException("Unknown or duplicate option " + option);
                 Array.Resize(ref args, args.Length - 2);
             }
-            if (args.Length != 0 && args.Length != 3 && args.Length != 4)
+            if (!tearReplay && args.Length != 0 && args.Length != 3 && args.Length != 4)
                 throw new ArgumentException("Expected screenshot path, Ice, Lightning, [original height] [--fire N] [--frenzy N] [--sand N].");
             TestSettings();
             TestTrackerSelection();
@@ -69,8 +72,8 @@ internal static class InfusionTest
                 SandTimerTest.ReplayRows(args[1], args[2]);
             else if (args.Length == 3 && args[0] == "--shroud-replay")
                 ShroudReaderTest.Replay(args[1], args[2]);
-            else if (args.Length == 3 && args[0] == "--tear-replay")
-                TearReaderTest.Replay(args[1], args[2]);
+            else if (tearReplay)
+                TearReaderTest.Replay(args[1], args[2], args.Length > 3 ? args[3] : null, args.Length > 4 ? args[4] : null);
             else if (args.Length > 0)
                 TestCapture(args, fire, frenzy, sand);
             Console.WriteLine("PASS");

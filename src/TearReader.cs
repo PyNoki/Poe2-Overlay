@@ -16,7 +16,9 @@ internal static class TearReader
         return new Rectangle(slot.Right - width, slot.Bottom - height, width, height);
     }
 
-    // White ink density in a 6 by 7 grid. Both digits start at the same edge.
+    // White ink density in a 6 by 7 grid. Match the full zero as well as the
+    // positive counts so the right edge of a zero cannot stand in for a one.
+    private const string Zero = "048882" + "281178" + "660038" + "660028" + "670028" + "482056" + "168671";
     private const string One = "278200" + "148300" + "028300" + "028300" + "028300" + "028300" + "028300";
     private const string Two = "286850" + "140581" + "000580" + "001740" + "005500" + "046210" + "288883";
 
@@ -68,24 +70,27 @@ internal static class TearReader
     {
         // Search a few pixels around the expected HUD anchor. Use the best
         // correlation for each shape so small text scaling changes are harmless.
-        double one = 0, two = 0;
+        double zero = 0, one = 0, two = 0;
         for (int y = 2; y <= 8; y++)
         for (int x = 0; x <= 18; x++)
         {
-            int energy = 0, a = 0, b = 0;
+            int energy = 0, z = 0, a = 0, b = 0;
             for (int i = 0; i < One.Length; i++)
             {
                 int u = x + i % 6 * 2, v = y + i / 6 * 2;
                 int light = (ink[v, u] + ink[v + 1, u] + ink[v, u + 1] + ink[v + 1, u + 1]) / 4;
                 energy += light * light;
+                z += light * (Zero[i] - '0');
                 a += light * (One[i] - '0');
                 b += light * (Two[i] - '0');
             }
             if (energy < 95000) continue;
+            zero = Math.Max(zero, z / Math.Sqrt(energy * EnergyZero));
             one = Math.Max(one, a / Math.Sqrt(energy * EnergyOne));
             two = Math.Max(two, b / Math.Sqrt(energy * EnergyTwo));
         }
         double cutoff = width < 32 ? .75 : .84;
+        if (zero + .035 >= Math.Max(one, two)) return 0;
         if (one >= cutoff && one > two + .035) return 1;
         // At very small scales the downstroke of a 2 can resemble a 1.
         if (two >= cutoff && two > one + .035) return 2;
@@ -93,7 +98,7 @@ internal static class TearReader
         return 0;
     }
 
-    private static readonly double EnergyOne = Energy(One), EnergyTwo = Energy(Two);
+    private static readonly double EnergyZero = Energy(Zero), EnergyOne = Energy(One), EnergyTwo = Energy(Two);
 
     private static double Energy(string pattern)
     {

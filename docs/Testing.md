@@ -99,7 +99,7 @@ For an offline buff check, run `.\Build.ps1 -InfusionTest` and then `.\Tests\Inf
 
 The infusion tests also check Shroud readiness, cooldown shading, tracker selection and badge spacing. To replay the original 351×173 ready skill bar and 98×82 cooldown crops, run `.\Tests\InfusionTest.exe --shroud-replay <ready.png> <cooldown.png>`. This checks both states at 19 display heights with small position shifts and rejects the other seven skill slots. Keep the captures local.
 
-For Tear Through Reality, the offline tests cover the charge digits, empty and missing slots, shared captures, settings, previews and left-side split layout. Run `.\Tests\InfusionTest.exe --tear-replay <one.png> <two.png>` with the local 276×93 one-charge and 264×99 two-charge crops. This checks the counter at 20 display heights with small shifts and rejects both neighbouring skills.
+For Tear Through Reality, the offline tests cover the charge digits, including a thick zero, empty and missing slots, shared captures, settings, previews and left-side split layout. Run `.\Tests\InfusionTest.exe --tear-replay <one.png> <two.png> [zero.png] [secondZero.png]` with the local 276×93 one-charge and 264×99 two-charge crops. Optionally include either or both zero-charge captures (234×91 and 1551×799). This checks the counter at 20 display heights with small shifts and rejects neighbouring skills.
 
 After building the infusion tests, use `.\Tests\InfusionTest.exe --sand-replay <sixteen.png> <five.png>` with the original 0:16 and 0:05 crops to check Sand across 18 display sizes, including moving icons and obscured timers.
 
