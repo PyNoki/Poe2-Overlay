@@ -74,6 +74,7 @@ internal static class LootRulesTest
             new LootRule { Rarity = "Magic", RarityTiers = new[] { 1, 1, 1 } },
             new LootRule { HideBelowTier = 3, RarityTiers = new[] { 1, 1, 3 } },
             new LootRule { AlwaysShowTier = 1 }, new LootRule { AlwaysShowTier = 6 },
+            new LootRule { AlwaysShowTier = 5, QuietBelowLevel = true, TierRequiresLevel = true },
             new LootRule { MinStack = 2 }, new LootRule { MinLevel = 101 }, new LootRule { BelowStack = true },
             new LootRule { Sound = 17 }, new LootRule { Volume = 301 }, new LootRule { Beam = "Red\nHide" },
             new LootRule { Icon = "Dummy" }, new LootRule { TextColor = "#ff00ff\nHide" } })
@@ -183,6 +184,8 @@ internal static class LootRulesTest
         Reject(() => LootRules.Generate(entries, rules, ""), "per-rarity levels on currency");
         rules["Divine Orb"] = new LootRule { AlwaysShowTier = 3 };
         Reject(() => LootRules.Generate(entries, rules, ""), "tier exception on currency");
+        rules["Divine Orb"] = new LootRule { TierRequiresLevel = true };
+        Reject(() => LootRules.Generate(entries, rules, ""), "tier exception level mode on currency");
         rules["Divine Orb"] = new LootRule { Variants = LootVariant.Superior };
         Reject(() => LootRules.Generate(entries, rules, ""), "gear variants on currency");
         rules["Divine Orb"] = new LootRule { ProtectUniques = false };
@@ -195,13 +198,14 @@ internal static class LootRulesTest
         var store = new FilterStore(root, Path.Combine(root, "drafts.json"));
         var library = new LootLibrary(store);
         File.WriteAllText(store.StatePath, "{\"Profiles\":[{\"Rules\":{\"Gold\":{\"MinStack\":300," +
-            "\"TextColor\":\"#ABCDEF\",\"Sound\":8},\"Gear:Knight Armour\":{\"MinLevel\":82}}}]}");
+            "\"TextColor\":\"#ABCDEF\",\"Sound\":8},\"Gear:Knight Armour\":{\"MinLevel\":82,\"AlwaysShowTier\":4}}}]}");
         var book = library.Load();
         var gold = book.Profiles.Single().Rules["Gold"];
         var armour = book.Profiles.Single().Rules["Gear:Knight Armour"];
         Check(book.Presets.Count == 0 && gold.TextColor == "#ABCDEF" && gold.Sound == 8 && gold.MinStack == 300 &&
-            armour.MinLevel == 82 && armour.Variants == LootVariant.All && armour.ProtectUniques,
-            "older drafts retain styles, protect uniques and default to all variants");
+            armour.MinLevel == 82 && armour.Variants == LootVariant.All && armour.ProtectUniques &&
+            !armour.TierRequiresLevel && !armour.QuietBelowLevel && armour.AlwaysShowTier == 4,
+            "older drafts retain styles, unique protection, all variants and unrestricted tier exceptions");
 
         var source = new LootRule { FontSize = 43, TextColor = "#CDEF12", BorderColor = "#123456",
             BackgroundColor = "#654321", Beam = "Pink", Icon = "Star", IconColor = "Red", CustomSound = "Bell.wav",
@@ -277,6 +281,7 @@ internal static class LootRulesTest
         copy.Name = "Maps";
         copy.Rules["Divine Orb"].Sound = 5;
         copy.Rules["Gear:Refined Trap"].HideBelowTier = 3;
+        copy.Rules["Gear:Refined Trap"].TierRequiresLevel = true;
         copy.Rules["Gear:Refined Trap"].SetRarityLevel(2, 0);
         copy.Rules["Gear:Refined Trap"].Variants = LootVariant.Plain | LootVariant.Exceptional;
         book.Profiles.Add(copy);
@@ -289,6 +294,8 @@ internal static class LootRulesTest
             book.Profiles[1].Rules["Gear:Refined Trap"].HideBelowTier == 3, "each profile keeps its own gear cutoff");
         var originalTrap = book.Profiles[0].Rules["Gear:Refined Trap"];
         var copiedTrap = book.Profiles[1].Rules["Gear:Refined Trap"];
+        Check(!originalTrap.TierRequiresLevel && copiedTrap.TierRequiresLevel && copiedTrap.AlwaysShowTier == 0,
+            "each profile retains its tier level setting while OR show is off");
         Check(originalTrap.Variants == LootVariant.All && copiedTrap.Variants == (LootVariant.Plain | LootVariant.Exceptional),
             "gear variants survive a save independently in each profile");
         Check(originalTrap.LevelFor(0) == 80 && originalTrap.LevelFor(1) == 82 && originalTrap.LevelFor(2) == 85 &&

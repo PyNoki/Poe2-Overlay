@@ -49,8 +49,7 @@ internal sealed class LootInspector : UserControl
     private readonly ComboBox tier = LootTheme.Picker();
     private readonly Label exceptionLabel = LootTheme.Label("OR show", 9, true);
     private readonly ComboBox exceptionTier = LootTheme.Picker();
-    private readonly CheckBox quietBelow = new CheckBox { Text = "Quiet < min",
-        AccessibleName = "Quiet below minimum item level", AutoSize = true, Cursor = Cursors.Hand };
+    private readonly ComboBox exceptionLevel = LootTheme.Picker();
     private readonly CheckBox protectUniques = new CheckBox { Text = "Protect uniques",
         AccessibleName = "Protect uniques", Checked = true, AutoSize = true, Cursor = Cursors.Hand };
     private readonly ComboBox threshold = LootTheme.Picker();
@@ -67,7 +66,7 @@ internal sealed class LootInspector : UserControl
     {
         get { return beam.DroppedDown || icon.DroppedDown || iconColor.DroppedDown ||
             sound.DroppedDown || Array.Exists(rarityTiers, box => box.DroppedDown) ||
-            threshold.DroppedDown || tier.DroppedDown || exceptionTier.DroppedDown; }
+            threshold.DroppedDown || tier.DroppedDown || exceptionTier.DroppedDown || exceptionLevel.DroppedDown; }
     }
 
     internal LootInspector(string filterRoot)
@@ -80,7 +79,7 @@ internal sealed class LootInspector : UserControl
         ForeColor = LootTheme.Text;
         page.Controls.AddRange(new Control[] { preview, appearance, editPreset, browse, savePreset, sizeLabel, fontSize, beamLabel,
             beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, replay, import, volumeLabel, volume, conditions,
-            tier, stackLabel, threshold, minimumLabel, minimum, exceptionLabel, exceptionTier, quietBelow, protectUniques, variantLabel });
+            tier, stackLabel, threshold, minimumLabel, minimum, exceptionLabel, exceptionTier, exceptionLevel, protectUniques, variantLabel });
         int order = currencies.Length + presets.Length + swatches.Length;
         foreach (Control control in page.Controls)
         {
@@ -180,14 +179,23 @@ internal sealed class LootInspector : UserControl
             int cutoff = exceptionTier.SelectedIndex == 0 ? 0 : exceptionTier.SelectedIndex + 1;
             Edit(r => r.AlwaysShowTier = cutoff, false);
         };
-        tips.SetToolTip(quietBelow, "Show tier exceptions below the minimum item level with a plain label and no alert, beam or map icon.");
-        quietBelow.CheckedChanged += delegate {
-            if (syncing || item == null || !item.Gear) return;
-            bool quiet = quietBelow.Checked;
-            Edit(r => r.QuietBelowLevel = quiet, false);
+        exceptionLevel.AccessibleName = "Tier exception item level";
+        exceptionLevel.Items.AddRange(new[] { "Any ilvl", "Quiet below", "Min ilvl" });
+        exceptionLevel.AccessibleDescription = "Any ilvl shows qualifying tiers at every level.\n" +
+            "Quiet below shows a plain label without alerts or effects below the minimum.\n" +
+            "Min ilvl requires the tier exception to meet the minimum item level for its rarity.";
+        tips.SetToolTip(exceptionLevel, exceptionLevel.AccessibleDescription);
+        exceptionLevel.SelectedIndexChanged += delegate {
+            if (syncing || exceptionLevel.SelectedIndex < 0 || item == null || !item.Gear) return;
+            int choice = exceptionLevel.SelectedIndex;
+            Edit(r => {
+                r.QuietBelowLevel = choice == 1;
+                r.TierRequiresLevel = choice == 2;
+            }, false);
         };
         foreach (Control control in new Control[] { exceptionLabel, exceptionTier })
-            tips.SetToolTip(control, "Show this tier and higher at any level, even for unchecked variants and rarities. Applies to non-uniques.");
+            tips.SetToolTip(control, "Show this tier and higher for non-uniques, even for unchecked variants and rarities. " +
+                "Use the adjacent menu to choose how minimum item levels apply.");
         tips.SetToolTip(protectUniques, "Checked by default. Leave uniques to the base filter. Uncheck to include them when you choose Hide.");
         protectUniques.CheckStateChanged += delegate {
             if (syncing || item == null || !item.Gear) return;
@@ -323,7 +331,9 @@ internal sealed class LootInspector : UserControl
             extra == 0 ? " (quality only for this base)" : " or " + extra + "+ sockets";
         string scope = current.Hidden ? "Hide targets checked variants. Others follow the base filter." :
             "Show hides unchecked variants for the selected rarities.";
-        if (current.AlwaysShowTier > 0) scope += " OR show takes priority.";
+        if (current.AlwaysShowTier > 0)
+            scope += current.TierRequiresLevel ? " OR show takes priority when the item meets its minimum level." :
+                " OR show takes priority.";
         tips.SetToolTip(variantLabel, "All checked variants share the same style. " + scope);
         tips.SetToolTip(variants[0], "0% quality, unless Exceptional. Plain can be Normal, Magic or Rare.\n" + scope);
         tips.SetToolTip(variants[1], "1–20% quality, unless Exceptional.\n" + scope);
@@ -525,8 +535,9 @@ internal sealed class LootInspector : UserControl
             ShowVariants(gear);
             tier.Visible = gear;
             exceptionTier.Visible = exceptionLabel.Visible = protectUniques.Visible = gear;
-            quietBelow.Visible = gear && current.AlwaysShowTier != 0;
-            quietBelow.Checked = current.QuietBelowLevel;
+            bool hasException = gear && current.AlwaysShowTier != 0;
+            exceptionLevel.Visible = hasException;
+            exceptionLevel.SelectedIndex = current.TierRequiresLevel ? 2 : current.QuietBelowLevel ? 1 : 0;
             protectUniques.CheckState = current.ProtectUniques ? CheckState.Checked : CheckState.Unchecked;
             protectUniques.ForeColor = current.ProtectUniques ? LootTheme.Gold : LootTheme.Rose;
             exceptionTier.SelectedIndex = current.AlwaysShowTier == 0 ? 0 : current.AlwaysShowTier - 1;
@@ -549,12 +560,14 @@ internal sealed class LootInspector : UserControl
                     value == LootRule.Excluded ? LootTheme.Rose : value > 1 ? LootTheme.Mint : LootTheme.Text;
                 bool overridden = current.RarityLevels != null && current.RarityLevels[i] > 0;
                 rarityLevels[i].Value = current.LevelFor(i);
-                rarityLevels[i].Enabled = value > 0 || count > 1;
+                bool exceptionUsesLevel = hasException && (current.TierRequiresLevel || current.QuietBelowLevel);
+                rarityLevels[i].Enabled = value > 0 || count > 1 || exceptionUsesLevel;
                 resetLevels[i].Enabled = overridden || count > 1;
                 levelLabels[i].ForeColor = rarityLevels[i].ForeColor = overridden ? LootTheme.Mint : LootTheme.Muted;
                 string tip = LootRule.GearRarities[i] + " " +
                     (current.Hidden && value == LootRule.AllTiers ? "hides at or above this level. " :
-                    value > 0 ? "hides below this level. " : "level is inactive. ") +
+                    value > 0 ? "hides below this level. " : exceptionUsesLevel ?
+                    "uses this level for the tier exception. " : "level is inactive. ") +
                     (overridden ? "Overrides the default. Click ↺ to reset." : "Follows the default until changed.");
                 tips.SetToolTip(levelLabels[i], tip);
                 tips.SetToolTip(rarityLevels[i], tip);
@@ -700,13 +713,14 @@ internal sealed class LootInspector : UserControl
             Place(rarityLevels[i], x + 24, 206, third - 59, 26);
             Place(resetLevels[i], x + third - 31, 207, 24, 24);
         }
-        float room = width - (quietBelow.PreferredSize.Width + protectUniques.PreferredSize.Width) / scale;
-        float caption = room < 140 ? 28 : 57;
-        exceptionLabel.Text = room < 140 ? "OR" : "OR show";
-        float exceptionWidth = Math.Min(93, room - caption - 16);
+        float room = width - protectUniques.PreferredSize.Width / scale;
+        float caption = room < 244 ? 28 : 57;
+        exceptionLabel.Text = room < 244 ? "OR" : "OR show";
+        float levelWidth = Math.Min(112, room - caption - 76);
+        float exceptionWidth = Math.Min(93, room - caption - levelWidth - 16);
         Place(exceptionLabel, left, 234, caption);
         Place(exceptionTier, left + caption, 234, exceptionWidth);
-        Place(quietBelow, left + caption + 8 + exceptionWidth, 234, quietBelow.PreferredSize.Width / scale);
+        Place(exceptionLevel, left + caption + 8 + exceptionWidth, 234, levelWidth);
         Place(protectUniques, right - protectUniques.PreferredSize.Width / scale, 234, protectUniques.PreferredSize.Width / scale);
         Place(stackLabel, left, 180, 48);
         Place(threshold, left + 48, 180, width - 222);
@@ -786,6 +800,11 @@ internal sealed class LootInspector : UserControl
             {
                 int tier = rule.CommonTier();
                 string level = "ilvl " + rule.MinLevel;
+                string exception = "T" + rule.AlwaysShowTier + "+";
+                bool requireLevel = rule.AlwaysShowTier > 0 && rule.TierRequiresLevel;
+                bool sharedMinimum = requireLevel && !rule.Hidden && rule.MinLevel > 1 && rule.RarityLevels == null;
+                if (requireLevel && rule.RarityLevels != null) exception += " at rarity min";
+                else if (requireLevel && rule.Hidden && rule.MinLevel > 1) exception += " at " + level + "+";
                 if (tier == 0)
                     status = rule.Hidden ? "Hide by rarity" : "Show by rarity";
                 else if (tier > 1)
@@ -809,19 +828,18 @@ internal sealed class LootInspector : UserControl
                         if (rule.TierFor(i) > 0) active.Add(LootRule.GearRarities[i]);
                     string rarities = active.Count == 3 ? "All non-uniques" : String.Join(" / ", active);
                     string included = tier == 1 ? rarities : "Checked tiers";
-                    if (rule.MinLevel > 1) included += " " + level + "+";
-                    string always = "T" + rule.AlwaysShowTier + "+";
-                    status = rule.Hidden ? "Always show " + always + "  ·  Hide rules below" : included + "  OR  " + always;
+                    if (rule.MinLevel > 1 && !sharedMinimum) included += " " + level + "+";
+                    status = rule.Hidden ? "Show " + exception + "  ·  Hide rules otherwise" : included + "  OR  " + exception;
                 }
                 if (rule.RarityLevels != null)
                 {
                     var limits = new List<string>();
                     for (int i = 0; i < LootRule.GearRarities.Length; i++)
-                        if (rule.TierFor(i) > 0)
+                        if (rule.TierFor(i) > 0 || requireLevel)
                             limits.Add(LootRule.GearRarities[i].Substring(0, 1) + " " + rule.LevelFor(i) + "+");
                     status = (rule.Hidden ? "Hide" : "Show") + " ilvl  ·  " + String.Join(" / ", limits);
                     if (rule.AlwaysShowTier > 0)
-                        status += (rule.Hidden ? "  ·  Show " : "  OR  ") + "T" + rule.AlwaysShowTier + "+";
+                        status += (rule.Hidden ? "  ·  Show " : "  OR  ") + exception;
                 }
                 if (rule.Variants != LootVariant.All)
                 {
@@ -831,14 +849,15 @@ internal sealed class LootInspector : UserControl
                         status += "  ·  " + (rule.MinLevel > 1 ? "ilvl < " + rule.MinLevel + " or " : "") + "below T" + tier;
                     else
                     {
-                        if (rule.MinLevel > 1) status += "  ·  " + level + "+";
+                        if (rule.MinLevel > 1 && !sharedMinimum) status += "  ·  " + level + "+";
                         if (tier > 1) status += "  ·  T" + tier + "+";
                     }
                     if (rule.AlwaysShowTier > 0)
-                        status += (rule.Hidden ? "  ·  Show " : "  OR  ") + "T" + rule.AlwaysShowTier + "+";
+                        status += (rule.Hidden ? "  ·  Show " : "  OR  ") + exception;
                     else if (item.Variant != LootVariant.Unknown && (item.Variant & rule.Variants) == 0)
                         status += rule.Hidden ? "  ·  Pick uses base" : "  ·  Pick excluded";
                 }
+                if (sharedMinimum) status = level + "+  ·  " + status;
                 if (rule.Hidden && !rule.ProtectUniques && count == 1)
                     status = "Uniques included  ·  " + status;
             }

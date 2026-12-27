@@ -22,7 +22,7 @@ Use **Variants** under the preview to choose **Plain**, **Superior** or **Except
 
 Choose **Browse all…** for 20 label colors and 8 full styles. Use **+ Save preset** to keep a custom look across your profiles. [Manage your presets](docs/Guide.md#save-and-reuse-loot-presets) under **Browse all… → My presets**.
 
-To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. For different thresholds by rarity, choose **Show**, set **Default ilvl** and customize the minimum level and tier under **Normal**, **Magic** and **Rare**. **OR show → T3+** lets Tier 3 and higher through at any item level, even for unchecked rarities. See the [Storm Dagger example](docs/Guide.md#choose-rarities-and-a-minimum-item-level).
+To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. For different thresholds by rarity, choose **Show**, set **Default ilvl** and customize the minimum level and tier under **Normal**, **Magic** and **Rare**. **OR show → T3+** lets Tier 3 and higher through even for unchecked rarities. Choose **Any ilvl**, **Quiet below** or **Min ilvl** beside the tier to control what happens below the minimum. See the [Storm Dagger example](docs/Guide.md#choose-rarities-and-a-minimum-item-level).
 
 Choose **Import MP3…** beside **Play** to copy a local MP3 or WAV into the PoE2 filter folder. Changing the alert or volume plays a short preview. Click **Play** to hear it again.
 

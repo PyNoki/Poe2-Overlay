@@ -346,15 +346,24 @@ internal sealed class LootBrowser : Panel
                 .Where((name, index) => rule.TierFor(index) > 0).Select(name => name.Substring(0, 1)));
             if (rule.MinLevel > 1) detail += " · " + rule.MinLevel + "+";
         }
-        if (rule != null && rule.AlwaysShowTier > 0)
-            detail = (rule.MinLevel > 1 && !rule.Hidden ? "iLvl " + rule.MinLevel + "+ or " : "Always show ") +
-                "T" + rule.AlwaysShowTier + "+";
         if (rule != null && rule.RarityLevels != null)
-            detail = rule.AlwaysShowTier > 0 ? "By rarity · T" + rule.AlwaysShowTier + "+" : "iLvl by rarity";
+            detail = "iLvl by rarity";
         if (rule != null && rule.Variants != LootVariant.All)
             detail = LootGear.VariantSummary(rule.Variants);
         else if (item.Variant != LootVariant.Unknown && item.DropName == item.Name)
             detail = item.Variant == LootVariant.Plain ? "Plain" : "Mixed variants";
+        if (rule != null && rule.AlwaysShowTier > 0)
+        {
+            string exception = "T" + rule.AlwaysShowTier + "+";
+            if (rule.RarityLevels != null)
+                detail = "By rarity · " + exception;
+            else if (rule.TierRequiresLevel && rule.MinLevel > 1)
+                detail = rule.MinLevel + "+ · " + (rule.Variants == LootVariant.Exceptional && !rule.Hidden ? "Exc or " : "OR ") + exception;
+            else if (rule.Variants == LootVariant.Exceptional && !rule.Hidden && rule.MinLevel == 1)
+                detail = "Exc or " + exception;
+            else if (rule.Variants == LootVariant.All)
+                detail = (rule.MinLevel > 1 && !rule.Hidden ? "iLvl " + rule.MinLevel + "+ or " : "Always show ") + exception;
+        }
         bool combinedHide = rule != null && rule.Hidden && rule.CommonTier() > 1 && rule.MinLevel > 1 &&
             rule.RarityLevels == null && rule.AlwaysShowTier == 0;
         if (combinedHide) detail = "ilvl < " + rule.MinLevel + " or < T" + rule.CommonTier();

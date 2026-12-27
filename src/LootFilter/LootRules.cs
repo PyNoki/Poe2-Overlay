@@ -14,6 +14,7 @@ internal sealed class LootRule : LootStyle
 {
     public string PresetId = "";
     public bool QuietBelowLevel = false;
+    public bool TierRequiresLevel = false;
     public LootVariant Variants = LootVariant.All;
     public bool ProtectUniques = true;
     public bool Hidden = false, BelowStack = false;
@@ -176,7 +177,8 @@ internal static class LootRules
     {
         if (!ValidStyle(rule) || String.IsNullOrWhiteSpace(key) || key.Any(Char.IsControl) ||
             rule.Variants == LootVariant.Unknown || (rule.Variants & ~LootVariant.All) != 0 ||
-            ((rule.Variants != LootVariant.All || !rule.ProtectUniques || rule.QuietBelowLevel) &&
+            (rule.TierRequiresLevel && rule.QuietBelowLevel) ||
+            ((rule.Variants != LootVariant.All || !rule.ProtectUniques || rule.QuietBelowLevel || rule.TierRequiresLevel) &&
                 !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase)) ||
             rule.MinLevel < 1 || rule.MinLevel > 100 ||
             rule.MinStack < (rule.BelowStack ? 2 : 1) || rule.MinStack > (key == "Gold" ? 1000000 : 5000) ||
@@ -207,7 +209,7 @@ internal static class LootRules
         if (!entry.Stackable && rule.MinStack != 1 ||
             !entry.Gear && (rule.MinLevel != 1 || rule.Rarity != "Any" || rule.HideBelowTier != 0 ||
                 rule.AlwaysShowTier != 0 || rule.RarityTiers != null || rule.RarityLevels != null ||
-                rule.Variants != LootVariant.All || !rule.ProtectUniques))
+                rule.Variants != LootVariant.All || !rule.ProtectUniques || rule.TierRequiresLevel))
             throw new IOException("The conditions do not apply to " + entry.Name + ".");
 
         // A unique can only be hidden by an explicit Hide with protection
@@ -221,15 +223,15 @@ internal static class LootRules
             WriteRange(text, entry, unique);
         }
 
-        // The tier exception is an independent OR. It must match before
-        // any level, rarity or variant exclusion, including a full Hide rule.
+        // Test the tier exception before the ordinary exclusions. By default
+        // it bypasses the level minimum as it did in older profiles.
         if (rule.AlwaysShowTier != 0)
         {
             var exception = rule.Copy();
             exception.Rarity = "Any";
             exception.RarityTiers = null;
             exception.RarityLevels = null;
-            exception.MinLevel = 1;
+            exception.MinLevel = rule.TierRequiresLevel ? rule.MinLevel : 1;
             exception.HideBelowTier = rule.AlwaysShowTier;
             // Keep the tier exception visible below a crafting threshold,
             // without firing the higher-level item's alert or map effects.
@@ -247,7 +249,16 @@ internal static class LootRules
                     if (rule.LevelFor(i) > 1) WriteBlock(text, entry, quiet, false, "ItemLevel < " + rule.LevelFor(i));
                 }
             }
-            WriteBlock(text, entry, exception, false);
+            if (rule.TierRequiresLevel && rule.RarityLevels != null)
+            {
+                for (int i = 0; i < LootRule.GearRarities.Length; i++)
+                {
+                    exception.Rarity = LootRule.GearRarities[i];
+                    exception.MinLevel = rule.LevelFor(i);
+                    WriteBlock(text, entry, exception, false);
+                }
+            }
+            else WriteBlock(text, entry, exception, false);
         }
 
         if (rule.RarityTiers == null && rule.RarityLevels == null)

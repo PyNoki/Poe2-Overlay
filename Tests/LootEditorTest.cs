@@ -376,9 +376,9 @@ internal static class LootEditorTest
             var dagger = form.Catalog.Single(e => e.Key == key);
             form.ShowPicked(dagger, new[] { dagger });
             var controls = Children(form).ToArray();
-            var quiet = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Quiet below minimum item level");
-            Check(quiet.Visible && !quiet.Checked, "existing tier exceptions default to the current style");
-            quiet.Checked = true;
+            var tierLevel = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Tier exception item level");
+            Check(tierLevel.Visible && tierLevel.Text == "Any ilvl", "existing tier exceptions default to the current style");
+            tierLevel.SelectedItem = "Quiet below";
             ButtonNamed(form, "Hide").PerformClick();
             ButtonNamed(form, "Undo").PerformClick();
             Dialog(form, "Edit Craft", d => {
@@ -398,7 +398,8 @@ internal static class LootEditorTest
                 book.Profiles.SelectMany(p => p.Rules.Values).Count(r => r.Sound == 6 && r.FontSize == 43) == 3 &&
                 book.Profiles[1].Rules["Gold"].Sound == 2 && book.Profiles[1].Rules[key].Hidden &&
                 book.Profiles[1].Rules[key].LevelFor(1) == 81 && book.Profiles[0].Rules["Gold"].MinStack == 17 &&
-                book.Profiles[0].Rules[key].QuietBelowLevel && !File.Exists(store.Output), "rename and edit all links only");
+                book.Profiles[0].Rules[key].QuietBelowLevel && !book.Profiles[0].Rules[key].TierRequiresLevel &&
+                !File.Exists(store.Output), "rename and edit all links only");
             ButtonNamed(form, "Redo").PerformClick();
             Check(form.SaveDraft() && library.Load().Profiles[0].Rules[key].Hidden &&
                 library.Load().Profiles[0].Rules[key].Sound == 6, "redo keeps the new preset");
@@ -437,6 +438,8 @@ internal static class LootEditorTest
             var common = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Gear tier rule");
             var rare = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Rare tier rule");
             var always = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Always show tier");
+            var tierLevel = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Tier exception item level");
+            var protect = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Protect uniques");
             var included = controls.OfType<CheckBox>().Where(c => c.AccessibleName != null &&
                 c.AccessibleName.StartsWith("Include ")).ToArray();
             var rareBox = included.Single(c => c.Text == "Rare");
@@ -447,6 +450,8 @@ internal static class LootEditorTest
             rareBox.Checked = false;
             Check(rare.Text == "Hide" && included.Count(c => c.Checked) == 2, "Normal and Magic only");
             always.SelectedItem = "T3+";
+            Check(tierLevel.Visible && tierLevel.Text == "Any ilvl" && always.Right <= tierLevel.Left &&
+                tierLevel.Right <= protect.Left && protect.Visible, "tier exception menus fit beside unique protection");
             click("Apply");
             string generated = File.ReadAllText(store.Output);
             Check(!rareBox.Checked && common.Text == "All tiers" &&
@@ -457,6 +462,7 @@ internal static class LootEditorTest
                 library.Load().Profiles[0].Rules[dagger.Key].AlwaysShowTier == 3,
                 "the OR condition independently shows even a low-level, unchecked Rare");
             always.SelectedItem = "Off";
+            Check(!tierLevel.Visible, "item level mode only appears for an active tier exception");
             rare.SelectedItem = "T3+";
             Check(rareBox.Checked && common.Text == "Per rarity", "tier exception checks Rare");
             click("Divine");
@@ -490,8 +496,19 @@ internal static class LootEditorTest
                 LootGearMatchTest.First(generated, dagger.Name, "Rare", 84, 3) == "Hide" &&
                 LootGearMatchTest.First(generated, dagger.Name, "Rare", 80, 4) == "Show",
                 "applying a style keeps independent levels, tier requirements and the OR exception");
+            tierLevel.SelectedItem = "Quiet below";
+            tierLevel.SelectedItem = "Min ilvl";
+            click("Apply");
+            generated = File.ReadAllText(store.Output);
+            rule = library.Load().Profiles[0].Rules[dagger.Key];
+            Check(rule.TierRequiresLevel && !rule.QuietBelowLevel &&
+                LootGearMatchTest.First(generated, dagger.Name, "Rare", 84, 4) == "Hide" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Rare", 85, 4) == "Show" &&
+                LootGearMatchTest.First(generated, dagger.Name, "Magic", 80, 4) == "Show" &&
+                controls.Any(c => (c.AccessibleName ?? "").Contains("T4+ at rarity min")),
+                "requiring the minimum replaces quiet mode and checks each rarity's level");
             form.ShowPicked(orb, new[] { orb });
-            Check(!rare.Visible && !rareMin.Visible && !reset.Visible && !always.Visible &&
+            Check(!rare.Visible && !rareMin.Visible && !reset.Visible && !always.Visible && !tierLevel.Visible &&
                 included.All(c => !c.Visible), "unrelated items have no rarity options");
         }
         using (var form = new LootEditor(store))
@@ -501,6 +518,7 @@ internal static class LootEditorTest
             Check(controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Rare tier rule").Text == "T3+" &&
                 controls.OfType<NumericUpDown>().Single(c => c.AccessibleName == "Rare minimum item level").Value == 85 &&
                 controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Always show tier").Text == "T4+" &&
+                controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Tier exception item level").Text == "Min ilvl" &&
                 controls.OfType<ComboBox>().Single(c => c.AccessibleName == "Magic tier rule").Text == "All tiers",
                 "per-rarity controls survive restart");
         }

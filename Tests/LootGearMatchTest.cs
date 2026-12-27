@@ -147,10 +147,53 @@ internal static class LootGearMatchTest
             throw new InvalidOperationException("Always show must precede Hide without including uniques.");
         UntieredGear(entries);
         TieredHide(entries);
+        TierExceptionLevels(entries);
         RarityLevels(entries);
         Variants(entries);
         UniqueFocus(entries);
         Console.WriteLine("PASS  Gear variants, levels and tiers by rarity, OR exceptions, unique exclusion and existing rules.");
+    }
+
+    private static void TierExceptionLevels(FilterEntry[] entries)
+    {
+        foreach (string name in new[] { "Storm Dagger", "Knight Armour" })
+        {
+            int extra = name == "Storm Dagger" ? 2 : 3;
+            var rules = new LootProfile().Rules;
+            var rule = new LootRule { Variants = LootVariant.Exceptional, MinLevel = 82,
+                AlwaysShowTier = 5, TierRequiresLevel = true };
+            rules["Gear:" + name] = rule;
+            string text = LootRules.Generate(entries, rules, "Show\n");
+            foreach (string rarity in new[] { "Normal", "Magic", "Rare", "Unique" })
+            foreach (int level in new[] { 81, 82, 83 })
+            foreach (int? tier in new int?[] { null, 4, 5 })
+            foreach (int quality in new[] { 0, 20, 21 })
+            foreach (int sockets in new[] { extra - 1, extra })
+            {
+                bool visible = level >= 82 && (tier == 5 || quality > 20 || sockets >= extra);
+                string expected = rarity == "Unique" ? "Base" : visible ? "Show" : "Hide";
+                string actual = First(text, name, rarity, level, tier, quality, sockets);
+                if (actual != expected)
+                    throw new InvalidOperationException(String.Format(
+                        "{0} {1} ilvl {2} tier {3} Q{4} sockets {5} expected {6}, got {7}.",
+                        name, rarity, level, tier, quality, sockets, expected, actual));
+            }
+
+            rule.SetRarityLevel(1, 80);
+            rule.SetRarityLevel(2, 85);
+            rule.SetRarityTier(2, LootRule.Excluded);
+            text = LootRules.Generate(entries, rules, "Show\n");
+            if (First(text, name, "Normal", 81, 5) != "Hide" || First(text, name, "Normal", 82, 5) != "Show" ||
+                First(text, name, "Magic", 79, 5) != "Hide" || First(text, name, "Magic", 80, 5) != "Show" ||
+                First(text, name, "Rare", 84, 5) != "Hide" || First(text, name, "Rare", 85, 5) != "Show" ||
+                First(text, name, "Rare", 85, 4, 21) != "Hide" || First(text, name, "Unique", 85, 5) != "Base")
+                throw new InvalidOperationException("Tier exceptions must honor each rarity's minimum even for an unchecked rarity.");
+
+            rule.TierRequiresLevel = false;
+            text = LootRules.Generate(entries, rules, "Hide\n");
+            if (First(text, name, "Rare", 1, 5) != "Show" || First(text, name, "Magic", 79, 4, 21) != "Hide")
+                throw new InvalidOperationException("Removing the minimum from OR show must only relax the tier exception.");
+        }
     }
 
     private static void UntieredGear(FilterEntry[] entries)

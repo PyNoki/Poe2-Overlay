@@ -43,7 +43,7 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 Changing a linked style directly on one item gives that item its own copy. Changing its conditions keeps the link. Label-only presets let you edit sounds and effects independently. Renaming a preset keeps its links. Deleting one leaves every linked item with its last style. Presets and imported sounds stay local. Deleting a preset or cancelling a style change leaves any imported audio files in place.
 
-For gear with **OR show**, enable **Quiet < min** to keep lower-level tier exceptions visible with a plain label, without the alert, beam or map icon. The cutoff follows each rarity's minimum item level. For example, a T4 rare at ilvl 81 stays visible while the same base at the minimum of 82 gets the full crafting alert.
+For gear with **OR show**, choose **Quiet below** to keep lower-level tier exceptions visible with a plain label, without the alert, beam or map icon. The cutoff follows each rarity's minimum item level. For example, a T4 rare at ilvl 81 stays visible while the same base at the minimum of 82 gets the full crafting alert.
 
 ### Choose gear variants
 
@@ -57,7 +57,9 @@ Pick **Superior Knight Armour** or find **Knight Armour** under **Gear**. Choose
 
 PoE2 exposes [quality and socket count](https://www.pathofexile.com/item-filter/about) as separate conditions. The editor checks [Exceptional items](https://poe2db.tw/us/Quality) using either property. The extra socket threshold depends on the equipment family, such as three for body armours and two for gloves. Unknown families and gear without a known socket threshold use quality alone. Other sources of extra sockets, such as corruption, can also match.
 
-All three variants start checked, including on older rules. They share the same style, effects and gear conditions. **Normal**, **Magic** and **Rare** control rarity separately. A Magic item can be Superior. **Show** hides unchecked variants for the selected rarities. **Hide** affects checked variants only and leaves the others to the base filter. **OR show** takes priority over variants, rarity and minimum item level for non-unique drops. Leave it **Off** for a strict variant selection.
+All three variants start checked, including on older rules. They share the same style, effects and gear conditions. **Normal**, **Magic** and **Rare** control rarity separately. A Magic item can be Superior. **Show** hides unchecked variants for the selected rarities. **Hide** affects checked variants only and leaves the others to the base filter. **OR show** takes priority over variants and rarity for non-unique drops. Leave it **Off** for a strict variant selection.
+
+To show only Exceptional or Tier 5 drops at item level 82 or higher, choose **Show**, select only **Exceptional**, keep all three rarities checked with **All tiers**, and set **Default ilvl** to **82**. Set **OR show** to **T5+** and choose **Min ilvl** beside it. A plain T5 and an untiered Exceptional both qualify at level 82. Both stay hidden at 81.
 
 ### Protect unique drops
 
@@ -79,11 +81,19 @@ To show Normal and Magic Storm Daggers from item level 82 **or** any non-unique 
 | Rare | Hide | Hide | Show |
 | Unique | Base filter | Base filter | Base filter |
 
-**OR show** takes priority over the other conditions for this base, including unchecked variants, **Hide** and **Use base** on an individual rarity. It never overrides unique items. Leave it **Off** to enforce the minimum at every tier. To require both ilvl 82 and T3 on Rare items, keep **OR show** off and select **T3+** in the Rare menu instead.
+**OR show** can override unchecked variants, **Hide** and **Use base** on an individual rarity. It never overrides unique items. The menu beside it controls when the exception applies.
+
+| Setting | When a drop reaches the selected tier |
+| --- | --- |
+| **Any ilvl** | Show it with the full style at any level. |
+| **Quiet below** | Show it with a plain label below the minimum and the full style at or above it. |
+| **Min ilvl** | Apply the exception only at or above the rarity's minimum. Lower drops continue through the regular rule. |
+
+To require both ilvl 82 and T3 on Rare items without allowing other variants or rarities through, keep **OR show** off and select **T3+** in the Rare menu instead.
 
 The top tier menu reads **Per rarity** when your cutoffs differ. Choose a cutoff there to set every checked rarity together. Select **Use base** under one rarity to leave it to the base filter apart from any **OR show** exception.
 
-To use separate levels, check the rarities you want and change **ilvl** under each tier menu. For example, set **Default ilvl** to **82**, leave Normal alone, set Magic to **80** and Rare to **85**. The two custom values turn mint green and stay fixed if you change the default. Click **↺** beside a value to restore the default for just that rarity. **OR show** still takes priority over all three levels.
+To use separate levels, check the rarities you want and change **ilvl** under each tier menu. For example, set **Default ilvl** to **82**, leave Normal alone, set Magic to **80** and Rare to **85**. The two custom values turn mint green and stay fixed if you change the default. Click **↺** beside a value to restore the default for just that rarity. With **Min ilvl**, the tier exception uses those same three thresholds.
 
 **Show** hides checked items below the minimum even if the underlying filter would show them. Set the minimum to **1** to accept all item levels.
 
