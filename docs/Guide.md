@@ -233,7 +233,7 @@ The panel shows the last state reported by the tab, including any cooldown or ra
 ### Show or hide the trade bar
 
 - Click the **eye** at the right end of the bar to hide it.
-- Click the **Poe2 Overlay icon** above the flasks to open the wheel. Choose **Show Trade** or **Hide Trade**. Click the **×** in the center or move away to cancel.
+- Click the **Poe2 Overlay icon** above the flasks to open the wheel. Choose **Show Trade** or **Hide Trade**. The wheel stays open while you move between options. Click the center **×** to cancel immediately, or leave the wheel for about two thirds of a second.
 - The overlay remembers the bar's visibility across restarts. The browser stays linked and your trade shortcut still works. Hiding the bar leaves Arm and Live Search unchanged.
 
 If the Trade option disappears, check **Hotkeys** for connection status and **Debug Log** for trade events. Suspended or closed tabs stop reporting.

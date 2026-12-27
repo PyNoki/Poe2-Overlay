@@ -103,6 +103,32 @@ internal static class TradeHudTest
                 continue;
             }
             Check(origin == open, "trade options keep the open wheel anchored");
+            var leave = new OverlayWheel.LeaveDelay();
+            leave.SetLayer(origin, image.Size, scale);
+            int tick = 0;
+            foreach (var p in new[] { localHub, gap, lootGap, loot, pick, target, tradeGap, trade })
+            {
+                var cursor = new Point(origin.X + p.X, origin.Y + p.Y);
+                Check(!leave.ShouldClose(cursor, false, tick += 1000) &&
+                    !leave.ShouldClose(cursor, false, tick += 1000), "indefinite hover on all buttons and gaps");
+            }
+            var edge = new Point(origin.X + target.X, origin.Y - (int)(20 * scale));
+            var away = new Point(origin.X + target.X, origin.Y - (int)(40 * scale));
+            Check(!leave.ShouldClose(edge, false, 0) && !leave.ShouldClose(edge, false, 2000),
+                "a small overshoot stays inside the scaled dismissal margin");
+            Check(!leave.ShouldClose(away, false, 2100) && !leave.ShouldClose(away, false, 2699) &&
+                !leave.ShouldClose(edge, false, 2800) && !leave.ShouldClose(away, false, 3100),
+                "brief departures and re-entry reset the grace period");
+            Check(!leave.ShouldClose(away, true, 4700) && !leave.ShouldClose(away, false, 4900) &&
+                leave.ShouldClose(away, false, 5500), "a press is protected and sustained departure cancels");
+            leave.Reset();
+            Check(!leave.ShouldClose(away, false, Int32.MaxValue - 200) &&
+                !leave.ShouldClose(away, false, Int32.MinValue + 398) &&
+                leave.ShouldClose(away, false, Int32.MinValue + 399), "reopening and tick wraparound");
+            leave.Reset();
+            Check(!leave.ShouldClose(away, false, 7000), "new departure starts a fresh delay");
+            leave.Reset();
+            Check(!leave.ShouldClose(away, false, 8000), "pointer activity between refreshes cancels dismissal");
             foreach (Point p in new[] { Point.Empty, gap, lootGap, tradeGap, outside })
                 Check(image.GetPixel(p.X, p.Y).A == 0 && OverlayWheel.HitTest(p, scale, state) == OverlayWheel.Hit.None,
                     "transparent parts of the wheel leave the game clickable");

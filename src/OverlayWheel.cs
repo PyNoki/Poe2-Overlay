@@ -15,6 +15,7 @@ internal sealed class OverlayWheel : InteractiveHud
     private const int WidthUnits = CenterX + Outer + 4;
     private const int HubExtent = Radius + 4;
     private readonly Bitmap logo;
+    private readonly LeaveDelay leave = new LeaveDelay();
     private WheelState state, options;
     private string tradeSession;
     private float scale;
@@ -67,6 +68,33 @@ internal sealed class OverlayWheel : InteractiveHud
         return linkedTab == null ? WheelState.LootOnly : barCollapsed ? WheelState.ShowTrade : WheelState.HideTrade;
     }
 
+    // Only used while the wheel is open. This area controls dismissal,
+    // never hit testing. Empty pixels still pass clicks through to the game.
+    internal sealed class LeaveDelay
+    {
+        private Rectangle area;
+        private int? outsideSince;
+
+        internal void SetLayer(Point origin, Size size, float scale)
+        {
+            int margin = (int)Math.Ceiling(24 * scale);
+            area = Rectangle.Inflate(new Rectangle(origin, size), margin, margin);
+        }
+
+        internal void Reset() { outsideSince = null; }
+
+        internal bool ShouldClose(Point cursor, bool pressed, int now)
+        {
+            if (pressed || area.Contains(cursor))
+            {
+                Reset();
+                return false;
+            }
+            if (!outsideSince.HasValue) outsideSince = now;
+            return unchecked((uint)(now - outsideSince.Value)) >= 600;
+        }
+    }
+
     // Build one path for both painting and hit testing, leaving a clear gap between the options.
     private static GraphicsPath Sector(Hit hit)
     {
@@ -102,6 +130,7 @@ internal sealed class OverlayWheel : InteractiveHud
 
     protected override void SelectTarget(Hit hit)
     {
+        leave.Reset();
         state = hit == Hit.Hub && state == WheelState.Closed ? options : WheelState.Closed;
         if (hit != Hit.Hub) ResetPointer();
         UpdatePointer();
@@ -110,23 +139,34 @@ internal sealed class OverlayWheel : InteractiveHud
         if (hit == Hit.Trade && ToggleTradeBar != null) ToggleTradeBar();
     }
 
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        // A brief return to a button can happen between foreground ticks.
+        if (state != WheelState.Closed) leave.Reset();
+        base.OnMouseMove(e);
+    }
+
     protected override void OnVisibleChanged(EventArgs e)
     {
-        if (!Visible) state = WheelState.Closed;
+        if (!Visible)
+        {
+            state = WheelState.Closed;
+            leave.Reset();
+        }
         base.OnVisibleChanged(e);
     }
 
     internal void Present(IntPtr window, Rectangle client, string linkedTab, bool barCollapsed)
     {
         Attach(window, client);
-        // Check the whole wheel on the normal game refresh. The transparent
-        // gap between the hub and the option also fires MouseLeave.
-        bool movedAway = state != WheelState.Closed && pressed == Hit.None &&
-            !Rectangle.Inflate(Bounds, 8, 8).Contains(Cursor.Position);
+        bool movedAway = state != WheelState.Closed &&
+            leave.ShouldClose(Cursor.Position, pressed != Hit.None, Environment.TickCount);
         WheelState next = OptionsFor(linkedTab, barCollapsed);
         if (Visible && !movedAway && tradeSession == linkedTab && options == next) return;
-        // Never carry a press across a menu change or a replacement tab.
-        state = WheelState.Closed;
+        // Updating Trade must not dismiss the loot options. Discard any
+        // pending press so it cannot act on a replacement tab.
+        state = movedAway || !Visible || state == WheelState.Closed ? WheelState.Closed : next;
+        if (state == WheelState.Closed) leave.Reset();
         ResetPointer();
         tradeSession = linkedTab;
         options = next;
@@ -137,7 +177,13 @@ internal sealed class OverlayWheel : InteractiveHud
     protected override void Repaint()
     {
         using (var image = Render(logo, scale, state, hover, pressed))
-            PaintLayer(image, Origin(ClientArea, scale, state), 255);
+        {
+            var origin = Origin(ClientArea, scale, state);
+            PaintLayer(image, origin, 255);
+            // Use the exact screen pixels sent to UpdateLayeredWindow.
+            // The closed hub and expanded wheel have different origins.
+            if (state != WheelState.Closed) leave.SetLayer(origin, image.Size, scale);
+        }
         if (!Visible) Show();
     }
 
