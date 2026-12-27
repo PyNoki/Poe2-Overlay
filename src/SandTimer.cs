@@ -78,9 +78,8 @@ internal static class SandTimer
         new[] { "13431431434303444244112440024234420", "13331320434203433134122341114323330" }  // 9
     };
 
-    internal static int Read(BitmapData pixels, double scale)
+    internal static int Read(BitmapData pixels, double scale, Point center)
     {
-        Point center = SandIcon.Find(pixels, scale);
         if (center.IsEmpty) return 0;
         int seconds = ReadPlate(pixels, center, scale);
         return seconds == 0 ? Expired : seconds;

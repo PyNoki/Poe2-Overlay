@@ -51,7 +51,8 @@ internal static class TradeHudTest
             foreach (var client in new[] { new Rectangle(0, 0, 360, 220), new Rectangle(0, 0, 640, 480),
                 new Rectangle(-1280, 36, 1280, 720),
                 new Rectangle(120, 60, 1920, 1080), new Rectangle(0, 0, 3240, 1360),
-                new Rectangle(-3440, -270, 3440, 1440), new Rectangle(0, 0, 3840, 2160) })
+                new Rectangle(-3440, -270, 3440, 1440), new Rectangle(0, 0, 3840, 2160),
+                new Rectangle(120, -4320, 7680, 4320) })
                 Wheel(logo, client);
         }
     }
@@ -59,7 +60,7 @@ internal static class TradeHudTest
     private static void Wheel(Bitmap logo, Rectangle client)
     {
         float scale = OverlayWheel.ScaleFor(client);
-        Point origin = OverlayWheel.Origin(client, scale);
+        Point open = OverlayWheel.Origin(client, scale, WheelState.LootOnly);
         var hub = new Point((int)Math.Round(82 * scale), (int)Math.Round(106 * scale));
         var loot = new Point((int)Math.Round(55 * scale), (int)Math.Round(47 * scale));
         var pick = new Point((int)Math.Round(109 * scale), loot.Y);
@@ -70,29 +71,41 @@ internal static class TradeHudTest
         var gap = new Point(hub.X, (int)Math.Round(84 * scale));
         var outside = new Point((int)(22 * scale), (int)(87 * scale));
         if (client.Height == 1360)
-            Check(Math.Abs(origin.X + hub.X - 358) <= 1 && Math.Abs(origin.Y + hub.Y - (1360 - 222)) <= 1,
+            Check(Math.Abs(open.X + hub.X - 358) <= 1 && Math.Abs(open.Y + hub.Y - (1360 - 222)) <= 1,
                 "hub centered above the two flask slots");
         foreach (WheelState state in Enum.GetValues(typeof(WheelState)))
         using (var image = OverlayWheel.Render(logo, scale, state))
         {
+            Point origin = OverlayWheel.Origin(client, scale, state);
+            var localHub = new Point(open.X + hub.X - origin.X, open.Y + hub.Y - origin.Y);
             Check(client.Contains(new Rectangle(origin, image.Size)) &&
                 origin.Y + image.Height < client.Bottom - 186 * client.Height / 1360.0,
                 "the whole wheel stays in the game and clear of the flask frame");
             for (int x = 0; origin.X + x < client.Left + 264 * client.Height / 1360.0; x++)
             for (int y = 0; y < image.Height; y++)
                 Check(image.GetPixel(x, y).A == 0, "leave the Life, Shield and Ward numbers unobstructed");
-            Check(OverlayWheel.HitTest(hub, scale, state) == OverlayWheel.Hit.Hub &&
-                image.GetPixel(hub.X, hub.Y).A == 255, "stable open and cancel target");
+            Check(OverlayWheel.HitTest(localHub, scale, state) == OverlayWheel.Hit.Hub &&
+                image.GetPixel(localHub.X, localHub.Y).A == 255, "stable open and cancel target");
+            if (state == WheelState.Closed)
+            {
+                int side = (int)Math.Ceiling(48 * scale);
+                Check(image.Size == new Size(side, side) && Math.Abs(localHub.X - side / 2) <= 1 &&
+                    Math.Abs(localHub.Y - side / 2) <= 1, "closed layer shrinks around the same screen position");
+                for (int i = 0; i < side; i++)
+                    Check(image.GetPixel(i, 0).A == 0 && image.GetPixel(i, side - 1).A == 0 &&
+                        image.GetPixel(0, i).A == 0 && image.GetPixel(side - 1, i).A == 0, "no clipping at the hub rim");
+                foreach (var p in new[] { loot, pick, target, trade, gap, lootGap, tradeGap, outside })
+                {
+                    var local = new Point(open.X + p.X - origin.X, open.Y + p.Y - origin.Y);
+                    Check((!new Rectangle(Point.Empty, image.Size).Contains(local) || image.GetPixel(local.X, local.Y).A == 0) &&
+                        OverlayWheel.HitTest(local, scale, state) == OverlayWheel.Hit.None, "closed menu has no extra targets");
+                }
+                continue;
+            }
+            Check(origin == open, "trade options keep the open wheel anchored");
             foreach (Point p in new[] { Point.Empty, gap, lootGap, tradeGap, outside })
                 Check(image.GetPixel(p.X, p.Y).A == 0 && OverlayWheel.HitTest(p, scale, state) == OverlayWheel.Hit.None,
                     "transparent parts of the wheel leave the game clickable");
-            if (state == WheelState.Closed)
-            {
-                foreach (Point p in new[] { loot, pick, target, trade })
-                    Check(image.GetPixel(p.X, p.Y).A == 0 &&
-                        OverlayWheel.HitTest(p, scale, state) == OverlayWheel.Hit.None, "closed menu has no targets");
-                continue;
-            }
             Check(image.GetPixel(loot.X, loot.Y).A == 255 &&
                 OverlayWheel.HitTest(loot, scale, state) == OverlayWheel.Hit.LootFilter, "left loot filter sector");
             foreach (var p in new[] { pick, target })

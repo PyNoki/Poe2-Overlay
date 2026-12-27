@@ -367,19 +367,21 @@ Poe2 Overlay reads the game window locally and discards the captured image. Bulk
 
 ## Infusion rings
 
-Open **Infusions** in Poe2 Overlay or its tray menu. Tracking starts enabled. Use **Windowed** or **Windowed Fullscreen** with the keyboard and mouse HUD and keep the buff rows visible.
+Open **Infusions** in Poe2 Overlay or its tray menu. Check **Show buff rings in PoE2** and select the buffs you want. Live tracking starts off on new profiles. Upgrades keep your saved switch and tracker choices, with all three elemental rings selected for profiles that previously tracked them together. Use **Windowed** or **Windowed Fullscreen** with the keyboard and mouse HUD.
 
-- Cyan shows Ice (Cold), violet shows Lightning, orange shows Fire and green double chevrons show Frenzy Charges. Each lit segment represents one stack or charge. A lit diamond marks a full ring. Clear **Frenzy Charges** to keep only the three infusion rings.
+- Cyan shows Ice (Cold), violet shows Lightning, orange shows Fire and green double chevrons show Frenzy Charges. Each lit segment represents one stack or charge. A lit diamond marks a full ring. Uncheck an element or Frenzy Charges to skip its detection and hide its ring. The number beside each checkbox sets its stack limit.
 - The overlay appears beside your character when a tracked buff or resource is active. It lets clicks through and hides when everything is empty, you switch away or the vendor picker opens. **Hide individual empty rings** also hides empty badges.
 - Use **Cycle stacks** to preview different counts. The default limits are four Ice, three Lightning, three Fire and three Frenzy Charges. Set each limit from 1 to 9 to match your build. If the detected count exceeds the limit, the ring expands.
 - Drag **Transparency** to fade all rings and badges. At 0% they retain their original brightness. At 100% they disappear and scanning pauses. The setting saves when you release the slider.
 - Adjust **Size**, **Horizontal offset** and **Vertical offset** to position the rings. Positive offsets move them outward and down. **Split rings across both sides** puts Ice and Frenzy on the left and Lightning and Fire on the right. **Reset layout** restores 0% transparency and keeps your limits and tracking preferences.
 
-Poe2 Overlay checks the top strip of the focused game about six times a second. It follows buff icons across the first two rows, reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection. Clear **Show buff rings in PoE2** to stop tracking.
+With live tracking on, the selected buffs share a single check of the top two rows about six times a second while PoE2 has focus. The overlay reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection.
+
+For resource tracking alone, uncheck Ice, Lightning, Fire, Frenzy Charges and Sand timer. This skips the top rows entirely. Only the selected Rage bar or calibrated Glory slot is read. Clearing **Show buff rings in PoE2** stops all live buff and resource checks without changing your selections. The wheel, **Pick loot** and manual price checks remain available.
 
 ### Sand timer
 
-**Infusions → Sand timer** starts enabled. It follows the gold swirl and the time directly below it on either buff row. The hourglass beside your character shows the remaining minutes and seconds, turns red at **0:05** and disappears when the buff ends. It works even if you have no infusions.
+**Infusions → Sand timer** is preselected for live tracking. It follows the gold swirl and the time directly below it on either buff row. The hourglass beside your character shows the remaining minutes and seconds, turns red at **0:05** and disappears when the buff ends. It works even if you have no infusions.
 
 While the icon stays visible, the countdown uses the last readable time if the digits become obscured. It allows up to 1.6 seconds for a missing icon to reappear as buffs rearrange. The timer clears at expiry and double-checks an unexpectedly early **0:00**. Longer icon gaps appear in **Debug Log** under **Sand**. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
 

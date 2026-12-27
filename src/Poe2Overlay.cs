@@ -311,7 +311,7 @@ internal sealed partial class OverlayApp : ApplicationContext
             return;
         }
 
-        if (inGame && settings.Infusions.Enabled && vendorWindow == IntPtr.Zero && !scanning)
+        if (inGame && settings.Infusions.CanTrack && vendorWindow == IntPtr.Zero && !scanning)
             infusions.Track(game, client, settings.Infusions);
         else
             infusions.ClearRings();

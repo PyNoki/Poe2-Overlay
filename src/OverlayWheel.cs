@@ -13,6 +13,7 @@ internal sealed class OverlayWheel : InteractiveHud
     private const int CenterX = 82, CenterY = 106, Radius = 20;
     private const int Inner = 25, Outer = 102;
     private const int WidthUnits = CenterX + Outer + 4;
+    private const int HubExtent = Radius + 4;
     private readonly Bitmap logo;
     private WheelState state, options;
     private string tradeSession;
@@ -37,7 +38,17 @@ internal sealed class OverlayWheel : InteractiveHud
         return Math.Min(client.Width / (float)WidthUnits, Math.Max(.9f, Math.Min(2.5f, client.Height / 1080f)));
     }
 
-    internal static Point Origin(Rectangle client, float scale)
+    // The idle layer only covers the hub and its anti-aliased rim. Translate
+    // painting and hit testing by the same whole pixels so the hub stays put
+    // when the menu opens, even at fractional display scales.
+    private static Point LayerOffset(float scale, WheelState state)
+    {
+        return state == WheelState.Closed ?
+            new Point((int)((CenterX - HubExtent) * scale), (int)((CenterY - HubExtent) * scale)) :
+            Point.Empty;
+    }
+
+    internal static Point Origin(Rectangle client, float scale, WheelState state)
     {
         // The flasks are centered 358px from the left, with the top of their
         // frame 186px above the bottom at the reference HUD height of 1360.
@@ -46,8 +57,9 @@ internal sealed class OverlayWheel : InteractiveHud
         // the Life, Shield and Ward numbers to the left of the open wheel.
         int x = (int)Math.Round(Math.Max(358 * hud - CenterX * scale, 264 * hud - 6 * scale));
         int y = (int)Math.Round(186 * hud + (CenterY + Radius + 8) * scale);
-        return new Point(client.Left + Math.Max(0, Math.Min(x, client.Width - (int)Math.Ceiling(WidthUnits * scale))),
-            client.Bottom - y);
+        var offset = LayerOffset(scale, state);
+        return new Point(client.Left + Math.Max(0, Math.Min(x, client.Width - (int)Math.Ceiling(WidthUnits * scale))) + offset.X,
+            client.Bottom - y + offset.Y);
     }
 
     internal static WheelState OptionsFor(string linkedTab, bool barCollapsed)
@@ -70,6 +82,7 @@ internal sealed class OverlayWheel : InteractiveHud
     internal static Hit HitTest(Point point, float scale, WheelState state)
     {
         if (scale <= 0) return Hit.None;
+        point.Offset(LayerOffset(scale, state));
         float x = point.X / scale - CenterX, y = point.Y / scale - CenterY;
         if (x * x + y * y <= Radius * Radius) return Hit.Hub;
         if (state == WheelState.Closed) return Hit.None;
@@ -124,22 +137,24 @@ internal sealed class OverlayWheel : InteractiveHud
     protected override void Repaint()
     {
         using (var image = Render(logo, scale, state, hover, pressed))
-            PaintLayer(image, Origin(ClientArea, scale), 255);
+            PaintLayer(image, Origin(ClientArea, scale, state), 255);
         if (!Visible) Show();
     }
 
     internal static Bitmap Render(Bitmap logo, float scale, WheelState state,
         Hit hover = Hit.None, Hit pressed = Hit.None)
     {
-        var image = new Bitmap((int)Math.Ceiling(WidthUnits * scale),
-            (int)Math.Ceiling((CenterY + Radius + 4) * scale), PixelFormat.Format32bppPArgb);
+        bool open = state != WheelState.Closed;
+        var offset = LayerOffset(scale, state);
+        var image = new Bitmap((int)Math.Ceiling((open ? WidthUnits : 2 * HubExtent) * scale),
+            (int)Math.Ceiling((open ? CenterY + HubExtent : 2 * HubExtent) * scale), PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(image))
         {
+            g.TranslateTransform(-offset.X, -offset.Y);
             g.ScaleTransform(scale, scale);
             g.TranslateTransform(CenterX, CenterY);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            bool open = state != WheelState.Closed;
             if (open)
             {
                 DrawOption(g, Hit.LootFilter, state, hover, pressed);

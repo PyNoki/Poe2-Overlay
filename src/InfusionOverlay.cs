@@ -31,7 +31,7 @@ internal sealed class InfusionOverlay : GameOverlay
         if (reading)
             return;
 
-        if (settings.OpacityAlpha == 0 || client.Height < 480 || client.Width < 640)
+        if (!settings.CanTrack || client.Height < 480 || client.Width < 640)
         {
             ClearRings();
             return;
@@ -41,34 +41,13 @@ internal sealed class InfusionOverlay : GameOverlay
         reading = true;
         try
         {
-            var strip = new Rectangle(client.Location, InfusionReader.StripSize(client.Size, settings.TrackSand));
             var screen = Screen.FromHandle(game).Bounds;
-            if (strip.Y < screen.Y || strip.Bottom > screen.Bottom)
-            {
-                ClearRings();
-                return;
-            }
-            strip = Rectangle.Intersect(screen, strip);
             InfusionStacks stacks = await Task.Run(delegate
             {
                 Rectangle current;
                 if (GameWindows.Foreground != game || !GameWindows.TryGetClientBounds(game, out current) || current != client)
                     return InfusionStacks.Empty;
-                InfusionStacks buffs;
-                using (Bitmap image = VendorScreenCapture.Capture(strip))
-                    buffs = InfusionReader.Read(image, client.Height, settings.TrackFrenzy, settings.TrackSand);
-                int rage = -1, glory = -1;
-                if (settings.TrackRage)
-                {
-                    using (var bar = CaptureRegion(game, client, screen, RageReader.Area(client.Size)))
-                        if (bar != null) rage = RageReader.Read(bar, client.Size, settings.RageMax);
-                }
-                if (settings.TrackGlory && !String.IsNullOrEmpty(settings.GloryReference))
-                {
-                    using (var icon = CaptureRegion(game, client, screen, GloryReader.Area(client.Size, settings.GlorySlot)))
-                        if (icon != null) glory = GloryReader.Read(icon, settings.GloryReference);
-                }
-                return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample);
+                return ReadTrackers(client.Size, settings, area => CaptureRegion(game, client, screen, area));
             });
 
             if (IsDisposed || request != revision)
@@ -95,9 +74,37 @@ internal sealed class InfusionOverlay : GameOverlay
         finally { reading = false; }
     }
 
+    internal static InfusionStacks ReadTrackers(Size client, InfusionSettings settings, Func<Rectangle, Bitmap> capture)
+    {
+        if (!settings.CanTrack) return InfusionStacks.Empty;
+        InfusionStacks buffs = InfusionStacks.Empty;
+        if (settings.ReadBuffRow)
+        {
+            var strip = new Rectangle(Point.Empty, InfusionReader.StripSize(client, settings.TrackSand));
+            using (var image = capture(strip))
+                if (image != null) buffs = InfusionReader.Read(image, client.Height, settings);
+        }
+        int rage = -1, glory = -1;
+        if (settings.TrackRage)
+        {
+            using (var bar = capture(RageReader.Area(client)))
+                if (bar != null) rage = RageReader.Read(bar, client, settings.RageMax);
+        }
+        if (settings.ReadGlory)
+        {
+            using (var icon = capture(GloryReader.Area(client, settings.GlorySlot)))
+                if (icon != null) glory = GloryReader.Read(icon, settings.GloryReference);
+        }
+        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample);
+    }
+
     internal static Bitmap CaptureRegion(IntPtr game, Rectangle client, Rectangle screen, Rectangle area)
     {
         area.Offset(client.Location);
+        // Buff icons can be read across a partially visible row. Resource
+        // gauges require their entire original rectangle for calibration.
+        if (area.Top == client.Top && area.Width == client.Width && area.Top >= screen.Top && area.Bottom <= screen.Bottom)
+            area = Rectangle.Intersect(screen, area);
         if (area.Width <= 0 || area.Height <= 0 || !client.Contains(area) || !screen.Contains(area) ||
             GameWindows.Foreground != game) return null;
         return VendorScreenCapture.Capture(area);
@@ -105,7 +112,7 @@ internal sealed class InfusionOverlay : GameOverlay
 
     internal void Present(Rectangle client, InfusionSettings settings, InfusionStacks stacks)
     {
-        if (settings.OpacityAlpha == 0 || !stacks.HasActiveBuff(settings))
+        if (!settings.CanTrack || !stacks.HasActiveBuff(settings))
         {
             ClearRings();
             return;

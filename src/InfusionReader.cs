@@ -24,7 +24,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public bool HasActiveBuff(InfusionSettings settings)
     {
-        return Ice > 0 || Lightning > 0 || Fire > 0 || (settings.TrackFrenzy && Frenzy > 0) ||
+        return (settings.TrackIce && Ice > 0) || (settings.TrackLightning && Lightning > 0) ||
+            (settings.TrackFire && Fire > 0) || (settings.TrackFrenzy && Frenzy > 0) ||
             (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0) ||
             (settings.TrackSand && SandSeconds > 0);
     }
@@ -123,71 +124,113 @@ internal static class InfusionReader
     // returns -1 so the caller can handle it separately from a spent stack.
     public static InfusionStacks Read(Bitmap strip, int clientHeight, bool trackFrenzy = true, bool trackSand = true)
     {
+        return Read(strip, clientHeight, new InfusionSettings
+            { Enabled = true, TrackFrenzy = trackFrenzy, TrackSand = trackSand });
+    }
+
+    internal static InfusionStacks Read(Bitmap strip, int clientHeight, InfusionSettings settings)
+    {
         double scale = clientHeight / 1360.0;
-        if (clientHeight < 480 || strip.Height < 92 * scale || strip.Width < 76 * scale)
+        if (!settings.CanTrack || !settings.ReadBuffRow ||
+            clientHeight < 480 || strip.Height < 92 * scale || strip.Width < 76 * scale)
             return InfusionStacks.Empty;
 
         var bounds = new Rectangle(0, 0, strip.Width, strip.Height);
         BitmapData pixels = strip.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
         try
         {
-            return new InfusionStacks(Find(pixels, scale, Cold), Find(pixels, scale, Lightning),
-                Find(pixels, scale, Fire), trackFrenzy ? Find(pixels, scale, Frenzy) : 0,
-                sandSeconds: trackSand ? SandTimer.Read(pixels, scale) : 0);
+            int stride = pixels.Stride;
+            var ice = settings.TrackIce ? new Icon(Cold, scale, stride) : null;
+            var lightning = settings.TrackLightning ? new Icon(Lightning, scale, stride) : null;
+            var fire = settings.TrackFire ? new Icon(Fire, scale, stride) : null;
+            var frenzy = settings.TrackFrenzy ? new Icon(Frenzy, scale, stride) : null;
+            var scaled = settings.TrackFrenzy ? new Icon(ScaledFrenzy, scale, stride) : null;
+            var sand = settings.TrackSand ? new Icon(SandIcon.Signature, scale, stride) : null;
+            FindIcons(pixels, scale, ice, lightning, fire, frenzy, scaled, sand);
+            if (frenzy != null && frenzy.Center.IsEmpty) frenzy = scaled;
+            return new InfusionStacks(Count(pixels, scale, ice), Count(pixels, scale, lightning),
+                Count(pixels, scale, fire), Count(pixels, scale, frenzy),
+                sandSeconds: sand == null ? 0 : SandTimer.Read(pixels, scale, sand.Center));
         }
         finally { strip.UnlockBits(pixels); }
     }
 
-    private static int Find(BitmapData pixels, double scale, int[,] signature)
+    private static int Count(BitmapData pixels, double scale, Icon icon)
     {
-        Point center = FindIcon(pixels, scale, signature);
-        if (center.IsEmpty && signature == Frenzy)
-            center = FindIcon(pixels, scale, ScaledFrenzy);
-        if (center.IsEmpty) return 0;
-        if (center.Y + (int)(41 * scale) >= pixels.Height) return -1;
-        return ReadCount(pixels, center, scale);
+        if (icon == null || icon.Center.IsEmpty) return 0;
+        if (icon.Center.Y + (int)(41 * scale) >= pixels.Height) return -1;
+        return ReadCount(pixels, icon.Center, scale);
     }
 
-    internal static Point FindIcon(BitmapData pixels, double scale, int[,] signature)
+    private sealed class Icon
     {
-        // Scan across the row because collecting or spending a buff changes slot order.
-        int count = signature.GetLength(0);
-        var offsets = new int[count];
-        for (int i = 0; i < count; i++)
-            offsets[i] = (int)Math.Round(signature[i, 0] * scale) * 3 +
-                (int)Math.Round(signature[i, 1] * scale) * pixels.Stride;
+        private readonly int[,] signature;
+        private readonly int[] offsets;
+        private int limit;
+        internal readonly int HighlightX, HighlightY;
+        internal Point Center;
 
-        // Require an average channel error under 24, then keep the closest match.
-        int limit = count * 3 * 24;
-        Point center = Point.Empty;
+        internal Icon(int[,] signature, double scale, int stride)
+        {
+            this.signature = signature;
+            HighlightX = (int)Math.Round(signature[0, 0] * scale);
+            HighlightY = (int)Math.Round(signature[0, 1] * scale);
+            offsets = new int[signature.GetLength(0)];
+            for (int i = 0; i < offsets.Length; i++)
+                offsets[i] = (int)Math.Round(signature[i, 0] * scale) * 3 +
+                    (int)Math.Round(signature[i, 1] * scale) * stride;
+            // Require an average channel error under 24, then keep the closest match.
+            limit = offsets.Length * 3 * 24;
+        }
+
+        internal void Compare(BitmapData pixels, int x, int y)
+        {
+            int start = y * pixels.Stride + x * 3;
+            int error = 0;
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                int p = start + offsets[i];
+                error += Math.Abs(Marshal.ReadByte(pixels.Scan0, p + 2) - signature[i, 2]) +
+                    Math.Abs(Marshal.ReadByte(pixels.Scan0, p + 1) - signature[i, 3]) +
+                    Math.Abs(Marshal.ReadByte(pixels.Scan0, p) - signature[i, 4]);
+                if (error >= limit) return;
+            }
+            limit = error;
+            Center = new Point(x, y);
+        }
+    }
+
+    // Each signature starts on a bright highlight. Collect those pixels once
+    // per row and translate them back to each selected icon's possible centre.
+    // Only one scanline is copied, even on ultrawide displays.
+    private static void FindIcons(BitmapData pixels, double scale, params Icon[] icons)
+    {
         int margin = (int)Math.Ceiling(24 * scale);
+        int first = (int)(40 * scale);
         int firstEnd = (int)(FirstRowBottom * scale), secondStart = (int)(SecondRowTop * scale);
         int last = Math.Min((int)(SecondRowBottom * scale), pixels.Height - margin - 1);
-        for (int y = (int)(40 * scale); y <= last; y++)
+        var row = new byte[pixels.Width * 3];
+        var highlights = new int[pixels.Width];
+        for (int line = first - margin; line <= last + margin; line++)
         {
-            if (y > firstEnd && y < secondStart) continue;
-            int start = y * pixels.Stride + margin * 3;
-            for (int x = margin; x < pixels.Width - margin; x++, start += 3)
+            Marshal.Copy(IntPtr.Add(pixels.Scan0, line * pixels.Stride), row, 0, row.Length);
+            int count = 0;
+            for (int p = 1; p < row.Length; p += 3)
+                if (row[p] >= 145) highlights[count++] = p / 3;
+            if (count == 0) continue;
+            foreach (var icon in icons)
             {
-                // Each signature starts on a bright highlight.
-                if (Marshal.ReadByte(pixels.Scan0, start + offsets[0] + 1) < 145)
-                    continue;
-                int error = 0;
-                for (int i = 0; i < count && error < limit; i++)
+                if (icon == null) continue;
+                int y = line - icon.HighlightY;
+                if (y < first || y > last || (y > firstEnd && y < secondStart)) continue;
+                for (int i = 0; i < count; i++)
                 {
-                    int p = start + offsets[i];
-                    error += Math.Abs(Marshal.ReadByte(pixels.Scan0, p + 2) - signature[i, 2]) +
-                        Math.Abs(Marshal.ReadByte(pixels.Scan0, p + 1) - signature[i, 3]) +
-                        Math.Abs(Marshal.ReadByte(pixels.Scan0, p) - signature[i, 4]);
-                }
-                if (error < limit)
-                {
-                    limit = error;
-                    center = new Point(x, y);
+                    int x = highlights[i] - icon.HighlightX;
+                    if (x >= margin && x < pixels.Width - margin)
+                        icon.Compare(pixels, x, y);
                 }
             }
         }
-        return center;
     }
 
     internal static int Green(BitmapData pixels, int x, int y)

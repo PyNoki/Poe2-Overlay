@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Windows.Forms;
 using System.Xml.Serialization;
 
 // Offline tests only. Optional arguments: screenshot path, Ice count, Lightning count,
@@ -37,6 +39,9 @@ internal static class InfusionTest
             if (args.Length != 0 && args.Length != 3 && args.Length != 4)
                 throw new ArgumentException("Expected screenshot path, Ice, Lightning, [original height] [--fire N] [--frenzy N] [--sand N].");
             TestSettings();
+            TestTrackerSelection();
+            TestTrackerControls();
+            TestElementReading();
             TestTransparency();
             TestRings();
             TestBuffVisibility();
@@ -72,6 +77,8 @@ internal static class InfusionTest
 
     private static void CheckNewDefaults(InfusionSettings settings)
     {
+        Check(!settings.CanTrack && !settings.Enabled, "Live tracking requires a saved or checked master switch.");
+        Check(settings.TrackIce && settings.TrackLightning && settings.TrackFire, "Missing default elements.");
         Check(settings.TrackFrenzy && settings.FrenzyMax == 3, "Frenzy should start enabled with three charges.");
         Check(settings.TrackSand, "The sand timer should start enabled.");
         Check(!settings.TrackRage && settings.RageMax == 30, "Rage should start disabled with a limit of 30.");
@@ -82,6 +89,13 @@ internal static class InfusionTest
     private static void TestSettings()
     {
         var xml = new XmlSerializer(typeof(ShopSettings));
+        using (var input = new StringReader("<ShopSettings><Infusions><Enabled>true</Enabled>" +
+            "<TrackSand>false</TrackSand></Infusions></ShopSettings>"))
+        {
+            var existing = ((ShopSettings)xml.Deserialize(input)).Infusions;
+            Check(existing.CanTrack && existing.TrackIce && existing.TrackLightning && existing.TrackFire &&
+                !existing.TrackSand, "An upgrade must preserve enabled tracking and prior choices.");
+        }
         using (var input = new StringReader("<ShopSettings><Infusions><Scale>115</Scale></Infusions></ShopSettings>"))
         {
             var existing = ((ShopSettings)xml.Deserialize(input)).Infusions;
@@ -95,7 +109,7 @@ internal static class InfusionTest
         {
             var old = (ShopSettings)xml.Deserialize(input);
             CheckNewDefaults(old.Infusions);
-            Check(old.Infusions.Enabled && old.Infusions.IceMax == 4 && old.Infusions.LightningMax == 3 &&
+            Check(!old.Infusions.Enabled && old.Infusions.IceMax == 4 && old.Infusions.LightningMax == 3 &&
                 old.Infusions.FireMax == 3,
                 "Missing defaults in legacy settings.");
             Check(old.Infusions.Transparency == 0 && old.Infusions.OpacityAlpha == 255,
@@ -105,6 +119,7 @@ internal static class InfusionTest
             old.Infusions.Scale = 125;
             old.Infusions.LightningMax = 5;
             old.Infusions.FireMax = 6;
+            old.Infusions.TrackIce = old.Infusions.TrackFire = false;
             old.Infusions.TrackFrenzy = false;
             old.Infusions.TrackSand = false;
             old.Infusions.FrenzyMax = 7;
@@ -121,6 +136,8 @@ internal static class InfusionTest
                 saved.Infusions.Scale == 125 && saved.Infusions.LightningMax == 5, "Settings did not round trip.");
             Check(saved.Infusions.Transparency == 37, "Ring transparency did not round trip.");
             Check(saved.Infusions.FireMax == 6, "Fire stack limit did not round trip.");
+            Check(!saved.Infusions.TrackIce && saved.Infusions.TrackLightning && !saved.Infusions.TrackFire &&
+                !saved.Infusions.CanTrack, "Element selection or master switch did not round trip.");
             Check(!saved.Infusions.TrackFrenzy && saved.Infusions.FrenzyMax == 7, "Frenzy settings did not round trip.");
             Check(!saved.Infusions.TrackSand, "Sand timer setting did not round trip.");
             Check(saved.Infusions.TrackRage && saved.Infusions.RageMax == 48, "Rage settings did not round trip.");
@@ -141,6 +158,138 @@ internal static class InfusionTest
             saved.Infusions.Normalize();
             Check(saved.Infusions.FireMax == 9, "Fire stack limit must be at most nine.");
             Check(saved.Infusions.FrenzyMax == 9 && saved.Infusions.RageMax == 200, "Invalid maximum buff limits.");
+        }
+    }
+
+    private static void TestTrackerSelection()
+    {
+        var client = new Size(1920, 1080);
+        var settings = new InfusionSettings();
+        var captures = new List<Rectangle>();
+        Action read = delegate
+        {
+            captures.Clear();
+            InfusionOverlay.ReadTrackers(client, settings, area => { captures.Add(area); return null; });
+        };
+        read();
+        Check(captures.Count == 0, "The wheel alone must not start HUD reads.");
+        settings.Enabled = true;
+        read();
+        Check(captures.Count == 1 && captures[0] == new Rectangle(Point.Empty, InfusionReader.StripSize(client)),
+            "All buff icons should share one capture.");
+        settings.TrackIce = settings.TrackLightning = settings.TrackFire = settings.TrackFrenzy = settings.TrackSand = false;
+        read();
+        Check(captures.Count == 0 && !new InfusionStacks(1, 1, 1, 1, sandSeconds: 3).HasActiveBuff(settings),
+            "An empty selection should neither scan nor light up any rings.");
+        settings.TrackGlory = true;
+        read();
+        Check(captures.Count == 0, "Glory must wait for calibration.");
+        settings.TrackRage = true;
+        read();
+        Check(captures.Count == 1 && captures[0] == RageReader.Area(client), "Rage alone captured an extra region.");
+        settings.TrackRage = false;
+        settings.GloryReference = Convert.ToBase64String(new byte[108]);
+        read();
+        Check(captures.Count == 1 && captures[0] == GloryReader.Area(client, settings.GlorySlot),
+            "Glory alone should only read its skill slot.");
+        settings.TrackFire = true;
+        read();
+        Check(captures.Count == 2 && captures[0].Size == InfusionReader.StripSize(client, false),
+            "A single element should use the shorter row without Sand.");
+        settings.Transparency = 100;
+        read();
+        Check(captures.Count == 0, "Invisible rings must not scan.");
+        settings.Transparency = 0;
+        settings.Enabled = false;
+        read();
+        Check(captures.Count == 0, "The master switch must stop buff and resource reads.");
+    }
+
+    private static T Find<T>(Control parent, string name) where T : Control
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is T && (child.AccessibleName == name || child.Text == name)) return (T)child;
+            var match = Find<T>(child, name);
+            if (match != null) return match;
+        }
+        return null;
+    }
+
+    private static void TestTrackerControls()
+    {
+        bool save = true;
+        var shop = ShopSettings.CreateDefault();
+        using (var panel = new InfusionPanel(shop, delegate { return save; }))
+        {
+            var master = Find<CheckBox>(panel, "Show buff rings in PoE2");
+            foreach (string name in new[] { "Ice", "Lightning", "Fire" })
+            {
+                var check = Find<CheckBox>(panel, "Track " + name);
+                var limit = Find<NumericUpDown>(panel, name + " stack limit");
+                check.Checked = false;
+                Check(!limit.Enabled && !shop.Infusions.Enabled, "Changing " + name + " started scanning.");
+            }
+            Find<CheckBox>(panel, "Track Frenzy Charges").Checked = false;
+            Find<CheckBox>(panel, "Track Sand timer").Checked = false;
+            master.Checked = true;
+            Check(!shop.Infusions.CanTrack && !Find<Button>(panel, "Cycle stacks").Enabled, "Empty preview still active.");
+            var fire = Find<CheckBox>(panel, "Track Fire");
+            fire.Checked = true;
+            Check(shop.Infusions.CanTrack && shop.Infusions.TrackFire && !shop.Infusions.TrackIce &&
+                !shop.Infusions.TrackLightning, "Fire-only selection did not persist.");
+            Find<Button>(panel, "Reset layout").PerformClick();
+            Check(shop.Infusions.TrackFire && !shop.Infusions.TrackSand && !shop.Infusions.TrackLightning,
+                "Reset layout changed the selection.");
+            save = false;
+            fire.Checked = false;
+            Check(fire.Checked && shop.Infusions.TrackFire, "Failed save should restore the previous selection.");
+        }
+    }
+
+    private static void TestElementReading()
+    {
+        // Approximate coloured highlights and silver single-stack rims. Put one
+        // of the icons on the second row and include padding in the row stride.
+        using (var strip = new Bitmap(267, 224, PixelFormat.Format24bppRgb))
+        {
+            using (var g = Graphics.FromImage(strip))
+            {
+                g.Clear(Color.FromArgb(42, 38, 40));
+                g.FillRectangle(Brushes.AliceBlue, 54, 41, 3, 3);
+                g.FillRectangle(Brushes.White, 39, 56, 3, 3);
+                g.FillRectangle(Brushes.LightGray, 29, 41, 3, 3);
+                g.FillRectangle(Brushes.LightCyan, 49, 47, 3, 3);
+                g.FillRectangle(Brushes.LightBlue, 34, 65, 3, 3);
+                g.FillRectangle(Brushes.LightBlue, 60, 32, 3, 3);
+                g.FillRectangle(Brushes.DarkBlue, 105, 124, 47, 47);
+                g.FillRectangle(Brushes.LightBlue, 119, 154, 3, 3);
+                g.FillRectangle(Brushes.LightBlue, 139, 149, 3, 3);
+                g.FillRectangle(Brushes.RoyalBlue, 124, 133, 3, 3);
+                g.FillRectangle(Brushes.RoyalBlue, 128, 152, 3, 3);
+                g.FillRectangle(Brushes.LightSkyBlue, 108, 154, 3, 3);
+                g.FillRectangle(Brushes.LightSkyBlue, 120, 159, 3, 3);
+                g.FillRectangle(Brushes.MidnightBlue, 109, 124, 28, 5);
+                g.FillRectangle(Brushes.LightYellow, 207, 59, 3, 3);
+                g.FillRectangle(Brushes.LightYellow, 224, 43, 3, 3);
+                g.FillRectangle(Brushes.LightYellow, 204, 41, 3, 3);
+                g.FillRectangle(Brushes.Brown, 193, 55, 3, 3);
+                g.FillRectangle(Brushes.Maroon, 228, 56, 3, 3);
+                g.FillRectangle(Brushes.OrangeRed, 213, 49, 3, 3);
+                g.FillRectangle(Brushes.Brown, 199, 46, 3, 3);
+                g.FillRectangle(Brushes.Brown, 192, 66, 3, 3);
+                g.FillRectangle(Brushes.Brown, 219, 63, 3, 3);
+                foreach (var point in new[] { new Point(40, 51), new Point(128, 145), new Point(214, 51) })
+                    g.DrawLine(Pens.Silver, point.X - 20, point.Y + 28, point.X + 20, point.Y + 28);
+            }
+            var options = new InfusionSettings { Enabled = true, TrackFrenzy = false, TrackSand = false };
+            var all = InfusionReader.Read(strip, 1360, options);
+            Check(all == new InfusionStacks(1, 1, 1), "Element highlights misread. " + all);
+            options.TrackLightning = false;
+            Check(InfusionReader.Read(strip, 1360, options) == new InfusionStacks(1, 0, 1), "Unchecked Lightning read.");
+            options.TrackLightning = true;
+            options.TrackIce = options.TrackFire = false;
+            Check(InfusionReader.Read(strip, 1360, options) == new InfusionStacks(0, 1, 0), "Unchecked Ice or Fire read.");
         }
     }
 

@@ -6,6 +6,9 @@ using System.Drawing.Imaging;
 public sealed class InfusionSettings
 {
     public bool Enabled { get; set; }
+    public bool TrackIce { get; set; }
+    public bool TrackLightning { get; set; }
+    public bool TrackFire { get; set; }
     public bool TrackFrenzy { get; set; }
     public bool TrackSand { get; set; }
     public bool Split { get; set; }
@@ -29,9 +32,26 @@ public sealed class InfusionSettings
         get { return (byte)(((100 - Transparency) * 255 + 50) / 100); }
     }
 
+    internal bool ReadBuffRow
+    {
+        get { return TrackIce || TrackLightning || TrackFire || TrackFrenzy || TrackSand; }
+    }
+
+    internal bool ReadGlory
+    {
+        get { return TrackGlory && !String.IsNullOrWhiteSpace(GloryReference); }
+    }
+
+    internal bool CanTrack
+    {
+        get { return Enabled && OpacityAlpha > 0 && (ReadBuffRow || TrackRage || ReadGlory); }
+    }
+
     public InfusionSettings()
     {
-        Enabled = true;
+        // Only a saved or explicitly checked master switch starts live reads.
+        // Existing profiles tracked all three elements before these checkboxes.
+        TrackIce = TrackLightning = TrackFire = true;
         TrackFrenzy = true;
         TrackSand = true;
         IceMax = 4;
@@ -136,11 +156,14 @@ internal static class InfusionRings
         if (settings.TrackFrenzy)
             DrawRing(g, Element.Frenzy, stacks.Frenzy, settings.FrenzyMax, settings.Split,
                 settings.Split ? Middle : Outside, spacing, settings.HideEmpty);
-        DrawRing(g, Element.Ice, stacks.Ice, settings.IceMax, settings.Split, Outer, spacing, settings.HideEmpty);
-        DrawRing(g, Element.Lightning, stacks.Lightning, settings.LightningMax, false,
-            settings.Split ? Outer : Middle, spacing, settings.HideEmpty);
-        DrawRing(g, Element.Fire, stacks.Fire, settings.FireMax, false,
-            settings.Split ? Middle : Inner, spacing, settings.HideEmpty);
+        if (settings.TrackIce)
+            DrawRing(g, Element.Ice, stacks.Ice, settings.IceMax, settings.Split, Outer, spacing, settings.HideEmpty);
+        if (settings.TrackLightning)
+            DrawRing(g, Element.Lightning, stacks.Lightning, settings.LightningMax, false,
+                settings.Split ? Outer : Middle, spacing, settings.HideEmpty);
+        if (settings.TrackFire)
+            DrawRing(g, Element.Fire, stacks.Fire, settings.FireMax, false,
+                settings.Split ? Middle : Inner, spacing, settings.HideEmpty);
         if (settings.TrackRage && stacks.Rage >= 0 && (stacks.Rage > 0 || !settings.HideEmpty))
             DrawMeter(g, spacing + 73, -75, "RAGE " + stacks.Rage, Color.FromArgb(255, 112, 93),
                 (float)stacks.Rage / settings.RageMax);
