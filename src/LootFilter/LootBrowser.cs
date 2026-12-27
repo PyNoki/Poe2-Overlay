@@ -19,8 +19,8 @@ internal sealed class LootBrowser : Panel
     private readonly Button paste = LootTheme.Button("Paste item");
     private readonly Button clear = LootTheme.Button("×");
     private readonly Button[] tabs = { LootTheme.Button("All"), LootTheme.Button("Currency"),
-        LootTheme.Button("Gear"), LootTheme.Button("My rules"), LootTheme.Button("On screen") };
-    private const int ScreenTab = 4;
+        LootTheme.Button("Gear"), LootTheme.Button("Uniques"), LootTheme.Button("My rules"), LootTheme.Button("On screen") };
+    private const int GearTab = 2, UniqueTab = 3, RulesTab = 4, ScreenTab = 5;
     // One row per base, with the scanned variant kept only for this snapshot.
     private readonly Dictionary<string, LootVariant> seen = new Dictionary<string, LootVariant>(StringComparer.OrdinalIgnoreCase);
     private readonly ComboBox group = LootTheme.Picker();
@@ -62,12 +62,14 @@ internal sealed class LootBrowser : Panel
         tips.SetToolTip(all, "Select all matching items (Ctrl+A). Use Ctrl or Shift to select several rows.");
         tips.SetToolTip(inherit, "Remove the selected overrides and use the underlying filter.");
         tips.SetToolTip(visible, "Always show matching drops with your chosen style.");
-        tips.SetToolTip(hidden, "Hide matching drops. Protect uniques keeps unique gear with your base filter.");
+        tips.SetToolTip(hidden, "Hide matching drops. A rule on the Uniques tab takes priority over gear rules.");
+        tabs[UniqueTab].Name = "LootUniques";
+        tips.SetToolTip(tabs[UniqueTab], "Style only the unique versions of selected gear. Each base has its own rule.");
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
             Controls.Add(tabs[i]);
-            tabs[i].Click += delegate { SwitchTo(index, index == 3 || index == ScreenTab ? "" : null); };
+            tabs[i].Click += delegate { ChangeTab(index); };
         }
         tabs[ScreenTab].Visible = false;
         tips.SetToolTip(tabs[ScreenTab], "Items from your last screen pick. Pick loot again to refresh.");
@@ -136,16 +138,18 @@ internal sealed class LootBrowser : Panel
         hint.Location = new Point(Px(8), search.Top);
         paste.SetBounds(right - Px(96), pad, Px(96), Px(34));
         int x = pad;
-        int[] widths = Width < Px(470) ? new[] { 34, 68, 44, 66, 78 } : new[] { 40, 76, 50, 76, 87 };
+        int[] widths = Width < Px(520) ? new[] { 34, 68, 44, 62, 66, 78 } : new[] { 40, 76, 50, 70, 76, 87 };
         for (int i = 0; i < tabs.Length; i++)
         {
             if (i == ScreenTab && seen.Count == 0) continue;
             tabs[i].SetBounds(x, Px(55), Px(widths[i]), Px(29));
             x += Px(widths[i] + 3);
         }
-        group.SetBounds(x + gap, Px(58), right - x - gap, group.PreferredHeight);
+        bool wrap = tab != 1 && tab != ScreenTab && right - x - gap < Px(105);
+        int top = Px(wrap ? 128 : 95);
+        group.SetBounds(wrap ? pad : x + gap, Px(wrap ? 92 : 58), right - (wrap ? pad : x + gap), group.PreferredHeight);
         group.DropDownWidth = Math.Max(group.Width, Px(195));
-        list.SetBounds(pad, Px(95), Width - 2 * pad, footer - Px(105));
+        list.SetBounds(pad, top, Width - 2 * pad, footer - top - Px(10));
         empty.Bounds = list.Bounds;
         inherit.SetBounds(right - Px(80), footer, Px(80), Px(33));
         hidden.SetBounds(inherit.Left - Px(63) - gap, footer, Px(63), Px(33));
@@ -157,7 +161,10 @@ internal sealed class LootBrowser : Panel
     internal void Populate(LootProfile current, FilterEntry[] available, bool keep)
     {
         profile = current;
-        var valid = new HashSet<string>(available.Select(e => e.Key), StringComparer.OrdinalIgnoreCase);
+        // Unique rows belong to the editor only. The on-screen reader still
+        // has exactly one candidate per base, even with two independent rules.
+        var choices = available.Concat(available.Where(e => e.Gear).Select(e => e.UniqueVersion())).ToArray();
+        var valid = new HashSet<string>(choices.Select(e => e.Key), StringComparer.OrdinalIgnoreCase);
         foreach (string key in seen.Keys.Where(k => !valid.Contains(k)).ToArray()) seen.Remove(key);
         tabs[ScreenTab].Visible = seen.Count != 0;
         if (tab == ScreenTab && seen.Count == 0) tab = 0;
@@ -165,15 +172,21 @@ internal sealed class LootBrowser : Panel
         var missing = current.Rules.Keys.Where(k => !valid.Contains(k)).Select(k => new FilterEntry {
             Key = k, Name = k, Category = Missing
         }).ToArray();
-        entries = missing.Concat(available).ToArray();
-        if (missing.Length != 0) SwitchTo(3, "", missing[0].Key);
+        entries = missing.Concat(choices).ToArray();
+        if (missing.Length != 0) SwitchTo(RulesTab, "", missing[0].Key);
         else if (keep) SwitchTo(tab, search.Text, null, true);
-        else SwitchTo(0, "", current.Rules.Count == 0 ? "Divine Orb" : current.Rules.Keys.First());
+        else
+        {
+            string key = current.Rules.Count == 0 ? "Divine Orb" : current.Rules.Keys.First();
+            SwitchTo(key.StartsWith(FilterEntry.UniquePrefix, StringComparison.OrdinalIgnoreCase) ? UniqueTab : 0, "", key);
+        }
     }
 
     internal void Locate(string name)
     {
-        SwitchTo(0, name, null);
+        var unique = entries.FirstOrDefault(e => e.UniqueOnly && e.Name == name && e.Category != Missing);
+        if (unique == null) SwitchTo(0, name);
+        else SwitchTo(UniqueTab, unique.BaseName, unique.Key);
         if (list.Items.Count != 0) list.Focus();
     }
 
@@ -196,7 +209,22 @@ internal sealed class LootBrowser : Panel
         UpdateHint();
     }
 
-    private void SwitchTo(int mode, string query = null, string key = null, bool preserve = false)
+    private void ChangeTab(int mode)
+    {
+        // Follow a scan or selection across rarity scopes, including Ctrl-click
+        // groups. Clear a variant prefix that would exclude the other scope.
+        var selected = Selection;
+        bool project = selected.Length > 0 && (mode == UniqueTab && selected.All(e => e.Gear) ||
+            mode == GearTab && selected.All(e => e.UniqueOnly && e.Category != Missing));
+        string query = mode == RulesTab || mode == ScreenTab ? "" : search.Text;
+        if (project && (tab == ScreenTab || !selected.All(e =>
+            e.BaseName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0))) query = "";
+        if (mode == UniqueTab && tab != UniqueTab && !project) query = "";
+        SwitchTo(mode, query, null, false, project ? selected.Select(e =>
+            mode == UniqueTab ? e.UniqueKey : "Gear:" + e.BaseName).ToArray() : null);
+    }
+
+    private void SwitchTo(int mode, string query = null, string key = null, bool preserve = false, string[] projected = null)
     {
         string old = preserve ? group.SelectedItem as string : null;
         syncing = true;
@@ -207,24 +235,27 @@ internal sealed class LootBrowser : Panel
             for (int i = 0; i < tabs.Length; i++)
             {
                 tabs[i].BackColor = i == mode ? Color.FromArgb(77, 56, 104) : LootTheme.Panel;
-                tabs[i].ForeColor = i == mode ? LootTheme.Text : LootTheme.Muted;
+                tabs[i].ForeColor = i == UniqueTab ? LootTheme.Gold : i == mode ? LootTheme.Text : LootTheme.Muted;
             }
-            var names = entries.Where(e => mode != 2 || e.Gear)
-                .Select(e => mode == 2 ? LootGear.Family(e) : e.Category).Distinct().OrderBy(n => n);
+            bool families = mode == GearTab || mode == UniqueTab;
+            var names = entries.Where(e => !families || e.Gear)
+                .Select(e => families ? LootGear.Family(e) : e.Category).Distinct().OrderBy(n => n);
             group.Items.Clear();
-            group.Items.Add(mode == 2 ? "All gear" : "All categories");
+            group.Items.Add(families ? "All gear" : "All categories");
             foreach (string name in names) group.Items.Add(name);
             group.SelectedIndex = old != null && group.Items.Contains(old) ? group.Items.IndexOf(old) : 0;
             group.Visible = mode != 1 && mode != ScreenTab;
         }
         finally { syncing = false; }
+        Arrange();
         UpdateHint();
-        Rebuild(key, preserve);
+        Rebuild(key, preserve, projected);
     }
 
     private void UpdateHint()
     {
-        hint.Text = tab == ScreenTab ? "Find a drop from this scan…" : "Find an item, base or category…";
+        hint.Text = tab == ScreenTab ? "Find a drop from this scan…" :
+            tab == UniqueTab ? "Find a unique by base, e.g. Heavy Belt…" : "Find an item, base or category…";
         clear.Visible = search.TextLength != 0;
         hint.Visible = search.TextLength == 0 && !search.Focused;
         if (hint.Visible) hint.BringToFront();
@@ -236,23 +267,33 @@ internal sealed class LootBrowser : Panel
         if (!syncing) Rebuild();
     }
 
-    private void Rebuild(string key = null, bool preserve = false)
+    private void Rebuild(string key = null, bool preserve = false, string[] projected = null)
     {
         var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (preserve) foreach (var e in Selection) selected.Add(e.Key);
         if (key != null) selected.Add(key);
+        if (projected != null) selected.UnionWith(projected);
         string category = group.SelectedIndex > 0 ? (string)group.SelectedItem : null;
         string query = search.Text.Trim();
         string[] tokens = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-        var matches = entries.Where(e => (tab != 1 || e.Category == "Currency") && (tab != 2 || e.Gear)
-            && (tab != 3 || profile.Rules.ContainsKey(e.Key))
+        // Select all in the default list must never opt unique gear into an
+        // ordinary bulk edit. Ask for unique rows by tab, category or name.
+        bool uniqueSearch = tab == 0 && (category == "Uniques" ||
+            tokens.Any(t => t.Equals("unique", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("uniques", StringComparison.OrdinalIgnoreCase)));
+        var matches = entries.Where(e => (tab != 1 || e.Category == "Currency") && (tab != GearTab || e.Gear)
+            && (tab != 0 || e.UniqueOnly == uniqueSearch)
+            && (tab != UniqueTab || e.UniqueOnly && e.Category != Missing)
+            && (tab != RulesTab || profile.Rules.ContainsKey(e.Key))
             && (tab != ScreenTab || seen.ContainsKey(e.Key) && e.Category != Missing)
-            && (category == null || (tab == 2 ? LootGear.Family(e) : e.Category) == category))
+            && (category == null || (tab == GearTab || tab == UniqueTab ? LootGear.Family(e) : e.Category) == category))
             .Select(e => tab == ScreenTab && seen[e.Key] != LootVariant.Unknown ? e.WithVariant(seen[e.Key]) : e)
             .Where(e => tokens.All(t => e.DropName.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (e.UniqueOnly && t.Equals("uniques", StringComparison.OrdinalIgnoreCase)) ||
                 (e.Variant != LootVariant.Unknown && e.Variant.ToString().IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) ||
                 LootGear.Family(e).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0))
-            .OrderBy(e => e.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 :
+            .OrderBy(e => e.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ||
+                e.BaseName.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 :
                 e.Category == Missing ? 1 : e.Category == "Currency" ? 2 : 3).ToArray();
         int top = list.TopIndex;
         syncing = true;
@@ -268,7 +309,7 @@ internal sealed class LootBrowser : Panel
                 Math.Max(0, list.SelectedIndex - 3);
         }
         finally { list.EndUpdate(); syncing = false; }
-        empty.Text = tab == 3 && profile.Rules.Count == 0 ? "No overrides yet. Choose an item and select Show or Hide." :
+        empty.Text = tab == RulesTab && profile.Rules.Count == 0 ? "No overrides yet. Choose an item and select Show or Hide." :
             "No matches. Clear your search or change the category.";
         empty.Visible = matches.Length == 0;
         list.Visible = matches.Length > 0;
@@ -289,7 +330,7 @@ internal sealed class LootBrowser : Panel
 
     internal void RefreshRows(bool removed)
     {
-        if (removed && (tab == 3 || entries.Any(e => e.Category == Missing)))
+        if (removed && (tab == RulesTab || entries.Any(e => e.Category == Missing)))
         {
             entries = entries.Where(e => e.Category != Missing || profile.Rules.ContainsKey(e.Key)).ToArray();
             Rebuild(null, true);
@@ -331,7 +372,7 @@ internal sealed class LootBrowser : Panel
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         TextRenderer.DrawText(e.Graphics, item.DropName, semibold, new Rectangle(left, box.Top, type - left - Px(8), box.Height),
-            LootTheme.Text, flags);
+            item.UniqueOnly ? LootTheme.Gold : LootTheme.Text, flags);
         string detail = LootGear.Family(item);
         if (rule != null && rule.MinStack > 1)
             detail = (rule.BelowStack ? "Stack < " : "Stack ≥ ") + rule.MinStack.ToString("N0");

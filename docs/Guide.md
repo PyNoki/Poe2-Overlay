@@ -61,9 +61,18 @@ All three variants start checked, including on older rules. They share the same 
 
 To show only Exceptional or Tier 5 drops at item level 82 or higher, choose **Show**, select only **Exceptional**, keep all three rarities checked with **All tiers**, and set **Default ilvl** to **82**. Set **OR show** to **T5+** and choose **Min ilvl** beside it. A plain T5 and an untiered Exceptional both qualify at level 82. Both stay hidden at 81.
 
+### Style unique drops
+
+1. Choose **Uniques** and search for a base such as **Heavy Belt**. You can also select gear first and switch to **Uniques** to keep your selection. Pasting a copied unique with a recognized gear base opens its unique row.
+2. Select **Unique Heavy Belt**. To use the same style on another base, search for **Belt** and Ctrl-click **Unique Utility Belt** as well.
+3. Choose a preset to show the selected uniques. Choose **Browse all… → My presets** for a linked style. Editing the saved preset updates its linked items together.
+4. Choose **Apply** or **Apply & reload**. Check **My rules** to see the ordinary and unique rules separately.
+
+Each unique rule matches every unique with that exact base, including unidentified drops. Gear level, tier and variant limits do not affect it. **Hide** on the **Uniques** tab explicitly hides matching uniques. **Use base** on that row removes only the unique override and restores the gear protection setting below.
+
 ### Protect unique drops
 
-**Protect uniques** is checked by default for each base. For example, choose **Sacred Focus** and click **Hide**. Unique Sacred Focus drops keep the visibility, styling and sounds from your base filter. If your base filter already hides one, this setting leaves it hidden.
+**Protect uniques** is checked by default for each base. It applies when there is no separate unique rule. For example, choose **Sacred Focus** and click **Hide**. Unique Sacred Focus drops keep the visibility, styling and sounds from your base filter. If your base filter already hides one, this setting leaves it hidden.
 
 Uncheck **Protect uniques** on Sacred Focus to let **Hide** include matching uniques on that base. The unique rule follows the selected variants, default item level and any shared tier cutoff. Individual Normal, Magic and Rare thresholds do not apply to uniques. **Show** and **OR show** always leave uniques to the base filter. A mixed checkbox means the selected bases have different protection settings. Bulk Hide preserves those settings until you change the checkbox.
 

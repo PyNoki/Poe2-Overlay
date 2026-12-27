@@ -605,6 +605,90 @@ internal static class LootEditorTest
         }
     }
 
+    private static void UniqueEdits(FilterStore store)
+    {
+        var work = new Rectangle(-16000, -15000, 1280, 720);
+        var library = new LootLibrary(store);
+        var preset = LootPreset.Capture("Belt alert", new LootStyle { Sound = 6, Beam = "Red", Icon = "Star" }, true);
+        library.Save(library.Load().WithPreset(null, preset));
+        using (var form = new LootEditor(store))
+        {
+            form.Open(work, true, false);
+            var browser = Children(form).OfType<LootBrowser>().Single();
+            var list = (ListBox)form.Controls.Find("LootItems", true).Single();
+            var search = (TextBox)form.Controls.Find("FindLoot", true).Single();
+            var protect = Children(form).OfType<CheckBox>().Single(c => c.AccessibleName == "Protect uniques");
+            var heavy = form.Catalog.Single(e => e.Key == "Gear:Heavy Belt");
+            var utility = form.Catalog.Single(e => e.Key == "Gear:Utility Belt");
+            Action<string> click = text => ButtonNamed(form, text).PerformClick();
+            form.ShowPicked(heavy, new[] { heavy, utility });
+            click("Select all");
+            click("Hide");
+            form.ShowPicked(heavy, new[] { heavy, utility });
+            var uniques = (Button)form.Controls.Find("LootUniques", true).Single();
+            Check(uniques.Visible && uniques.Text == "Uniques", "unique rules accessible after a screen pick");
+            uniques.PerformClick();
+            var selected = browser.Selection.Single();
+            Check(selected.Key == "Unique:Heavy Belt" && selected.Name == "Unique Heavy Belt" &&
+                selected.Category == "Uniques" && !selected.Gear && !protect.Visible &&
+                !Children(form).OfType<ComboBox>().Single(c => c.AccessibleName == "Gear tier rule").Visible,
+                "switching to a unique keeps the selected base without ordinary gear conditions");
+            search.Text = "Belt";
+            list.ClearSelected();
+            for (int i = 0; i < list.Items.Count; i++)
+            {
+                string key = ((FilterEntry)list.Items[i]).Key;
+                if (key == "Unique:Heavy Belt" || key == "Unique:Utility Belt") list.SetSelected(i, true);
+            }
+            Check(browser.Selection.Length == 2, "both unique belt bases are searchable");
+            Dialog(form, "Browse all…", d => ButtonNamed(d, preset.Name).PerformClick());
+            click("Apply");
+            var rules = library.Load().Profiles.Single().Rules;
+            string output = File.ReadAllText(store.Output);
+            Check(rules.Count == 4, "two regular and two unique overrides");
+            foreach (var belt in new[] { heavy, utility })
+            {
+                var regular = rules[belt.Key];
+                var unique = rules["Unique:" + belt.Name];
+                Check(regular.Hidden && regular.ProtectUniques && regular.PresetId == "" &&
+                    !unique.Hidden && unique.PresetId == preset.Id && unique.Sound == 6 && unique.Icon == "Star" &&
+                    LootGearMatchTest.First(output, belt.Name, "Unique", 1, null) == "Show" &&
+                    LootGearMatchTest.First(output, belt.Name, "Rare", 82, 5) == "Hide",
+                    "a linked unique preset preserves the ordinary hide on " + belt.Name);
+            }
+            click("Gear");
+            search.Text = "Heavy Belt";
+            Check(browser.Selection.Single().Key == heavy.Key && protect.Visible && protect.Checked,
+                "return to the ordinary gear rule");
+            click("My rules");
+            search.Text = "Unique Heavy Belt";
+            Check(list.Items.Count == 1 && browser.Selection.Single().Key == "Unique:Heavy Belt",
+                "find a unique override independently in My rules");
+            click("Use base");
+            Check(form.SaveDraft() && list.Items.Count == 0, "remove just the unique override");
+            rules = library.Load().Profiles.Single().Rules;
+            Check(rules.Count == 3 && rules[heavy.Key].Hidden && rules["Unique:Utility Belt"].PresetId == preset.Id,
+                "resetting one unique preserves the ordinary rule and the other belt");
+            click("Undo");
+            Check(form.SaveDraft() && library.Load().Profiles.Single().Rules["Unique:Heavy Belt"].PresetId == preset.Id,
+                "undo restores the unique preset link");
+            click("All");
+            search.Text = "Heavy Belt";
+            Check(list.Items.Count == 1 && browser.Selection.Single().Key == heavy.Key,
+                "ordinary bulk searches exclude unique rows");
+            search.Text = "unique heavy belt";
+            Check(browser.Selection.Single().Key == heavy.UniqueKey, "explicit unique search in All");
+            browser.Locate("Unique Utility Belt");
+            Check(browser.Selection.Single().Key == utility.UniqueKey && !protect.Visible, "paste opens the unique version");
+            click("Hide");
+            click("Apply");
+            string hidden = File.ReadAllText(store.Output);
+            Check(LootGearMatchTest.First(hidden, utility.Name, "Unique", 85, 0) == "Hide" &&
+                LootGearMatchTest.First(hidden, heavy.Name, "Unique", 85, 0) == "Show",
+                "hiding one unique does not affect a second linked base");
+        }
+    }
+
     private static void RepeatReloads(FilterStore store)
     {
         File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"),
@@ -711,6 +795,8 @@ internal static class LootEditorTest
     {
         var items = FilterCatalog.Editor(null);
         Check(LootGear.PastedName("Rarity: Magic\nFine Heavy Belt of Thorns\n--------\nItem Level: 83", items) == "Heavy Belt" &&
+            LootGear.PastedName("Rarity: Unique\nExample\nHeavy Belt\n--------\nItem Level: 83", items) == "Unique Heavy Belt" &&
+            LootGear.PastedName("Rarity: Unique\nUtility Belt\n--------\nUnidentified", items) == "Unique Utility Belt" &&
             LootGear.PastedName("Rarity: Currency\nDivine Orb\n--------\nStack Size: 2/10", items) == "Divine Orb" &&
             LootGear.PastedName("Rarity: Gem\nUncut Skill Gem\n--------\nLevel: 18", items) == "Uncut Skill Gem (Level 18)" &&
             LootGear.PastedName("ordinary text", items) == null, "manual item lookup");
@@ -723,6 +809,8 @@ internal static class LootEditorTest
         Directory.CreateDirectory(gallery);
         string variants = Path.Combine(temp, "variants");
         Directory.CreateDirectory(variants);
+        string uniques = Path.Combine(temp, "uniques");
+        Directory.CreateDirectory(uniques);
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
@@ -734,10 +822,11 @@ internal static class LootEditorTest
             Gallery(new FilterStore(gallery, Path.Combine(gallery, "draft.json")));
             LinkedPresets(new FilterStore(gallery, Path.Combine(gallery, "linked.json")));
             VariantEdits(new FilterStore(variants, Path.Combine(variants, "draft.json")));
+            UniqueEdits(new FilterStore(uniques, Path.Combine(uniques, "draft.json")));
         }
         finally
         {
-            foreach (string folder in new[] { repeat, rarity, gallery, variants, temp })
+            foreach (string folder in new[] { repeat, rarity, gallery, variants, uniques, temp })
             {
                 foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
                 Directory.Delete(folder);

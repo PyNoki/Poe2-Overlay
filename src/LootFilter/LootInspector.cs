@@ -15,6 +15,7 @@ internal sealed class LootInspector : UserControl
     internal event Action BrowseRequested, SavePresetRequested;
     internal event Action<string> EditPresetRequested;
     internal Func<string, string> PresetName;
+    internal LootRule OtherRarityRule;
 
     private readonly string root;
     private readonly Panel page = new Panel { Dock = DockStyle.Top };
@@ -196,7 +197,7 @@ internal sealed class LootInspector : UserControl
         foreach (Control control in new Control[] { exceptionLabel, exceptionTier })
             tips.SetToolTip(control, "Show this tier and higher for non-uniques, even for unchecked variants and rarities. " +
                 "Use the adjacent menu to choose how minimum item levels apply.");
-        tips.SetToolTip(protectUniques, "Checked by default. Leave uniques to the base filter. Uncheck to include them when you choose Hide.");
+        tips.SetToolTip(protectUniques, "Leave uniques to the base filter, or uncheck to include them in Hide. A separate rule on the Uniques tab always takes priority.");
         protectUniques.CheckStateChanged += delegate {
             if (syncing || item == null || !item.Gear) return;
             bool protect = protectUniques.Checked;
@@ -493,7 +494,7 @@ internal sealed class LootInspector : UserControl
                 current.CopyTo(sample, false);
             }
             preview.UpdateSample(item, sample, rule == null, count, baseSample, styleOnly ?
-                (includeEffects ? "Preset preview" : "Label only  ·  Items keep their effects and sounds") : null);
+                (includeEffects ? "Preset preview" : "Label only  ·  Items keep their effects and sounds") : null, OtherRarityRule);
             tips.SetToolTip(preview, preview.AccessibleName);
             foreach (Control control in page.Controls)
                 if (control != preview) control.Visible = item != null;
@@ -787,7 +788,8 @@ internal sealed class LootInspector : UserControl
             AccessibleRole = AccessibleRole.Graphic;
         }
 
-        internal void UpdateSample(FilterEntry item, LootRule rule, bool inherited, int count, bool baseSample, string presetStatus)
+        internal void UpdateSample(FilterEntry item, LootRule rule, bool inherited, int count, bool baseSample,
+            string presetStatus, LootRule otherRarity)
         {
             style = item == null ? null : rule;
             compact = item != null && item.Gear;
@@ -796,6 +798,11 @@ internal sealed class LootInspector : UserControl
                 (item.Stackable && quantity > 1 ? quantity.ToString("N0") + "× " : "") + item.DropName;
             status = presetStatus ?? (baseSample ? "Base style sample" : inherited ? "Inherited  ·  sample style" :
                 rule.Hidden ? "Hidden  ·  style preview" : "Shown");
+            if (item != null && item.UniqueOnly)
+            {
+                bool gearHide = otherRarity != null && otherRarity.Hidden && !otherRarity.ProtectUniques;
+                status = "Unique only  ·  " + (inherited && gearHide ? "Subject to gear Hide" : status);
+            }
             if (item != null && item.Gear && !inherited && !baseSample)
             {
                 int tier = rule.CommonTier();
@@ -858,9 +865,11 @@ internal sealed class LootInspector : UserControl
                         status += rule.Hidden ? "  ·  Pick uses base" : "  ·  Pick excluded";
                 }
                 if (sharedMinimum) status = level + "+  ·  " + status;
-                if (rule.Hidden && !rule.ProtectUniques && count == 1)
+                if (otherRarity == null && rule.Hidden && !rule.ProtectUniques && count == 1)
                     status = "Uniques included  ·  " + status;
             }
+            if (item != null && item.Gear && otherRarity != null)
+                status = (otherRarity.Hidden ? "Unique hidden" : "Unique shown") + " separately  ·  " + status;
             selection = count > 1 ? count.ToString("N0") + " selected" : "";
             indicator = inherited || baseSample ? LootTheme.Accent : rule.Hidden ? LootTheme.Gold : LootTheme.Mint;
             AccessibleName = style == null ? name : name + ", " + status;

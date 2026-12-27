@@ -30,7 +30,8 @@ internal static class LootGear
     internal static string Family(FilterEntry entry)
     {
         string family;
-        return !entry.Gear ? entry.Category : Types.TryGetValue(entry.Name, out family) ? family : "Other gear";
+        return !entry.Gear && !entry.UniqueOnly ? entry.Category :
+            Types.TryGetValue(entry.BaseName, out family) ? family : "Other gear";
     }
 
     internal static string VariantSummary(LootVariant variants)
@@ -70,6 +71,12 @@ internal static class LootGear
         if (!Poe2ClipboardItem.TryParse(text, out item)) return null;
         if (item.IsUncutGem && item.GemLevel.HasValue)
             return item.BaseType + " (Level " + item.GemLevel.Value + ")";
+        if (item.IsUnique)
+        {
+            var gear = items.FirstOrDefault(e => e.Gear &&
+                e.Name.Equals(item.BaseType, StringComparison.OrdinalIgnoreCase));
+            if (gear != null) return gear.UniqueVersion().Name;
+        }
         // Magic items may have a prefix, suffix or both around the actual base.
         if (item.Rarity.Equals("Magic", StringComparison.OrdinalIgnoreCase))
         {

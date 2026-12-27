@@ -18,7 +18,7 @@ To edit a visible drop, choose **[Pick loot](docs/Guide.md#pick-loot-from-the-sc
 
 Use **Variants** under the preview to choose **Plain**, **Superior** or **Exceptional** gear in any combination. They share one style per base. For example, pick **Superior Knight Armour**, choose **Show** and uncheck **Plain** to keep Superior and Exceptional drops. [How quality and sockets work](docs/Guide.md#choose-gear-variants).
 
-**Protect uniques** is on by default. Hiding **Sacred Focus** leaves its unique drops with your base filter. Turn protection off for that base to include matching uniques in **Hide**.
+**Protect uniques** is on by default. To give unique drops their own look or sound, choose a base under **Gear** or **Pick loot**, switch to **[Uniques](docs/Guide.md#style-unique-drops)** and apply a preset. Unique rules take priority over the gear rule for that base.
 
 Choose **Browse all…** for 20 label colors and 8 full styles. Use **+ Save preset** to keep a custom look across your profiles. [Manage your presets](docs/Guide.md#save-and-reuse-loot-presets) under **Browse all… → My presets**.
 

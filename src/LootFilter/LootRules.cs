@@ -176,6 +176,8 @@ internal static class LootRules
     internal static void Validate(string key, LootRule rule)
     {
         if (!ValidStyle(rule) || String.IsNullOrWhiteSpace(key) || key.Any(Char.IsControl) ||
+            (key.StartsWith(FilterEntry.UniquePrefix, StringComparison.OrdinalIgnoreCase) &&
+                (rule.MinLevel != 1 || rule.MinStack != 1 || rule.Rarity != "Any")) ||
             rule.Variants == LootVariant.Unknown || (rule.Variants & ~LootVariant.All) != 0 ||
             (rule.TierRequiresLevel && rule.QuietBelowLevel) ||
             ((rule.Variants != LootVariant.All || !rule.ProtectUniques || rule.QuietBelowLevel || rule.TierRequiresLevel) &&
@@ -203,7 +205,7 @@ internal static class LootRules
         return (rgb >> 16) + " " + ((rgb >> 8) & 255) + " " + (rgb & 255) + " 255";
     }
 
-    private static void WriteRule(StringBuilder text, FilterEntry entry, LootRule rule)
+    private static void WriteRule(StringBuilder text, FilterEntry entry, LootRule rule, bool hasUniqueRule = false)
     {
         Validate(entry.Key, rule);
         if (!entry.Stackable && rule.MinStack != 1 ||
@@ -212,9 +214,9 @@ internal static class LootRules
                 rule.Variants != LootVariant.All || !rule.ProtectUniques || rule.TierRequiresLevel))
             throw new IOException("The conditions do not apply to " + entry.Name + ".");
 
-        // A unique can only be hidden by an explicit Hide with protection
-        // switched off. Show's implicit rejection blocks always stop at Rare.
-        if (rule.Hidden && !rule.ProtectUniques)
+        // A separate unique rule owns that rarity until removed. Keep the
+        // original protection choice intact for when the player removes it.
+        if (!hasUniqueRule && rule.Hidden && !rule.ProtectUniques)
         {
             var unique = rule.Copy();
             unique.Rarity = "Unique";
@@ -414,8 +416,15 @@ internal static class LootRules
         foreach (var entry in entries)
         {
             LootRule rule;
+            bool hasUniqueRule = false;
+            if (entry.Gear && rules.TryGetValue(entry.UniqueKey, out rule))
+            {
+                WriteRule(text, entry.UniqueVersion(), rule);
+                hasUniqueRule = true;
+                matched++;
+            }
             if (!rules.TryGetValue(entry.Key, out rule)) continue;
-            WriteRule(text, entry, rule);
+            WriteRule(text, entry, rule, hasUniqueRule);
             matched++;
         }
         if (matched != rules.Count)

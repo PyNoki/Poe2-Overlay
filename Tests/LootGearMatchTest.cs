@@ -151,6 +151,7 @@ internal static class LootGearMatchTest
         RarityLevels(entries);
         Variants(entries);
         UniqueFocus(entries);
+        UniqueBelts(entries);
         Console.WriteLine("PASS  Gear variants, levels and tiers by rarity, OR exceptions, unique exclusion and existing rules.");
     }
 
@@ -296,6 +297,71 @@ internal static class LootGearMatchTest
         if (First(text, name, "Unique", 79, 0) != "Base" ||
             First(text, name, "Unique", 80, 0, 22) != "Base" || First(text, name, "Unique", 80, 0) != "Base")
             throw new InvalidOperationException("A Show exclusion must never hide uniques.");
+    }
+
+    private static void UniqueBelts(FilterEntry[] entries)
+    {
+        var heavy = entries.Single(e => e.Key == "Gear:Heavy Belt");
+        var utility = entries.Single(e => e.Key == "Gear:Utility Belt");
+        var item = heavy.WithVariant(LootVariant.Superior).UniqueVersion();
+        if (!item.UniqueOnly || item.Gear || item.Stackable || item.Key != "Unique:Heavy Belt" ||
+            item.BaseName != heavy.Name || item.DropName != "Unique Heavy Belt" ||
+            item.Conditions != "BaseType == \"Heavy Belt\"\nRarity Unique" || heavy.UniqueOnly)
+            throw new InvalidOperationException("Unique gear must keep the exact base without any variant restrictions.");
+
+        var book = new LootBook();
+        var rules = book.Profiles[0].Rules;
+        var preset = LootPreset.Capture("Unique belts", new LootStyle { Sound = 6, Volume = 210 }, true);
+        book.Presets.Add(preset);
+        LootPreset.Validate(book.Presets);
+        foreach (var belt in new[] { heavy, utility })
+        {
+            rules[belt.UniqueKey] = new LootRule();
+            preset.ApplyTo(rules[belt.UniqueKey]);
+        }
+        // Exercise both protection settings and an independent unique-only rule.
+        rules[heavy.Key] = new LootRule { Hidden = true, ProtectUniques = false };
+        string text = LootRules.Generate(entries, rules, "Hide\n").Replace("\r", "");
+        if (Regex.Matches(text, "Rarity Unique\n").Count != 2 ||
+            Regex.Matches(text, "PlayAlertSound 6 210").Count != 2 ||
+            text.IndexOf("Rarity Unique", StringComparison.Ordinal) > text.IndexOf("Rarity <= Rare", StringComparison.Ordinal) ||
+            First(text, heavy.Name, "Unique", 1, null) != "Show" ||
+            First(text, utility.Name, "Unique", 85, 5, 22, 3) != "Show" ||
+            First(text, "Linen Belt", "Unique", 85, null) != "Base")
+            throw new InvalidOperationException("Unique belt overrides must precede and replace legacy unique handling.");
+        foreach (string rarity in LootRule.GearRarities)
+            if (First(text, heavy.Name, rarity, 83, 5) != "Hide" || First(text, utility.Name, rarity, 83, 5) != "Base")
+                throw new InvalidOperationException("A unique rule affected ordinary " + rarity + " belts.");
+
+        rules[utility.Key] = new LootRule { Hidden = true };
+        var changed = book.WithPreset(preset, LootPreset.Capture(preset.Name, new LootStyle { Sound = 9, Volume = 170 }, true));
+        text = LootRules.Generate(entries, changed.Profiles[0].Rules, "Hide\n");
+        if (Regex.Matches(text, "PlayAlertSound 9 170").Count != 2 || text.Contains("PlayAlertSound 6 210") ||
+            First(text, utility.Name, "Rare", 82, null) != "Hide" || First(text, utility.Name, "Unique", 82, null) != "Show")
+            throw new InvalidOperationException("Both unique belts must follow their linked preset independently of ordinary Hide.");
+
+        rules.Remove(heavy.UniqueKey);
+        rules[utility.Key].Hidden = false;
+        rules[utility.UniqueKey].Hidden = true;
+        text = LootRules.Generate(entries, rules, "Show\n");
+        if (First(text, heavy.Name, "Unique", 80, null) != "Hide" ||
+            First(text, utility.Name, "Unique", 80, null) != "Hide" || First(text, utility.Name, "Magic", 80, null) != "Show")
+            throw new InvalidOperationException("Removing a unique override must restore the previous protection choice.");
+
+        foreach (string key in new[] { "Unique:Divine Orb", "Unique:Unknown", "Unique:Heavy Belt\"\nShow" })
+            RejectUnique(entries, key, new LootRule());
+        foreach (var invalid in new[] { new LootRule { Rarity = "Normal" }, new LootRule { MinStack = 2 },
+            new LootRule { MinLevel = 82 }, new LootRule { AlwaysShowTier = 5 }, new LootRule { Variants = LootVariant.Plain } })
+            RejectUnique(entries, heavy.UniqueKey, invalid);
+    }
+
+    private static void RejectUnique(FilterEntry[] entries, string key, LootRule rule)
+    {
+        var rules = new LootProfile().Rules;
+        rules[key] = rule;
+        try { LootRules.Generate(entries, rules, "Show\n"); }
+        catch (System.IO.IOException) { return; }
+        throw new InvalidOperationException("Invalid unique key or condition accepted for " + key);
     }
 
     private static void Variants(FilterEntry[] entries)

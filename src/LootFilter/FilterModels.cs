@@ -23,6 +23,23 @@ internal sealed class FilterEntry
     public string Conditions = "";
     public bool Stackable = false, Gear = false;
     internal LootVariant Variant = LootVariant.Unknown;
+    internal const string UniquePrefix = "Unique:";
+    internal bool UniqueOnly { get { return Key.StartsWith(UniquePrefix, StringComparison.OrdinalIgnoreCase); } }
+    internal string BaseName { get { return UniqueOnly ? Key.Substring(UniquePrefix.Length) : Name; } }
+    internal string UniqueKey { get { return UniquePrefix + BaseName; } }
+
+    // Project a checked gear entry without putting a second copy of the same
+    // base into the scanner's catalog. Unique rules have style controls only.
+    internal FilterEntry UniqueVersion()
+    {
+        if (!Gear || !Conditions.EndsWith("\nRarity <= Rare", StringComparison.Ordinal))
+            throw new InvalidOperationException("Only catalog gear can have a separate unique rule.");
+        return new FilterEntry {
+            Key = UniqueKey, Name = "Unique " + Name, Category = "Uniques",
+            Conditions = Conditions.Replace("Rarity <= Rare", "Rarity Unique")
+        };
+    }
+
     internal string DropName
     {
         get { return Variant == LootVariant.Superior || Variant == LootVariant.Exceptional ? Variant + " " + Name : Name; }

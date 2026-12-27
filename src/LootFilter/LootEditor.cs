@@ -324,6 +324,10 @@ internal sealed partial class LootEditor : Form
         var selection = browser.Selection;
         var first = selection.FirstOrDefault();
         LootRule rule = null;
+        LootRule other = null;
+        if (selection.Length == 1 && (first.Gear || first.UniqueOnly))
+            Profile.Rules.TryGetValue(first.Gear ? first.UniqueKey : "Gear:" + first.BaseName, out other);
+        inspector.OtherRarityRule = other;
         if (first != null && selection.Any(e => e.Conditions == ""))
         {
             inspector.Inspect(null, null, 0);
@@ -336,6 +340,7 @@ internal sealed partial class LootEditor : Form
         {
             // Don't offer gear or stack conditions for unrelated item types.
             first = new FilterEntry { Name = first.Name, Category = first.Category,
+                Key = selection.All(e => e.UniqueOnly) ? first.Key : "",
                 Gear = selection.All(e => e.Gear), Stackable = selection.All(e => e.Stackable) };
             if (rule != null && rule.MinStack > 5000) { rule = rule.Copy(); rule.MinStack = 5000; }
         }
