@@ -24,7 +24,9 @@ Choose **Browse all…** for 20 label colors and 8 full styles. Use **+ Save pre
 
 To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. For different thresholds by rarity, choose **Show**, set **Default ilvl** and customize the minimum level and tier under **Normal**, **Magic** and **Rare**. **OR show → T3+** lets Tier 3 and higher through at any item level, even for unchecked rarities. See the [Storm Dagger example](docs/Guide.md#choose-rarities-and-a-minimum-item-level).
 
-Changing the alert or volume plays a short preview. Click **Play** to hear it again.
+Choose **Import MP3…** beside **Play** to copy a local MP3 or WAV into the PoE2 filter folder. Changing the alert or volume plays a short preview. Click **Play** to hear it again.
+
+Save a style with **+ Save preset**. Choose it under **Browse all… → My presets** to link more items. Click **Edit** beside the name to change the style or sound for all linked items across profiles. **Apply** writes the selected profile to the game filter. [How linked presets work](docs/Guide.md#save-and-reuse-loot-presets)
 
 The editor shows both the file it saves and the filter selected in PoE2. If they differ, select **Poe2 Overlay** in the game, then click **Refresh** in the editor. With chat closed, use **Apply & reload** from the wheel to write the file, return to PoE2 and send `/reloaditemfilter` once using the clipboard. **Apply** alone leaves chat and the clipboard untouched.
 

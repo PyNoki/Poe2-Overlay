@@ -117,6 +117,11 @@ internal sealed partial class LootEditor : Form
         inspector.ApplyEdit += change => Edit(change);
         inspector.BrowseRequested += BrowsePresets;
         inspector.SavePresetRequested += delegate { ManagePreset(this, null); };
+        inspector.PresetName = id => book.Presets.Where(p => p.Id == id).Select(p => p.Name).FirstOrDefault();
+        inspector.EditPresetRequested += id => {
+            var preset = book.Presets.FirstOrDefault(p => p.Id == id);
+            if (preset != null) ManagePreset(this, preset);
+        };
         inspector.TierChanged += cutoff => {
             Edit(r => r.SetCommonTier(cutoff), cutoff != 0);
             Inspect();
@@ -360,6 +365,7 @@ internal sealed partial class LootEditor : Form
         var selected = browser.Selection;
         if (selected.Length == 0 || change != null && selected.Any(e => e.Conditions == "")) return;
         Remember();
+        bool detached = false;
         foreach (var item in selected)
         {
             if (change == null) Profile.Rules.Remove(item.Key);
@@ -374,12 +380,73 @@ internal sealed partial class LootEditor : Form
                     rule.Hidden = hideNew;
                 }
                 change(rule);
+                // A local style edit is a deliberate override. Changes to
+                // conditions and fields outside a label preset stay linked.
+                if (!String.IsNullOrEmpty(rule.PresetId) &&
+                    !book.Presets.Any(p => p.Id == rule.PresetId && p.Matches(rule)))
+                {
+                    rule.PresetId = "";
+                    detached = true;
+                }
                 Profile.Rules[item.Key] = rule;
             }
         }
         browser.RefreshRows(change == null);
         CheckMixedProtection(selected);
         MarkDraft();
+        if (detached)
+        {
+            Inspect();
+            Report("Edited this selection only. Reapply a saved preset to link it again.");
+        }
+    }
+
+    private int LinkedCount(LootPreset preset)
+    {
+        return book.Profiles.Sum(p => p.Rules.Values.Count(r => r.PresetId == preset.Id));
+    }
+
+    private bool CommitPreset(LootPreset previous, LootPreset next)
+    {
+        LootBook candidate;
+        bool linked = false;
+        try
+        {
+            candidate = book.WithPreset(previous, next);
+            if (previous == null)
+            {
+                foreach (var entry in browser.Selection)
+                {
+                    LootRule rule;
+                    if (!candidate.Profiles[book.Selected].Rules.TryGetValue(entry.Key, out rule) ||
+                        !next.Matches(rule)) continue;
+                    next.ApplyTo(rule);
+                    linked = true;
+                }
+            }
+            library.Save(candidate);
+        }
+        catch (Exception ex)
+        {
+            Report("Preset change failed. " + ex.Message, true);
+            return false;
+        }
+        draft.Stop();
+        unsaved = false;
+        if (linked) Remember();
+        book.Presets = candidate.Presets;
+        for (int i = 0; i < book.Profiles.Count; i++)
+            book.Profiles[i].Rules = candidate.Profiles[i].Rules;
+        // Undo is local to one profile. A shared preset edit or deletion
+        // must also survive undoing or redoing an unrelated item change.
+        book.ResolveLinks(history.Concat(future));
+        presetTab = 2;
+        browser.RefreshRows(false);
+        Inspect();
+        UpdateActions();
+        Report(next == null ? "Preset deleted. Items keep their last style." :
+            "Saved “" + next.Name + "” · " + LinkedCount(next) + " linked. Apply to update the game filter.");
+        return true;
     }
 
     private void Remember()

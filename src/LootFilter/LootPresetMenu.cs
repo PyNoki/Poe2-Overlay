@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -65,7 +64,7 @@ internal sealed partial class LootEditor
                     tabs[i].FlatAppearance.MouseOverBackColor = tab == i ? LootTheme.Accent : LootTheme.Edge;
                 }
                 hint.Text = colors ? "Change label colors and size. Keep the current effects and sounds." :
-                    custom ? "Choose a preset to apply it. Edit to rename, replace or delete it." :
+                    custom ? "Click a preset to link it. Edit changes all items using that preset." :
                     "Change the label, beam, map icon and sounds together.";
                 grid.SuspendLayout();
                 help.RemoveAll();
@@ -96,6 +95,7 @@ internal sealed partial class LootEditor
                     LootTheme.StyleButton(tile, preset.Style);
                     string detail = preset.Effects ? EffectsText(preset.Style) : "Label only";
                     help.SetToolTip(tile, preset.Name + "  ·  Size " + preset.Style.FontSize +
+                        (custom ? "\nLinked items across profiles  ·  " + LinkedCount(preset).ToString("N0") : "") +
                         (preset.Effects ? "\nBeam " + preset.Style.Beam + "  ·  " + detail +
                             (preset.Style.Mute ? "\nDrop sound muted" : "") : "\nKeeps effects and sounds"));
                     tile.Click += delegate { chosen = preset; dialog.DialogResult = DialogResult.OK; };
@@ -139,115 +139,110 @@ internal sealed partial class LootEditor
         inspector.ValidateChildren(ValidationConstraints.Visible | ValidationConstraints.Enabled);
         var current = inspector.CurrentStyle;
         bool editing = previous != null;
-        using (var dialog = PresetWindow(editing ? "Edit preset" : "Save preset", 410, editing ? 298 : 266))
+        int linked = editing ? LinkedCount(previous) : 0;
+        string count = linked.ToString("N0") + (linked == 1 ? " linked item" : " linked items");
+        string info = editing ? "Saving updates " + count + " across all profiles. Apply to update PoE2." :
+            "Selected rules with this style will follow future changes to the preset.";
+        int height = editing ? Math.Max(340, Math.Min(530, (int)(ClientSize.Height / scale))) : 246;
+        using (var dialog = PresetWindow(editing ? "Edit preset" : "Save preset", 452, height))
         {
             var label = LootTheme.Label("Preset name");
             label.Location = new Point(Px(16), Px(51));
             var name = new TextBox { AccessibleName = "Preset name", MaxLength = LootPreset.NameLimit,
                 BackColor = LootTheme.Raised, ForeColor = LootTheme.Text, BorderStyle = BorderStyle.FixedSingle,
                 Text = editing ? previous.Name : "" };
-            name.SetBounds(Px(16), Px(72), Px(378), name.PreferredHeight);
+            name.SetBounds(Px(112), Px(48), Px(324), name.PreferredHeight);
             var hint = LootTheme.Label("");
-            hint.Location = new Point(Px(16), Px(100));
-            var sample = LootTheme.Label("", 10, true);
-            sample.AutoSize = false;
-            sample.TextAlign = ContentAlignment.MiddleCenter;
-            sample.AutoEllipsis = true;
-            sample.SetBounds(Px(16), Px(128), Px(378), Px(37));
-            var replace = new CheckBox { Text = "Replace with the current item's style", Visible = editing,
-                AutoSize = true, Location = new Point(Px(16), Px(176)) };
-            int offset = editing ? 32 : 0;
-            var effects = new CheckBox { Text = "Include beam, map icon and sound settings",
-                AutoSize = true, Location = new Point(Px(16), Px(176 + offset)) };
-            var saved = LootTheme.Label(editing && previous.Effects ? EffectsText(previous.Style) : "Label colors and size only");
-            saved.ForeColor = LootTheme.Muted;
-            saved.AutoSize = false;
-            saved.AutoEllipsis = true;
-            saved.SetBounds(Px(16), Px(176 + offset), Px(378), Px(24));
-            var remove = LootTheme.Button("Delete");
-            remove.Visible = editing;
-            remove.ForeColor = LootTheme.Rose;
-            remove.SetBounds(Px(16), Px(217 + offset), Px(80), Px(32));
+            hint.AutoSize = false;
+            hint.SetBounds(Px(16), Px(77), Px(420), Px(32));
+            var effects = new CheckBox { Text = "Include beam, map icon and sound",
+                Checked = !editing || previous.Effects, AccessibleName = "Include effects",
+                AutoSize = true, Location = new Point(Px(16), Px(editing ? 112 : 162)) };
             var save = LootTheme.Button("Save");
             LootTheme.Emphasize(save, LootTheme.Mint);
-            save.SetBounds(Px(284), Px(217 + offset), Px(110), Px(32));
+            save.SetBounds(Px(302), Px(height - 49), Px(134), Px(32));
             var cancel = LootTheme.Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;
-            cancel.SetBounds(Px(190), Px(217 + offset), Px(86), Px(32));
+            cancel.SetBounds(Px(208), Px(height - 49), Px(86), Px(32));
+            dialog.Controls.AddRange(new Control[] { label, name, hint, effects, cancel, save });
+
+            bool changed = false;
             Action validate = delegate {
                 string value = name.Text.Trim();
                 bool unique = !book.Presets.Any(p => p != previous && String.Equals(value, p.Name, StringComparison.OrdinalIgnoreCase));
                 bool valid = unique && LootPreset.ValidName(value);
                 hint.ForeColor = value.Length == 0 || valid ? LootTheme.Muted : LootTheme.Rose;
-                hint.Text = value.Length == 0 || valid ? "Available in every profile on this PC." : "Choose a different preset name.";
-                sample.Text = value.Length == 0 ? "Label preview" : value;
-                save.Enabled = valid && (!editing || replace.Checked || value != previous.Name);
-            };
-            Action update = delegate {
-                bool useCurrent = !editing || replace.Checked;
-                var style = useCurrent ? current : previous.Style;
-                sample.BackColor = ColorTranslator.FromHtml(style.BackgroundColor);
-                sample.ForeColor = ColorTranslator.FromHtml(style.TextColor);
-                saved.Visible = !useCurrent;
-                effects.Visible = useCurrent;
-                effects.Checked = useCurrent || previous.Effects;
-                save.Text = !editing ? "Save" : replace.Checked ? "Replace" : "Rename";
-                validate();
+                hint.Text = value.Length == 0 || valid ? info : "Choose a different preset name.";
+                bool renamed = editing && value != previous.Name;
+                save.Text = !editing ? "Save" : renamed && !changed ? "Rename" : "Save changes";
+                save.Enabled = valid && (!editing || changed || renamed);
             };
             name.TextChanged += delegate { validate(); };
-            replace.CheckedChanged += delegate { update(); };
-            sample.Paint += delegate(object sender, PaintEventArgs e) {
-                var style = !editing || replace.Checked ? current : previous.Style;
-                ControlPaint.DrawBorder(e.Graphics, sample.ClientRectangle,
-                    ColorTranslator.FromHtml(style.BorderColor), ButtonBorderStyle.Solid);
-            };
-            update();
+            validate();
             Action<LootPreset> commit = next => {
-                if (SavePresetChange(previous, next)) dialog.DialogResult = DialogResult.OK;
+                if (CommitPreset(previous, next)) dialog.DialogResult = DialogResult.OK;
                 else
                 {
                     hint.ForeColor = LootTheme.Rose;
                     hint.Text = "Couldn't save. Check the editor message and try again.";
                 }
             };
-            remove.Click += delegate {
-                if (MessageBox.Show(dialog, "Delete “" + previous.Name + "” from all profiles? Existing rules stay unchanged.",
-                    "Delete preset", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
-                    commit(null);
-            };
-            save.Click += delegate {
-                if (replace.Checked && MessageBox.Show(dialog, "Replace the saved style for “" + previous.Name +
-                    "”? Existing rules stay unchanged.", "Replace preset", MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                commit(LootPreset.Capture(name.Text, editing && !replace.Checked ? previous.Style : current, effects.Checked));
-            };
-            dialog.Controls.AddRange(new Control[] { label, name, hint, sample, replace, effects, saved, remove, cancel, save });
+
+            if (editing)
+            {
+                var editor = inspector.CreatePresetEditor(previous);
+                editor.SetBounds(Px(16), Px(140), Px(420), Px(height - 198));
+                var replace = LootTheme.Button("Use item style");
+                replace.SetBounds(Px(302), Px(106), Px(134), Px(27));
+                var remove = LootTheme.Button("Delete");
+                remove.ForeColor = LootTheme.Rose;
+                remove.SetBounds(Px(16), Px(height - 49), Px(80), Px(32));
+                dialog.Controls.AddRange(new Control[] { editor, replace, remove });
+                editor.ApplyEdit += change => { changed = true; validate(); };
+                effects.CheckedChanged += delegate {
+                    editor.LoadStyle(editor.CurrentStyle, effects.Checked);
+                    changed = true;
+                    validate();
+                };
+                replace.Click += delegate {
+                    editor.LoadStyle(current, effects.Checked);
+                    changed = true;
+                    validate();
+                };
+                remove.Click += delegate {
+                    string question = "Delete “" + previous.Name + "” from all profiles?";
+                    if (linked > 0) question += "\n\n" + count + (linked == 1 ?
+                        " will keep its current style and sound." : " will keep their current styles and sounds.");
+                    if (MessageBox.Show(dialog, question, "Delete preset", MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                        commit(null);
+                };
+                save.Click += delegate {
+                    editor.ValidateChildren(ValidationConstraints.Visible | ValidationConstraints.Enabled);
+                    commit(LootPreset.Capture(name.Text, editor.CurrentStyle, effects.Checked));
+                };
+            }
+            else
+            {
+                var sample = LootTheme.Label("Label preview", 10, true);
+                sample.AutoSize = false;
+                sample.TextAlign = ContentAlignment.MiddleCenter;
+                sample.AutoEllipsis = true;
+                sample.SetBounds(Px(16), Px(109), Px(420), Px(41));
+                sample.BackColor = ColorTranslator.FromHtml(current.BackgroundColor);
+                sample.ForeColor = ColorTranslator.FromHtml(current.TextColor);
+                sample.Paint += delegate(object sender, PaintEventArgs e) {
+                    ControlPaint.DrawBorder(e.Graphics, sample.ClientRectangle,
+                        ColorTranslator.FromHtml(current.BorderColor), ButtonBorderStyle.Solid);
+                };
+                name.TextChanged += delegate { sample.Text = String.IsNullOrWhiteSpace(name.Text) ? "Label preview" : name.Text.Trim(); };
+                dialog.Controls.Add(sample);
+                save.Click += delegate { commit(LootPreset.Capture(name.Text, current, effects.Checked)); };
+            }
             dialog.AcceptButton = save;
             dialog.ActiveControl = name;
             name.SelectAll();
             return dialog.ShowDialog(owner) == DialogResult.OK;
         }
-    }
-
-    private bool SavePresetChange(LootPreset previous, LootPreset next)
-    {
-        // Keep this library independent of per-profile Undo and the game file.
-        var before = book.Presets;
-        book.Presets = new List<LootPreset>(before);
-        if (previous != null) book.Presets.Remove(previous);
-        if (next != null) book.Presets.Add(next);
-        try { library.Save(book); }
-        catch (Exception ex)
-        {
-            book.Presets = before;
-            Report("Preset change failed. " + ex.Message, true);
-            return false;
-        }
-        draft.Stop();
-        unsaved = false;
-        presetTab = 2;
-        Report(next == null ? "Preset deleted. Existing rules are unchanged." :
-            "Saved “" + next.Name + "”. Find it in Browse all → My presets.");
-        return true;
     }
 }

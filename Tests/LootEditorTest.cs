@@ -325,7 +325,7 @@ internal static class LootEditorTest
                 ButtonNamed(d, "Save").PerformClick();
             });
             Dialog(form, "Browse all…", d => Dialog(d, "Edit Crafting & maps", edit => {
-                Children(edit).OfType<TextBox>().Single().Text = "Reused";
+                Children(edit).OfType<TextBox>().Single(t => t.AccessibleName == "Preset name").Text = "Reused";
                 ButtonNamed(edit, "Rename").PerformClick();
             }));
             var book = library.Load();
@@ -334,7 +334,8 @@ internal static class LootEditorTest
             ButtonNamed(form, "Select all").PerformClick();
             Dialog(form, "Browse all…", d => ButtonNamed(d, "Reused").PerformClick());
             Check(previews == 2 && form.SaveDraft() && library.Load().Profiles[0].Rules.Values.Count(r =>
-                r.Sound == 3 && r.Icon == "Kite") == 2, "saved style updates two items with one preview");
+                r.Sound == 3 && r.Icon == "Kite" && r.PresetId == book.Presets.Single(p => p.Name == "Reused").Id) == 2,
+                "saved style links two items with one preview");
             ButtonNamed(form, "Undo").PerformClick();
             Check(form.SaveDraft() && library.Load().Profiles[0].Rules.Count == 1 &&
                 library.Load().Presets.Count == 2 && !File.Exists(store.Output), "one undo leaves presets intact");
@@ -346,6 +347,79 @@ internal static class LootEditorTest
             Check(form.SaveDraft() && library.Load().Profiles[0].Rules.Values.Single().Icon == "Kite",
                 "saved label-only preset after restart");
         }
+    }
+
+    private static void LinkedPresets(FilterStore store)
+    {
+        const string key = "Gear:Storm Dagger";
+        var library = new LootLibrary(store);
+        var book = library.Load();
+        var profile = book.Profiles.Single();
+        var preset = LootPreset.Capture("Craft", new LootStyle { Sound = 2, Volume = 110 }, true);
+        book = book.WithPreset(null, preset);
+        profile = book.Profiles.Single();
+        var gear = new LootRule { MinLevel = 82, AlwaysShowTier = 4 };
+        preset.ApplyTo(gear);
+        profile.Rules.Add(key, gear);
+        profile.Rules.Add("Gold", new LootRule { MinStack = 17 });
+        preset.ApplyTo(profile.Rules["Gold"]);
+        var other = profile.Copy();
+        other.Name = "Other";
+        other.Rules[key].Hidden = true;
+        other.Rules[key].SetRarityLevel(1, 81);
+        other.Rules["Gold"].PresetId = "";
+        book.Profiles.Add(other);
+        library.Save(book);
+        using (var form = new LootEditor(store))
+        {
+            form.Open(new Rectangle(-16000, -15000, 1280, 800), false, false);
+            var dagger = form.Catalog.Single(e => e.Key == key);
+            form.ShowPicked(dagger, new[] { dagger });
+            var controls = Children(form).ToArray();
+            var quiet = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "Quiet below minimum item level");
+            Check(quiet.Visible && !quiet.Checked, "existing tier exceptions default to the current style");
+            quiet.Checked = true;
+            ButtonNamed(form, "Hide").PerformClick();
+            ButtonNamed(form, "Undo").PerformClick();
+            Dialog(form, "Edit Craft", d => {
+                Check(ButtonNamed(d, "Import MP3 or WAV").Visible, "import available in the preset editor");
+                Children(d).OfType<NumericUpDown>().Single(n => n.AccessibleName == "Label size").Value = 44;
+                ButtonNamed(d, "Cancel").PerformClick();
+            });
+            Check(Children(form).OfType<LootInspector>().Single().CurrentStyle.FontSize == 38, "cancel isolates draft edits");
+            Dialog(form, "Edit Craft", d => {
+                Children(d).OfType<TextBox>().Single(t => t.AccessibleName == "Preset name").Text = "Crafting";
+                Children(d).OfType<NumericUpDown>().Single(n => n.AccessibleName == "Label size").Value = 43;
+                Children(d).OfType<ComboBox>().Single(c => c.AccessibleName == "Alert sound").SelectedIndex = 6;
+                ButtonNamed(d, "Save changes").PerformClick();
+            });
+            book = library.Load();
+            Check(book.Presets.Single().Name == "Crafting" && book.Presets.Single().Id == preset.Id &&
+                book.Profiles.SelectMany(p => p.Rules.Values).Count(r => r.Sound == 6 && r.FontSize == 43) == 3 &&
+                book.Profiles[1].Rules["Gold"].Sound == 2 && book.Profiles[1].Rules[key].Hidden &&
+                book.Profiles[1].Rules[key].LevelFor(1) == 81 && book.Profiles[0].Rules["Gold"].MinStack == 17 &&
+                book.Profiles[0].Rules[key].QuietBelowLevel && !File.Exists(store.Output), "rename and edit all links only");
+            ButtonNamed(form, "Redo").PerformClick();
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules[key].Hidden &&
+                library.Load().Profiles[0].Rules[key].Sound == 6, "redo keeps the new preset");
+            ButtonNamed(form, "Undo").PerformClick();
+            ButtonNamed(form, "Apply").PerformClick();
+            var text = File.ReadAllText(store.Output).Replace("\r", "");
+            int quietBlock = text.IndexOf("ItemLevel < 82\n    UnidentifiedItemTier >= 4", StringComparison.Ordinal);
+            int end = text.IndexOf("\n\n", Math.Max(0, quietBlock), StringComparison.Ordinal);
+            Check(quietBlock >= 0 && end > quietBlock && !text.Substring(quietBlock, end-quietBlock).Contains("PlayAlertSound") &&
+                text.Substring(end).Contains("PlayAlertSound 6 110"), "quiet exceptions precede the linked alert");
+            form.ShowPicked(dagger, new[] { dagger });
+            controls.OfType<NumericUpDown>().Single(n => n.AccessibleName == "Label size").Value = 41;
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules[key].PresetId == "", "local edit unlinks one item");
+            ButtonNamed(form, "Undo").PerformClick();
+            Check(form.SaveDraft() && library.Load().Profiles[0].Rules[key].PresetId == preset.Id,
+                "undo restores the link");
+        }
+        book = library.Load();
+        var unlinked = book.WithPreset(book.Presets.Single(), null);
+        Check(unlinked.Profiles.All(p => p.Rules[key].PresetId == "" && p.Rules[key].Sound == 6) &&
+            book.Profiles.All(p => p.Rules[key].PresetId == preset.Id), "deletion freezes the last style without mutating the source");
     }
 
     private static void RarityEdits(FilterStore store)
@@ -640,6 +714,7 @@ internal static class LootEditorTest
             RepeatReloads(new FilterStore(repeat, Path.Combine(repeat, "draft.json")));
             RarityEdits(new FilterStore(rarity, Path.Combine(rarity, "draft.json")));
             Gallery(new FilterStore(gallery, Path.Combine(gallery, "draft.json")));
+            LinkedPresets(new FilterStore(gallery, Path.Combine(gallery, "linked.json")));
             VariantEdits(new FilterStore(variants, Path.Combine(variants, "draft.json")));
         }
         finally

@@ -31,6 +31,9 @@ internal class LootStyle
 
 internal sealed class LootPreset
 {
+    // Only saved presets get an identity. Palette and currency samples are
+    // one-off copies, even when their settings match a saved preset.
+    public string Id = "";
     public string Name;
     public bool Effects;
     public LootStyle Style;
@@ -43,7 +46,21 @@ internal sealed class LootPreset
         return new LootPreset { Name = name.Trim(), Effects = effects, Style = copy };
     }
 
-    internal void ApplyTo(LootStyle target) { Style.CopyTo(target, Effects); }
+    internal void ApplyTo(LootStyle target)
+    {
+        Style.CopyTo(target, Effects);
+        var rule = target as LootRule;
+        if (rule != null) rule.PresetId = Id;
+    }
+
+    internal bool Matches(LootStyle item)
+    {
+        return item.TextColor == Style.TextColor && item.BorderColor == Style.BorderColor &&
+            item.BackgroundColor == Style.BackgroundColor && item.FontSize == Style.FontSize &&
+            (!Effects || item.Sound == Style.Sound && item.CustomSound == Style.CustomSound &&
+                item.Volume == Style.Volume && item.Mute == Style.Mute && item.Beam == Style.Beam &&
+                item.Icon == Style.Icon && item.IconColor == Style.IconColor);
+    }
 
     internal static bool ValidName(string name)
     {
@@ -57,6 +74,16 @@ internal sealed class LootPreset
         if (presets == null || presets.Any(p => p == null || !ValidName(p.Name) ||
             !names.Add(p.Name) || !LootRules.ValidStyle(p.Style)))
             throw new IOException("Check the saved loot presets and their names.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var preset in presets)
+        {
+            // Old profiles stored only an independent copy of each style.
+            // Never infer links from coincidentally identical colors.
+            if (String.IsNullOrEmpty(preset.Id)) preset.Id = Guid.NewGuid().ToString("N");
+            Guid id;
+            if (!Guid.TryParseExact(preset.Id, "N", out id) || !ids.Add(preset.Id))
+                throw new IOException("Check the saved loot preset identifiers.");
+        }
     }
 
     private static LootPreset Label(string name, string text, string border, string fill, int size = 42)

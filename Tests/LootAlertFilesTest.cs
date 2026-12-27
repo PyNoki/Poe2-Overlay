@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -44,10 +45,76 @@ internal static class LootAlertFilesTest
         throw new InvalidOperationException("Accepted an invalid alert.");
     }
 
+    private static void RejectImport(string root, string source)
+    {
+        int before = Directory.GetFiles(root).Length;
+        try { LootAlertFiles.Import(root, source); }
+        catch (IOException)
+        {
+            Check(Directory.GetFiles(root).Length == before, "failed import created a file");
+            return;
+        }
+        throw new InvalidOperationException("Accepted an invalid recording.");
+    }
+
+    private static void Import(string root, Func<LootRule, Task<string>> get)
+    {
+        string downloads = Directory.CreateDirectory(Path.Combine(root, "downloads")).FullName;
+        try
+        {
+            string source = Path.Combine(downloads, "My sound.MP3");
+            RejectImport(root, source);
+            var mp3 = new byte[300000]; // Larger than the remote preview cache limit.
+            mp3[0] = 73; mp3[1] = 68; mp3[2] = 51; mp3[3] = 4; mp3[9] = 103;
+            mp3[113] = 0xff; mp3[114] = 0xfb; mp3[115] = 0x54;
+            File.WriteAllBytes(source, mp3);
+            string name = LootAlertFiles.Import(root, source);
+            var first = Path.Combine(root, name);
+            Check(name == Path.GetFileName(source) && LootAlertFiles.Import(root, source) == name &&
+                LootAlertFiles.Import(root, first) == name, "repeated import or existing sound in filter folder");
+            mp3[200] = 42;
+            File.WriteAllBytes(source, mp3);
+            string next = LootAlertFiles.Import(root, source);
+            Check(next != name && LootRules.SoundName(next) && LootAlertFiles.Import(root, source) == next &&
+                File.ReadAllBytes(first)[200] == 0 && File.ReadAllBytes(source).SequenceEqual(mp3), "name collision overwrote audio");
+            File.Delete(source);
+            string local = get(new LootRule { CustomSound = next }).GetAwaiter().GetResult();
+            Check(local == Path.Combine(root, next) && File.ReadAllBytes(local).SequenceEqual(mp3), "import depended on original");
+
+            string wave = Path.Combine(downloads, "Bell;#1.wav");
+            byte[] pcm = {
+                82,73,70,70,38,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,
+                1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,2,0,0,0,0,0 };
+            File.WriteAllBytes(wave, pcm);
+            string safe = LootAlertFiles.Import(root, wave);
+            Check(LootRules.SoundName(safe) && File.ReadAllBytes(Path.Combine(root, safe)).SequenceEqual(pcm),
+                "WAV filename escaped filter syntax");
+            File.WriteAllBytes(source, pcm);
+            RejectImport(root, source);
+            File.WriteAllBytes(source, mp3.Take(120).ToArray());
+            RejectImport(root, source);
+            File.WriteAllBytes(wave, mp3);
+            RejectImport(root, wave);
+            pcm[40] = 50;
+            File.WriteAllBytes(wave, pcm);
+            RejectImport(root, wave);
+            string wrong = Path.Combine(downloads, "alert.exe");
+            File.WriteAllBytes(wrong, mp3);
+            RejectImport(root, wrong);
+            Check(Directory.GetFiles(root, "*.tmp").Length == 0, "import left a partial file");
+        }
+        finally
+        {
+            foreach (string file in Directory.GetFiles(downloads)) File.Delete(file);
+            Directory.Delete(downloads);
+        }
+    }
+
     private static void Exercise(HttpClient client, Fake fake, string root, string cache)
     {
         var alert = new LootRule { Sound = 6 };
         Func<LootRule, Task<string>> get = rule => LootAlertFiles.ResolveAsync(client, root, rule, cache, CancellationToken.None);
+        Import(root, get);
         foreach (string name in new[] { "Bell.WAV", "Local alert.mp3" })
         {
             string custom = Path.Combine(root, name);
@@ -119,6 +186,6 @@ internal static class LootAlertFilesTest
             foreach (string file in Directory.GetFiles(root)) File.Delete(file);
             Directory.Delete(root);
         }
-        Console.WriteLine("PASS  Local and cached alert previews, duplicate requests, invalid responses and cancellation.");
+        Console.WriteLine("PASS  MP3 and WAV import, collisions, local and cached previews, invalid responses and cancellation.");
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Authentication;
@@ -13,10 +14,56 @@ internal static class LootAlertFiles
 {
     private const string Source = "https://www.filterblade.xyz/assets/sounds/";
     private const int MaxBytes = 256 * 1024;
+    private const int MaxImportBytes = 16 * 1024 * 1024;
     private static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
     private static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
         AllowAutoRedirect = false, UseCookies = false, SslProtocols = SslProtocols.Tls12
     }) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = MaxBytes };
+
+    // Import only on an explicit picker selection. Rules keep a leaf name, so
+    // moving the original recording won't break the filter or its preview.
+    internal static string Import(string root, string source)
+    {
+        var folder = new DirectoryInfo(root);
+        if (!folder.Exists) throw new IOException("Open PoE2 once to create the filter folder.");
+        if ((folder.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Cannot import sounds into a linked filter folder.");
+        var input = new FileInfo(source);
+        if (!input.Exists || (input.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Select an available local MP3 or WAV file.");
+        string name = input.Name.Replace(';', '_').Replace('#', '_').Trim();
+        if (!LootRules.SoundName(name)) throw new IOException("Select an MP3 or WAV file with a valid filename.");
+        byte[] data;
+        using (var reader = new BinaryReader(input.OpenRead()))
+        {
+            long length = reader.BaseStream.Length;
+            if (length > MaxImportBytes) throw new IOException("Choose a shorter alert (16 MB or smaller).");
+            data = reader.ReadBytes((int)length);
+            if (data.Length != length) throw new IOException("Could not read the entire sound file.");
+        }
+        string extension = Path.GetExtension(name);
+        bool valid = extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ? IsMp3(data) : IsWave(data);
+        if (!valid)
+            throw new IOException("This file does not look like a complete " + extension.Substring(1).ToUpperInvariant() + " recording.");
+
+        // Reuse repeat imports. Never replace another preset's audio, even if
+        // the source recording changed without changing its filename.
+        string stem = Path.GetFileNameWithoutExtension(name);
+        for (int n = 2; ; n++)
+        {
+            string path = Path.Combine(folder.FullName, name);
+            var existing = new FileInfo(path);
+            if (!existing.Exists && !Directory.Exists(path))
+            {
+                Publish(path, data, false);
+                return name;
+            }
+            if (existing.Exists && (existing.Attributes & FileAttributes.ReparsePoint) == 0 &&
+                existing.Length == data.Length && File.ReadAllBytes(path).SequenceEqual(data)) return name;
+            name = stem + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + extension;
+            if (!LootRules.SoundName(name)) throw new IOException("Choose a shorter filename for this alert.");
+        }
+    }
 
     internal static Task<string> ResolveAsync(string root, LootRule rule, string cache, CancellationToken token)
     {
@@ -50,24 +97,29 @@ internal static class LootAlertFiles
             if (ValidCache(path)) return path;
             byte[] bytes = await FetchAsync(client, name, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            bool created = false;
-            try
-            {
-                using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    created = true;
-                    file.Write(bytes, 0, bytes.Length);
-                }
-                token.ThrowIfCancellationRequested();
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
-                created = false;
-            }
-            finally { if (created) File.Delete(temp); }
+            Publish(path, bytes, true, token);
             return path;
         }
         finally { Gate.Release(); }
+    }
+
+    private static void Publish(string path, byte[] bytes, bool replaceCache, CancellationToken token = default(CancellationToken))
+    {
+        string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+        bool created = false;
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                file.Write(bytes, 0, bytes.Length);
+            }
+            token.ThrowIfCancellationRequested();
+            if (replaceCache && File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+            created = false;
+        }
+        finally { if (created) File.Delete(temp); }
     }
 
     private static bool ValidCache(string path)
@@ -76,14 +128,14 @@ internal static class LootAlertFiles
         if (!file.Exists) return false;
         if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Cannot use a linked sound file.");
-        return file.Length <= MaxBytes && IsMp3(File.ReadAllBytes(path));
+        return file.Length >= 1024 && file.Length <= MaxBytes && IsMp3(File.ReadAllBytes(path));
     }
 
     // A tag alone is insufficient. Skip the optional ID3v2 tag and check the
     // first MPEG Layer III frame, including version, bitrate and sample rate.
     private static bool IsMp3(byte[] data)
     {
-        if (data.Length < 1024 || data.Length > MaxBytes) return false;
+        if (data.Length < 10) return false;
         int start = 0;
         if (data[0] == 'I' && data[1] == 'D' && data[2] == '3')
         {
@@ -94,10 +146,36 @@ internal static class LootAlertFiles
                 start = start * 128 + data[i];
             }
             start += 10;
+            if (data[3] == 4 && (data[5] & 0x10) != 0) start += 10; // Optional ID3v2.4 footer.
         }
-        return start + 4 <= data.Length && data[start] == 0xff &&
-            (data[start + 1] & 0xe6) == 0xe2 && (data[start + 1] & 0x18) != 8 &&
-            data[start + 2] >> 4 > 0 && data[start + 2] >> 4 < 15 && (data[start + 2] & 12) != 12;
+        if (start + 4 > data.Length || data[start] != 0xff || (data[start + 1] & 0xe6) != 0xe2) return false;
+        int version = (data[start + 1] >> 3) & 3, rate = (data[start + 2] >> 2) & 3, index = data[start + 2] >> 4;
+        if (version == 1 || rate == 3 || index == 0 || index == 15) return false;
+        int[] rates = { 44100, 48000, 32000 };
+        int[] kbps = version == 3 ? new[] { 0,32,40,48,56,64,80,96,112,128,160,192,224,256,320 } :
+            new[] { 0,8,16,24,32,40,48,56,64,80,96,112,128,144,160 };
+        int frame = (version == 0 ? 288000 : 144000) * kbps[index] / rates[rate] + ((data[start + 2] >> 1) & 1);
+        return start + frame <= data.Length;
+    }
+
+    private static bool IsWave(byte[] data)
+    {
+        if (data.Length < 44 || System.Text.Encoding.ASCII.GetString(data, 0, 4) != "RIFF" ||
+            System.Text.Encoding.ASCII.GetString(data, 8, 4) != "WAVE") return false;
+        int sizeField = BitConverter.ToInt32(data, 4);
+        if (sizeField < 36 || sizeField > data.Length - 8) return false;
+        bool format = false;
+        for (int pos = 12; pos <= sizeField; )
+        {
+            string tag = System.Text.Encoding.ASCII.GetString(data, pos, 4);
+            int size = BitConverter.ToInt32(data, pos + 4);
+            if (size < 0 || size > sizeField - pos) return false;
+            if (tag == "fmt ") format = size >= 16 && BitConverter.ToUInt16(data, pos + 10) > 0 &&
+                BitConverter.ToUInt32(data, pos + 12) > 0;
+            if (tag == "data") return format && size > 0;
+            pos += 8 + size + size % 2;
+        }
+        return false;
     }
 
     private static async Task<byte[]> FetchAsync(HttpClient client, string name, CancellationToken token)
@@ -116,7 +194,8 @@ internal static class LootAlertFiles
                 if (type == null || !String.Equals(type.MediaType, "audio/mpeg", StringComparison.OrdinalIgnoreCase)
                     || length > MaxBytes) throw new IOException("Unexpected alert preview response.");
                 byte[] data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                if ((length.HasValue && length.Value != data.Length) || !IsMp3(data))
+                if ((length.HasValue && length.Value != data.Length) || data.Length < 1024 ||
+                    data.Length > MaxBytes || !IsMp3(data))
                     throw new IOException("Invalid or incomplete alert preview.");
                 return data;
             }

@@ -13,11 +13,14 @@ internal sealed class LootInspector : UserControl
     internal event Action<int> TierChanged;
     internal event Action<LootRule> PreviewRequested;
     internal event Action BrowseRequested, SavePresetRequested;
+    internal event Action<string> EditPresetRequested;
+    internal Func<string, string> PresetName;
 
     private readonly string root;
     private readonly Panel page = new Panel { Dock = DockStyle.Top };
     private readonly DropPreview preview = new DropPreview();
     private readonly Label appearance = LootTheme.Label("Presets", 10, true);
+    private readonly Button editPreset = LootTheme.Button("");
     private readonly Button browse = LootTheme.Button("Browse all…"), savePreset = LootTheme.Button("+ Save preset");
     private readonly Button[] presets = new Button[4], swatches = new Button[3];
     private readonly Button[] currencies = { LootTheme.Button("Divine"), LootTheme.Button("Exalted"), LootTheme.Button("Chaos") };
@@ -27,10 +30,11 @@ internal sealed class LootInspector : UserControl
     private readonly Label iconLabel = LootTheme.Label("Map icon");
     private readonly Label colorLabel = LootTheme.Label("Icon color");
     private readonly ComboBox beam = LootTheme.Picker(), icon = LootTheme.Picker(), iconColor = LootTheme.Picker();
-    private readonly Label audio = LootTheme.Label("Alert sound", 10, true);
+    private readonly Label audio = LootTheme.Label("Alert", 10, true);
     private readonly CheckBox mute = new CheckBox { Text = "Mute drop sound", AutoSize = true };
     private readonly ComboBox sound = LootTheme.Picker();
     private readonly Button replay = LootTheme.Button("Play");
+    private readonly Button import = LootTheme.Button("Import MP3…");
     private readonly Label volumeLabel = LootTheme.Label("Volume");
     private readonly NumericUpDown volume = Number("Alert volume", 0, 300);
     private readonly Label conditions = LootTheme.Label("Conditions", 10, true);
@@ -45,13 +49,15 @@ internal sealed class LootInspector : UserControl
     private readonly ComboBox tier = LootTheme.Picker();
     private readonly Label exceptionLabel = LootTheme.Label("OR show", 9, true);
     private readonly ComboBox exceptionTier = LootTheme.Picker();
+    private readonly CheckBox quietBelow = new CheckBox { Text = "Quiet < min",
+        AccessibleName = "Quiet below minimum item level", AutoSize = true, Cursor = Cursors.Hand };
     private readonly CheckBox protectUniques = new CheckBox { Text = "Protect uniques",
         AccessibleName = "Protect uniques", Checked = true, AutoSize = true, Cursor = Cursors.Hand };
     private readonly ComboBox threshold = LootTheme.Picker();
     private readonly Label minimumLabel = LootTheme.Label("");
     private readonly NumericUpDown minimum = Number("Minimum stack", 1, 5000);
     private readonly ToolTip tips = new ToolTip();
-    private bool syncing;
+    private bool syncing, styleOnly, includeEffects = true;
     private float scale = 1;
     private FilterEntry item;
     private LootRule current;
@@ -72,9 +78,9 @@ internal sealed class LootInspector : UserControl
         Font = new Font("Segoe UI", 9f);
         BackColor = LootTheme.Panel;
         ForeColor = LootTheme.Text;
-        page.Controls.AddRange(new Control[] { preview, appearance, browse, savePreset, sizeLabel, fontSize, beamLabel,
-            beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, replay, volumeLabel, volume, conditions,
-            tier, stackLabel, threshold, minimumLabel, minimum, exceptionLabel, exceptionTier, protectUniques, variantLabel });
+        page.Controls.AddRange(new Control[] { preview, appearance, editPreset, browse, savePreset, sizeLabel, fontSize, beamLabel,
+            beam, iconLabel, icon, colorLabel, iconColor, audio, mute, sound, replay, import, volumeLabel, volume, conditions,
+            tier, stackLabel, threshold, minimumLabel, minimum, exceptionLabel, exceptionTier, quietBelow, protectUniques, variantLabel });
         int order = currencies.Length + presets.Length + swatches.Length;
         foreach (Control control in page.Controls)
         {
@@ -87,9 +93,14 @@ internal sealed class LootInspector : UserControl
         }
         browse.ForeColor = LootTheme.Accent;
         savePreset.ForeColor = LootTheme.Mint;
+        editPreset.AutoEllipsis = true;
+        editPreset.ForeColor = LootTheme.Mint;
+        editPreset.Click += delegate {
+            if (EditPresetRequested != null) EditPresetRequested(current.PresetId);
+        };
         browse.Click += delegate { if (BrowseRequested != null) BrowseRequested(); };
         savePreset.Click += delegate { if (SavePresetRequested != null) SavePresetRequested(); };
-        tips.SetToolTip(browse, "Choose a label, full style or saved preset. Applying a style switches to Show.");
+        tips.SetToolTip(browse, "Choose a style or open My presets to edit a saved preset. Applying a style switches to Show.");
         tips.SetToolTip(savePreset, "Save the previewed style for use in any profile. Keeps item conditions separate.");
         for (int i = 0; i < currencies.Length; i++)
         {
@@ -117,11 +128,15 @@ internal sealed class LootInspector : UserControl
         sound.AccessibleName = "Alert sound";
         sound.Items.Add("No alert");
         for (int i = 1; i <= 16; i++) sound.Items.Add("Alert " + i);
-        sound.Items.Add("Custom file…");
+        sound.Items.Add("Import MP3 or WAV…");
         sound.SelectedIndexChanged += ChangeSound;
         replay.Name = "ReplayAlert";
         replay.ForeColor = LootTheme.Mint;
         replay.Click += delegate { PreviewSound(); };
+        import.ForeColor = LootTheme.Mint;
+        import.AccessibleName = "Import MP3 or WAV";
+        import.Click += delegate { sound.SelectedIndex = 17; };
+        tips.SetToolTip(import, "Copy a local MP3 or WAV into the PoE2 filter folder and preview it.");
         tips.SetToolTip(replay, "Replay this alert at the selected volume. Numbered previews come from FilterBlade.");
         mute.CheckedChanged += delegate
         {
@@ -165,6 +180,12 @@ internal sealed class LootInspector : UserControl
             int cutoff = exceptionTier.SelectedIndex == 0 ? 0 : exceptionTier.SelectedIndex + 1;
             Edit(r => r.AlwaysShowTier = cutoff, false);
         };
+        tips.SetToolTip(quietBelow, "Show tier exceptions below the minimum item level with a plain label and no alert, beam or map icon.");
+        quietBelow.CheckedChanged += delegate {
+            if (syncing || item == null || !item.Gear) return;
+            bool quiet = quietBelow.Checked;
+            Edit(r => r.QuietBelowLevel = quiet, false);
+        };
         foreach (Control control in new Control[] { exceptionLabel, exceptionTier })
             tips.SetToolTip(control, "Show this tier and higher at any level, even for unchecked variants and rarities. Applies to non-uniques.");
         tips.SetToolTip(protectUniques, "Checked by default. Leave uniques to the base filter. Uncheck to include them when you choose Hide.");
@@ -200,7 +221,7 @@ internal sealed class LootInspector : UserControl
             bool hasConditions = item.Gear || item.Stackable;
             using (var line = new Pen(LootTheme.Edge))
             {
-                int offset = ConditionsHeight;
+                int offset = StyleOffset;
                 if (hasConditions) e.Graphics.DrawLine(line, Px(14), Px(140 + offset), page.Width - Px(14), Px(140 + offset));
                 int y = Px(357 + offset);
                 e.Graphics.DrawLine(line, Px(14), y, page.Width - Px(14), y);
@@ -364,6 +385,28 @@ internal sealed class LootInspector : UserControl
         get { return current.Copy(); }
     }
 
+    // A separate inspector edits only its private copy. Reuse the same sound
+    // player and cancel outstanding auditions when the dialog closes.
+    internal LootInspector CreatePresetEditor(LootPreset preset)
+    {
+        var editor = new LootInspector(root) {
+            styleOnly = true, item = new FilterEntry { Name = item == null ? preset.Name : item.DropName }
+        };
+        editor.PreviewRequested += rule => { if (PreviewRequested != null) PreviewRequested(rule); };
+        editor.Disposed += delegate { if (PreviewRequested != null) PreviewRequested(null); };
+        editor.LoadStyle(preset.Style, preset.Effects);
+        return editor;
+    }
+
+    internal void LoadStyle(LootStyle source, bool effects)
+    {
+        includeEffects = effects;
+        var copy = new LootRule();
+        source.CopyTo(copy, true);
+        Inspect(item, copy, 1);
+        if (!effects && PreviewRequested != null) PreviewRequested(null);
+    }
+
     internal void ApplyPreset(LootPreset preset)
     {
         Edit(preset.ApplyTo);
@@ -433,11 +476,35 @@ internal sealed class LootInspector : UserControl
             count = selectionCount;
             current = rule == null ? new LootRule() : rule.Copy();
             bool gear = item != null && item.Gear, stack = item != null && item.Stackable;
-            preview.UpdateSample(item, current, rule == null, count, baseSample);
+            var sample = current;
+            if (!includeEffects)
+            {
+                sample = new LootRule();
+                current.CopyTo(sample, false);
+            }
+            preview.UpdateSample(item, sample, rule == null, count, baseSample, styleOnly ?
+                (includeEffects ? "Preset preview" : "Label only  ·  Items keep their effects and sounds") : null);
             tips.SetToolTip(preview, preview.AccessibleName);
             foreach (Control control in page.Controls)
                 if (control != preview) control.Visible = item != null;
             appearance.Text = rule == null || baseSample || rule.Hidden ? "Presets → Show" : "Presets";
+            string linked = count == 1 && !String.IsNullOrEmpty(current.PresetId) && PresetName != null ?
+                PresetName(current.PresetId) : null;
+            editPreset.Visible = linked != null;
+            appearance.Visible = item != null && !styleOnly && linked == null;
+            if (linked != null)
+            {
+                editPreset.Text = "Edit · " + linked;
+                editPreset.AccessibleName = "Edit " + linked;
+                tips.SetToolTip(editPreset, "Edit “" + linked + "” for all linked items. Changing this item's style directly unlinks it.");
+            }
+            if (styleOnly)
+            {
+                browse.Visible = savePreset.Visible = false;
+                foreach (var b in presets) b.Visible = false;
+                foreach (var b in currencies) b.Visible = false;
+                beam.Enabled = icon.Enabled = mute.Enabled = sound.Enabled = import.Enabled = includeEffects;
+            }
             ShowColor(swatches[0], current.TextColor);
             ShowColor(swatches[1], current.BorderColor);
             ShowColor(swatches[2], current.BackgroundColor);
@@ -445,19 +512,21 @@ internal sealed class LootInspector : UserControl
             beam.SelectedItem = current.Beam;
             icon.SelectedItem = current.Icon;
             iconColor.SelectedItem = current.IconColor;
-            iconColor.Enabled = item != null && current.Icon != "None";
+            iconColor.Enabled = item != null && includeEffects && current.Icon != "None";
             bool custom = !String.IsNullOrEmpty(current.CustomSound);
             if (sound.Items.Count > 18 && !Equals(sound.Items[18], current.CustomSound)) sound.Items.RemoveAt(18);
             if (custom && sound.Items.Count == 18) sound.Items.Add(current.CustomSound);
             sound.SelectedIndex = custom ? 18 : current.Sound;
-            tips.SetToolTip(sound, custom ? current.CustomSound : "Choose a game alert or a local MP3 or WAV file.");
+            tips.SetToolTip(sound, custom ? current.CustomSound : "Choose a game alert or copy an MP3 or WAV into the PoE2 filter folder.");
             volume.Value = current.Volume;
-            volume.Enabled = item != null && (custom || current.Sound > 0);
+            volume.Enabled = item != null && includeEffects && (custom || current.Sound > 0);
             replay.Enabled = volume.Enabled && current.Volume > 0;
             mute.Checked = current.Mute;
             ShowVariants(gear);
             tier.Visible = gear;
             exceptionTier.Visible = exceptionLabel.Visible = protectUniques.Visible = gear;
+            quietBelow.Visible = gear && current.AlwaysShowTier != 0;
+            quietBelow.Checked = current.QuietBelowLevel;
             protectUniques.CheckState = current.ProtectUniques ? CheckState.Checked : CheckState.Unchecked;
             protectUniques.ForeColor = current.ProtectUniques ? LootTheme.Gold : LootTheme.Rose;
             exceptionTier.SelectedIndex = current.AlwaysShowTier == 0 ? 0 : current.AlwaysShowTier - 1;
@@ -547,16 +616,16 @@ internal sealed class LootInspector : UserControl
             syncing = true;
             try { sound.SelectedIndex = String.IsNullOrEmpty(current.CustomSound) ? current.Sound : 18; }
             finally { syncing = false; }
-            using (var picker = new OpenFileDialog { InitialDirectory = root, RestoreDirectory = true,
-                Title = "Choose a sound in the filter folder", Filter = "Alert sounds (*.mp3, *.wav)|*.mp3;*.wav" })
+            using (var picker = new OpenFileDialog { RestoreDirectory = true, CheckFileExists = true,
+                Title = "Import a copy into the PoE2 filter folder", Filter = "Alert sounds (*.mp3, *.wav)|*.mp3;*.wav" })
             {
                 if (picker.ShowDialog(this) != DialogResult.OK) return;
-                name = Path.GetFileName(picker.FileName);
-                if (!LootRules.SoundName(name) || !String.Equals(picker.FileName,
-                    Path.GetFullPath(Path.Combine(root, name)), StringComparison.OrdinalIgnoreCase))
+                try { name = LootAlertFiles.Import(root, picker.FileName); }
+                catch (Exception ex)
                 {
-                    MessageBox.Show(this, "Choose a WAV or MP3 file directly inside the filter folder.\n\n" + root,
-                        "Custom alert", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    string message = ex is IOException ? ex.Message :
+                        "Check that the alert is readable and the PoE2 filter folder is writable.";
+                    MessageBox.Show(this, message, "Could not import alert", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
             }
@@ -600,12 +669,13 @@ internal sealed class LootInspector : UserControl
         control.SetBounds(Px(x), Px(y) + (Px(h) - height) / 2, Px(x + w) - Px(x), height);
     }
 
-    private int ConditionsHeight { get { return item == null ? 0 : item.Gear ? 130 : item.Stackable ? 80 : 0; } }
+    // The preset editor omits the shortcut rows between the preview and swatches.
+    private int StyleOffset { get { return styleOnly ? -108 : item == null ? 0 : item.Gear ? 130 : item.Stackable ? 80 : 0; } }
 
     private void Arrange()
     {
         // Changing height can add a vertical scrollbar and immediately change the available width.
-        int offset = ConditionsHeight;
+        int offset = StyleOffset;
         page.Height = Px(item == null ? 152 : 435 + offset);
         const int left = 14;
         float right = page.Width / scale - left, width = right - left;
@@ -630,8 +700,13 @@ internal sealed class LootInspector : UserControl
             Place(rarityLevels[i], x + 24, 206, third - 59, 26);
             Place(resetLevels[i], x + third - 31, 207, 24, 24);
         }
-        Place(exceptionLabel, left, 234, 66);
-        Place(exceptionTier, left + 66, 234, third - 7);
+        float room = width - (quietBelow.PreferredSize.Width + protectUniques.PreferredSize.Width) / scale;
+        float caption = room < 140 ? 28 : 57;
+        exceptionLabel.Text = room < 140 ? "OR" : "OR show";
+        float exceptionWidth = Math.Min(93, room - caption - 16);
+        Place(exceptionLabel, left, 234, caption);
+        Place(exceptionTier, left + caption, 234, exceptionWidth);
+        Place(quietBelow, left + caption + 8 + exceptionWidth, 234, quietBelow.PreferredSize.Width / scale);
         Place(protectUniques, right - protectUniques.PreferredSize.Width / scale, 234, protectUniques.PreferredSize.Width / scale);
         Place(stackLabel, left, 180, 48);
         Place(threshold, left + 48, 180, width - 222);
@@ -641,6 +716,7 @@ internal sealed class LootInspector : UserControl
 
         float actionWidth = Math.Min(110, (width - 116) / 2);
         Place(appearance, left, 147 + offset, width - 2 * actionWidth - 7);
+        Place(editPreset, left, 147 + offset, width - 2 * actionWidth - 7, 27);
         Place(browse, right - 2 * actionWidth - 7, 147 + offset, actionWidth, 27);
         Place(savePreset, right - actionWidth, 147 + offset, actionWidth, 27);
         float cell = (width + 7) / 3;
@@ -658,8 +734,11 @@ internal sealed class LootInspector : UserControl
         Place(beam, left, 315 + offset, cell - 9);
         Place(icon, left + cell, 315 + offset, 139);
         Place(iconColor, left + cell + 148, 315 + offset, cell - 9);
-        Place(audio, left, 367 + offset, 100);
-        Place(replay, left + 102, 367 + offset, 60, 25);
+        Place(audio, left, 367 + offset, 45);
+        Place(replay, left + 45, 367 + offset, 46, 25);
+        float importWidth = Math.Min(106, width - 103 - mute.PreferredSize.Width / scale);
+        import.Text = importWidth < 95 ? "Import…" : "Import MP3…";
+        Place(import, left + 97, 367 + offset, importWidth, 25);
         Place(mute, right - mute.PreferredSize.Width / scale, 367 + offset, mute.PreferredSize.Width / scale);
         Place(sound, left, 400 + offset, width - 138);
         Place(volumeLabel, right - 125, 400 + offset, 58);
@@ -694,15 +773,15 @@ internal sealed class LootInspector : UserControl
             AccessibleRole = AccessibleRole.Graphic;
         }
 
-        internal void UpdateSample(FilterEntry item, LootRule rule, bool inherited, int count, bool baseSample)
+        internal void UpdateSample(FilterEntry item, LootRule rule, bool inherited, int count, bool baseSample, string presetStatus)
         {
             style = item == null ? null : rule;
             compact = item != null && item.Gear;
             int quantity = rule.BelowStack ? rule.MinStack - 1 : rule.MinStack;
             name = item == null ? "Select an item to preview" :
                 (item.Stackable && quantity > 1 ? quantity.ToString("N0") + "× " : "") + item.DropName;
-            status = baseSample ? "Base style sample" : inherited ? "Inherited  ·  sample style" :
-                rule.Hidden ? "Hidden  ·  style preview" : "Shown";
+            status = presetStatus ?? (baseSample ? "Base style sample" : inherited ? "Inherited  ·  sample style" :
+                rule.Hidden ? "Hidden  ·  style preview" : "Shown");
             if (item != null && item.Gear && !inherited && !baseSample)
             {
                 int tier = rule.CommonTier();

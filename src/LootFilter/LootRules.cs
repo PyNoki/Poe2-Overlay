@@ -12,6 +12,8 @@ internal enum LootVariant { Unknown = 0, Plain = 1, Superior = 2, Exceptional = 
 
 internal sealed class LootRule : LootStyle
 {
+    public string PresetId = "";
+    public bool QuietBelowLevel = false;
     public LootVariant Variants = LootVariant.All;
     public bool ProtectUniques = true;
     public bool Hidden = false, BelowStack = false;
@@ -106,6 +108,38 @@ internal sealed class LootBook
     public int Selected = 0;
     // All profiles share one game file and its previous version.
     public string OutputHash = "", BackupHash = "";
+
+    // Maintain a complete style on every rule for preview, deletion and
+    // compatibility with older versions. Saving a preset reuses its ID.
+    internal void ResolveLinks(IEnumerable<LootProfile> profiles)
+    {
+        var byId = Presets.ToDictionary(p => p.Id);
+        foreach (var rule in profiles.SelectMany(p => p.Rules.Values))
+        {
+            if (String.IsNullOrEmpty(rule.PresetId)) continue;
+            LootPreset preset;
+            if (byId.TryGetValue(rule.PresetId, out preset)) preset.ApplyTo(rule);
+            else rule.PresetId = "";
+        }
+    }
+
+    // Stage global edits separately. A failed save must not change any
+    // profile, history entry or pending draft in the open editor.
+    internal LootBook WithPreset(LootPreset previous, LootPreset next)
+    {
+        var result = (LootBook)MemberwiseClone();
+        result.Presets = new List<LootPreset>(Presets);
+        result.Profiles = Profiles.Select(p => p.Copy()).ToList();
+        if (previous != null)
+        {
+            result.Presets.Remove(previous);
+            if (next != null) next.Id = previous.Id;
+        }
+        if (next != null) result.Presets.Add(next);
+        LootPreset.Validate(result.Presets);
+        result.ResolveLinks(result.Profiles);
+        return result;
+    }
 }
 
 internal static class LootRules
@@ -142,7 +176,7 @@ internal static class LootRules
     {
         if (!ValidStyle(rule) || String.IsNullOrWhiteSpace(key) || key.Any(Char.IsControl) ||
             rule.Variants == LootVariant.Unknown || (rule.Variants & ~LootVariant.All) != 0 ||
-            ((rule.Variants != LootVariant.All || !rule.ProtectUniques) &&
+            ((rule.Variants != LootVariant.All || !rule.ProtectUniques || rule.QuietBelowLevel) &&
                 !key.StartsWith("Gear:", StringComparison.OrdinalIgnoreCase)) ||
             rule.MinLevel < 1 || rule.MinLevel > 100 ||
             rule.MinStack < (rule.BelowStack ? 2 : 1) || rule.MinStack > (key == "Gold" ? 1000000 : 5000) ||
@@ -197,6 +231,22 @@ internal static class LootRules
             exception.RarityLevels = null;
             exception.MinLevel = 1;
             exception.HideBelowTier = rule.AlwaysShowTier;
+            // Keep the tier exception visible below a crafting threshold,
+            // without firing the higher-level item's alert or map effects.
+            if (rule.QuietBelowLevel)
+            {
+                var quiet = exception.Copy();
+                new LootStyle().CopyTo(quiet, true);
+                if (rule.RarityLevels == null)
+                {
+                    if (rule.MinLevel > 1) WriteBlock(text, entry, quiet, false, "ItemLevel < " + rule.MinLevel);
+                }
+                else for (int i = 0; i < LootRule.GearRarities.Length; i++)
+                {
+                    quiet.Rarity = LootRule.GearRarities[i];
+                    if (rule.LevelFor(i) > 1) WriteBlock(text, entry, quiet, false, "ItemLevel < " + rule.LevelFor(i));
+                }
+            }
             WriteBlock(text, entry, exception, false);
         }
 
@@ -388,6 +438,7 @@ internal sealed class LootLibrary
                 throw new IOException("Each loot profile needs a distinct name and a base filter.");
             foreach (var pair in profile.Rules) LootRules.Validate(pair.Key, pair.Value);
         }
+        book.ResolveLinks(book.Profiles);
     }
 
     internal LootBook Load()
