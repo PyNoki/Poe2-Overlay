@@ -398,12 +398,13 @@ For resource tracking alone, uncheck Ice, Lightning, Fire, Frenzy Charges and Sa
 
 While the icon stays visible, the countdown uses the last readable time if the digits become obscured. It allows up to 1.6 seconds for a missing icon to reappear as buffs rearrange. The timer clears at expiry and double-checks an unexpectedly early **0:00**. Longer icon gaps appear in **Debug Log** under **Sand**. Use **Cycle stacks** to preview the normal and final five seconds. **Size**, offsets and **Transparency** apply to the timer and the rings together.
 
-### Rage, Shroud and Glory
+### Rage, Shroud, Tear Through Reality and Glory
 
-**Infusions → Resources** offers three optional indicators. All start off. They need the default lower-right keyboard and mouse HUD visible.
+**Infusions → Resources** offers four optional indicators. All start off. They need the default lower-right keyboard and mouse HUD visible.
 
 - Enable **Track Rage** and set **Maximum Rage** to match your character. The red badge estimates Rage from the filled portion of the bar above the skill buttons. Its accuracy depends on the cap and visibility of the bar.
 - Enable **Track Shroud readiness** and choose the slot that holds Shroud. The default is **Upper row · right**. Click **OK** and enable **Show buff rings in PoE2**. A mint **SHROUD** badge appears beside your character when the skill icon looks ready. It disappears on cooldown or if the icon is covered. No calibration is needed. The badge tracks readiness only. If you move the skill, update **Shroud skill position**.
+- Enable **Track Tear Through Reality charges**. The default **Tear skill position** is **Upper row · middle**. With **Split rings across both sides** checked, a violet **TEAR 1** or **TEAR 2** badge appears on the left. Otherwise it joins the resources on the right. Its fill is half or full. It disappears at zero and when the icon or its number cannot be read. The counter reads the visible digits directly and needs no calibration. Use **Cycle stacks** to preview it.
 - For Glory, put your skill in a visible slot. Enable **Track Glory readiness** and select its position, counting from the left on the chosen row. When the skill is ready, click **Learn ready icon**. The window hides. Return to PoE2 within five seconds and keep the pointer off the fully lit icon until the capture finishes.
 
 The gold **GLORY** badge lights when that slot resembles the learned icon. It shows readiness only. A cooldown, animation, weapon swap or covered slot can affect the match. Learn the icon again if you change skills, move it or alter the HUD. The overlay saves 36 average colours locally and discards the image.

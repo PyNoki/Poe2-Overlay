@@ -137,7 +137,7 @@ internal sealed class InfusionPanel : UserControl
         fields.SetColumnSpan(hideEmpty, 2);
         main.Controls.Add(fields, 1, 1);
         var resources = ActionButton("Resources…", EditResources);
-        resources.AccessibleDescription = "Configure Rage, Shroud and Glory tracking";
+        resources.AccessibleDescription = "Configure Rage, Shroud, Tear Through Reality and Glory tracking";
         resources.Anchor = AnchorStyles.Right;
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -314,7 +314,7 @@ internal sealed class InfusionPanel : UserControl
             footer.Text = "Live HUD scanning is off. Select a buff or open Resources.";
         else if (!value.ReadBuffRow)
             footer.Text = "While PoE2 is focused, only the selected resource areas are scanned.";
-        else if (value.TrackRage || value.TrackShroud || value.ReadGlory)
+        else if (value.TrackRage || value.TrackShroud || value.TrackTear || value.ReadGlory)
             footer.Text = "While PoE2 is focused, the buff rows and selected resources are scanned.";
         else
             footer.Text = "While PoE2 is focused, the buff rows are scanned for selected buffs.";
@@ -326,6 +326,8 @@ internal sealed class InfusionPanel : UserControl
         private readonly NumericUpDown maximum = Picker("Maximum Rage", 1, 200, 1);
         private readonly CheckBox shroud = new CheckBox { AutoSize = true, Text = "Track Shroud readiness" };
         private readonly ComboBox shroudSlot = SkillSlot("Shroud skill position");
+        private readonly CheckBox tear = new CheckBox { AutoSize = true, Text = "Track Tear Through Reality charges" };
+        private readonly ComboBox tearSlot = SkillSlot("Tear skill position");
         private readonly CheckBox glory = new CheckBox { AutoSize = true, Text = "Track Glory readiness" };
         private readonly ComboBox glorySlot = SkillSlot("Glory skill position");
         public bool LearnRequested { get; private set; }
@@ -358,13 +360,19 @@ internal sealed class InfusionPanel : UserControl
             MaximizeBox = MinimizeBox = ShowInTaskbar = false;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            AutoScroll = true;
+            Load += delegate { MaximumSize = Screen.FromControl(this).WorkingArea.Size; };
             var layout = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2,
                 Padding = new Padding(16)
             };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 213));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 225));
+            int labelWidth = Math.Max(213, TextRenderer.MeasureText("Shroud skill position", Font).Width + 12);
+            int slotWidth = 225;
+            foreach (string name in tearSlot.Items)
+                slotWidth = Math.Max(slotWidth, TextRenderer.MeasureText(name, Font).Width + SystemInformation.VerticalScrollBarWidth + 20);
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, slotWidth));
 
             rage.Checked = maximum.Enabled = current.TrackRage;
             maximum.Value = current.RageMax;
@@ -382,20 +390,28 @@ internal sealed class InfusionPanel : UserControl
             Hint(layout, 5, "SHROUD lights up beside your character when ready and disappears on cooldown. " +
                 "Keep the skill visible. No calibration needed.");
 
+            tear.Checked = tearSlot.Enabled = current.TrackTear;
+            tearSlot.SelectedIndex = current.TearSlot;
+            tear.CheckedChanged += delegate { tearSlot.Enabled = tear.Checked; };
+            layout.Controls.Add(tear, 0, 6);
+            layout.SetColumnSpan(tear, 2);
+            Field(layout, 7, "Tear skill position", tearSlot, ForeColor);
+            Hint(layout, 8, "TEAR shows 1 or 2 charges and disappears at zero. In split mode it appears on the left. Keep the skill visible.");
+
             glory.Checked = current.TrackGlory;
-            layout.Controls.Add(glory, 0, 6);
+            layout.Controls.Add(glory, 0, 9);
             layout.SetColumnSpan(glory, 2);
             glorySlot.SelectedIndex = current.GlorySlot;
-            Field(layout, 7, "Glory skill position", glorySlot, ForeColor);
+            Field(layout, 10, "Glory skill position", glorySlot, ForeColor);
             var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
             var learn = ActionButton("Learn ready icon", delegate
             {
                 LearnRequested = true;
                 DialogResult = DialogResult.OK;
             });
-            layout.Controls.Add(status, 0, 8);
-            layout.Controls.Add(learn, 1, 8);
-            Hint(layout, 9, "When Glory is full, click Learn ready icon to save. Switch to PoE2 within 5 seconds " +
+            layout.Controls.Add(status, 0, 11);
+            layout.Controls.Add(learn, 1, 11);
+            Hint(layout, 12, "When Glory is full, click Learn ready icon to save. Switch to PoE2 within 5 seconds " +
                 "and keep the icon visible with your cursor off it.");
 
             EventHandler refresh = delegate
@@ -416,15 +432,17 @@ internal sealed class InfusionPanel : UserControl
             var actions = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false };
             actions.Controls.Add(ok);
             actions.Controls.Add(cancel);
-            layout.Controls.Add(actions, 1, 10);
+            layout.Controls.Add(actions, 0, 13);
+            layout.SetColumnSpan(actions, 2);
             Controls.Add(layout);
         }
 
         private static void Hint(TableLayoutPanel layout, int row, string text)
         {
+            int width = (int)(layout.ColumnStyles[0].Width + layout.ColumnStyles[1].Width) - 8;
             var hint = new Label
             {
-                Text = text, AutoSize = true, MaximumSize = new Size(430, 0), ForeColor = Muted,
+                Text = text, AutoSize = true, MaximumSize = new Size(width, 0), ForeColor = Muted,
                 Margin = new Padding(3, 6, 3, 16)
             };
             layout.Controls.Add(hint, 0, row);
@@ -437,6 +455,8 @@ internal sealed class InfusionPanel : UserControl
             value.RageMax = (int)maximum.Value;
             value.TrackShroud = shroud.Checked;
             value.ShroudSlot = shroudSlot.SelectedIndex;
+            value.TrackTear = tear.Checked;
+            value.TearSlot = tearSlot.SelectedIndex;
             value.TrackGlory = glory.Checked;
             if (value.GlorySlot != glorySlot.SelectedIndex)
                 value.GloryReference = "";
@@ -454,6 +474,7 @@ internal sealed class InfusionPanel : UserControl
         public Preview()
         {
             DoubleBuffered = true;
+            AccessibleName = "Buff preview";
             ResizeRedraw = true;
             BackColor = Color.FromArgb(8, 12, 21);
         }
@@ -463,7 +484,7 @@ internal sealed class InfusionPanel : UserControl
             if (Options == null || Options.TrackIce != value.TrackIce || Options.TrackLightning != value.TrackLightning ||
                 Options.TrackFire != value.TrackFire || Options.TrackFrenzy != value.TrackFrenzy || Options.TrackSand != value.TrackSand ||
                 Options.TrackRage != value.TrackRage || Options.TrackGlory != value.TrackGlory ||
-                Options.TrackShroud != value.TrackShroud)
+                Options.TrackShroud != value.TrackShroud || Options.TrackTear != value.TrackTear)
                 step = 0;
             Options = value;
             int ice = value.TrackIce ? value.IceMax : 0;
@@ -473,10 +494,11 @@ internal sealed class InfusionPanel : UserControl
             int rage = value.TrackRage ? value.RageMax : 0;
             int glory = value.TrackGlory ? 1 : 0;
             int shroud = value.TrackShroud ? 1 : 0;
+            int tear = value.TrackTear ? 1 : 0;
             samples.Clear();
             AddSample(new InfusionStacks((ice + 1) / 2, (lightning + 1) / 2, (fire + 1) / 2,
-                (frenzy + 1) / 2, (rage + 1) / 2, glory, value.TrackSand ? 16 : 0, shroud));
-            AddSample(new InfusionStacks(ice, lightning, fire, frenzy, rage, glory, value.TrackSand ? 5 : 0, shroud));
+                (frenzy + 1) / 2, (rage + 1) / 2, glory, value.TrackSand ? 16 : 0, shroud, tear));
+            AddSample(new InfusionStacks(ice, lightning, fire, frenzy, rage, glory, value.TrackSand ? 5 : 0, shroud, 2 * tear));
             AddSample(new InfusionStacks(Math.Min(1, ice), Math.Min(1, lightning), Math.Min(1, fire), Math.Min(1, frenzy)));
             AddSample(new InfusionStacks(ice, 0, 0));
             AddSample(new InfusionStacks(0, lightning, 0));
@@ -485,6 +507,8 @@ internal sealed class InfusionPanel : UserControl
             if (value.TrackSand) AddSample(new InfusionStacks(0, 0, 0, sandSeconds: 3));
             AddSample(new InfusionStacks(0, 0, 0, 0, rage, glory));
             if (value.TrackShroud) AddSample(new InfusionStacks(0, 0, 0, shroud: 1));
+            // With Tear alone there is no other sample to show the empty state.
+            if (value.TrackTear && samples.Count == 2) samples.Add(InfusionStacks.Empty);
             if (step >= samples.Count) step = 0;
             Invalidate();
         }

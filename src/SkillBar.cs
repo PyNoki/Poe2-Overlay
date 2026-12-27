@@ -3,7 +3,7 @@ using System.Drawing;
 
 internal static class SkillBar
 {
-    internal const int UpperRight = 7;
+    internal const int UpperMiddle = 6, UpperRight = 7;
 
     // Slots are physical positions, independent of key bindings. Stay inside
     // the frame and above the key legend on the default keyboard/mouse HUD.

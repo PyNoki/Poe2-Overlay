@@ -24,6 +24,8 @@ public sealed class InfusionSettings
     public string GloryReference { get; set; }
     public bool TrackShroud { get; set; }
     public int ShroudSlot { get; set; }
+    public bool TrackTear { get; set; }
+    public int TearSlot { get; set; }
     public int Scale { get; set; }
     public int Transparency { get; set; }
     public int Horizontal { get; set; }
@@ -46,7 +48,7 @@ public sealed class InfusionSettings
 
     internal bool CanTrack
     {
-        get { return Enabled && OpacityAlpha > 0 && (ReadBuffRow || TrackRage || ReadGlory || TrackShroud); }
+        get { return Enabled && OpacityAlpha > 0 && (ReadBuffRow || TrackRage || ReadGlory || TrackShroud || TrackTear); }
     }
 
     public InfusionSettings()
@@ -63,6 +65,7 @@ public sealed class InfusionSettings
         RageMax = 30;
         GloryReference = "";
         ShroudSlot = SkillBar.UpperRight;
+        TearSlot = SkillBar.UpperMiddle;
         Scale = 100;
     }
 
@@ -77,6 +80,8 @@ public sealed class InfusionSettings
         RageMax = Math.Max(1, Math.Min(200, RageMax));
         if (ShroudSlot < 0 || ShroudSlot > SkillBar.UpperRight)
             ShroudSlot = SkillBar.UpperRight;
+        if (TearSlot < 0 || TearSlot > SkillBar.UpperRight)
+            TearSlot = SkillBar.UpperMiddle;
         if (GlorySlot < 0 || GlorySlot > SkillBar.UpperRight)
         {
             GlorySlot = 0;
@@ -99,6 +104,7 @@ internal static class InfusionRings
     internal static readonly Color Frenzy = Color.FromArgb(91, 255, 142);
     internal static readonly Color Sand = Color.FromArgb(255, 216, 120);
     internal static readonly Color Shroud = Color.FromArgb(88, 244, 209);
+    internal static readonly Color Tear = Color.FromArgb(209, 113, 255);
     private const int FirstResource = 75, ResourceStep = 37;
     private const int SandWarningSeconds = 5;
     private enum Element { Ice, Lightning, Fire, Frenzy }
@@ -128,17 +134,26 @@ internal static class InfusionRings
         return Math.Min(client.Height / 1360f, client.Width / 1160f);
     }
 
+    // With badges on both sides, reserve a centre gap even at the smallest scale.
+    private static float HorizontalOffset(InfusionSettings settings)
+    {
+        return settings.Split && settings.TrackTear ?
+            Math.Max(settings.Horizontal, -12 * settings.Scale / 100f) : settings.Horizontal;
+    }
+
     internal static Rectangle Bounds(Size client, InfusionSettings settings)
     {
         float unit = Unit(client);
         float scale = unit * settings.Scale / 100f;
         bool fourthArc = settings.TrackFrenzy && !settings.Split;
-        int right = (int)Math.Ceiling((fourthArc ? 255 : 220) * scale + settings.Horizontal * unit);
-        int inset = settings.TrackSand ? 8 : settings.TrackRage || settings.TrackGlory || settings.TrackShroud ? 16 : 49;
-        int left = settings.Split ? -right : (int)Math.Floor(inset * scale + settings.Horizontal * unit);
+        float offset = HorizontalOffset(settings) * unit;
+        int right = (int)Math.Ceiling((fourthArc ? 255 : 220) * scale + offset);
+        bool resources = settings.TrackRage || settings.TrackGlory || settings.TrackShroud || settings.TrackTear;
+        int inset = settings.TrackSand ? 8 : resources ? 16 : 49;
+        int left = settings.Split ? -right : (int)Math.Floor(inset * scale + offset);
         int y = (int)Math.Round(settings.Vertical * unit);
         int height = (int)Math.Ceiling((fourthArc ? 205 : 165) * scale);
-        int badges = settings.TrackSand ? SandOffset(settings) + 27 : settings.TrackShroud ? ShroudOffset(settings) + 21 : 0;
+        int badges = settings.TrackSand ? SandOffset(settings) + 27 : NextResource(settings) - ResourceStep + 21;
         int above = Math.Max(height, (int)Math.Ceiling(badges * scale));
         return Rectangle.FromLTRB(left, y - above, right, y + height);
     }
@@ -160,7 +175,7 @@ internal static class InfusionRings
         g.TranslateTransform(centre.X, centre.Y + settings.Vertical * unit);
         float scale = settings.Scale * unit / 100f;
         g.ScaleTransform(scale, scale);
-        float spacing = settings.Horizontal * unit / scale;
+        float spacing = HorizontalOffset(settings) * unit / scale;
         if (settings.TrackFrenzy)
             DrawRing(g, Element.Frenzy, stacks.Frenzy, settings.FrenzyMax, settings.Split,
                 settings.Split ? Middle : Outside, spacing, settings.HideEmpty);
@@ -180,6 +195,12 @@ internal static class InfusionRings
                 Color.FromArgb(255, 212, 100), stacks.Glory);
         if (settings.TrackShroud && stacks.Shroud == 1)
             DrawMeter(g, spacing + 73, -ShroudOffset(settings), "SHROUD", Shroud, 1);
+        if (settings.TrackTear && (stacks.Tear == 1 || stacks.Tear == 2))
+        {
+            float x = settings.Split ? -(spacing + 73) : spacing + 73;
+            int row = settings.Split ? FirstResource : NextResource(settings) - ResourceStep;
+            DrawMeter(g, x, -row, "TEAR " + stacks.Tear, Tear, stacks.Tear / 2f);
+        }
         if (settings.TrackSand && stacks.SandSeconds > 0)
             DrawSand(g, spacing + 69, -SandOffset(settings), stacks.SandSeconds);
         g.Restore(state);
@@ -191,9 +212,15 @@ internal static class InfusionRings
         return FirstResource + (settings.TrackRage ? ResourceStep : 0) + (settings.TrackGlory ? ResourceStep : 0);
     }
 
+    private static int NextResource(InfusionSettings settings)
+    {
+        return ShroudOffset(settings) + (settings.TrackShroud ? ResourceStep : 0) +
+            (settings.TrackTear && !settings.Split ? ResourceStep : 0);
+    }
+
     private static int SandOffset(InfusionSettings settings)
     {
-        return ShroudOffset(settings) + (settings.TrackShroud ? ResourceStep : 0) + 9;
+        return NextResource(settings) + 9;
     }
 
     private static void DrawSand(Graphics g, float x, float y, int seconds)

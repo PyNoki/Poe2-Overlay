@@ -50,6 +50,9 @@ internal static class InfusionTest
             RageReaderTest.Run();
             GloryReaderTest.Run();
             ShroudReaderTest.Run();
+            TearReaderTest.Run();
+            TearDisplayTest.Run();
+            TearOptionsTest.Run();
             FrenzyReaderTest.Run();
             SandTimerTest.Run();
             TestSandCountdown();
@@ -66,6 +69,8 @@ internal static class InfusionTest
                 SandTimerTest.ReplayRows(args[1], args[2]);
             else if (args.Length == 3 && args[0] == "--shroud-replay")
                 ShroudReaderTest.Replay(args[1], args[2]);
+            else if (args.Length == 3 && args[0] == "--tear-replay")
+                TearReaderTest.Replay(args[1], args[2]);
             else if (args.Length > 0)
                 TestCapture(args, fire, frenzy, sand);
             Console.WriteLine("PASS");
@@ -88,6 +93,7 @@ internal static class InfusionTest
         Check(!settings.TrackGlory && settings.GlorySlot == 0 && settings.GloryReference == "",
             "Glory should start disabled without a reference.");
         Check(!settings.TrackShroud && settings.ShroudSlot == 7, "Shroud should default off in the upper-right slot.");
+        Check(!settings.TrackTear && settings.TearSlot == 6, "Tear should default off in the upper middle slot.");
     }
 
     private static void TestSettings()
@@ -98,7 +104,8 @@ internal static class InfusionTest
         {
             var existing = ((ShopSettings)xml.Deserialize(input)).Infusions;
             Check(existing.CanTrack && existing.TrackIce && existing.TrackLightning && existing.TrackFire &&
-                !existing.TrackSand && !existing.TrackShroud && existing.ShroudSlot == 7,
+                !existing.TrackSand && !existing.TrackShroud && existing.ShroudSlot == 7 &&
+                !existing.TrackTear && existing.TearSlot == 6,
                 "An upgrade must preserve enabled tracking and prior choices.");
         }
         using (var input = new StringReader("<ShopSettings><Infusions><Scale>115</Scale></Infusions></ShopSettings>"))
@@ -135,6 +142,8 @@ internal static class InfusionTest
             old.Infusions.GloryReference = "AAEC/w==";
             old.Infusions.TrackShroud = true;
             old.Infusions.ShroudSlot = 3;
+            old.Infusions.TrackTear = true;
+            old.Infusions.TearSlot = 4;
             old.Infusions.Transparency = 37;
             xml.Serialize(stream, old);
             stream.Position = 0;
@@ -151,17 +160,20 @@ internal static class InfusionTest
             Check(saved.Infusions.TrackGlory && saved.Infusions.GlorySlot == 5 && saved.Infusions.GloryReference == "AAEC/w==",
                 "Glory slot or reference did not round trip.");
             Check(saved.Infusions.TrackShroud && saved.Infusions.ShroudSlot == 3, "Shroud settings did not round trip.");
+            Check(saved.Infusions.TrackTear && saved.Infusions.TearSlot == 4, "Tear settings did not round trip.");
             saved.Infusions.FireMax = 0;
             saved.Infusions.FrenzyMax = 0;
             saved.Infusions.RageMax = -1;
             saved.Infusions.GlorySlot = 8;
             saved.Infusions.ShroudSlot = -1;
+            saved.Infusions.TearSlot = 8;
             saved.Infusions.Normalize();
             Check(saved.Infusions.FireMax == 1, "Fire stack limit must be at least one.");
             Check(saved.Infusions.FrenzyMax == 1 && saved.Infusions.RageMax == 1, "Invalid minimum buff limits.");
             Check(saved.Infusions.GlorySlot == 0 && saved.Infusions.GloryReference == "",
                 "An invalid Glory slot must discard its reference.");
             Check(saved.Infusions.ShroudSlot == 7, "Invalid Shroud slot should reset to upper right.");
+            Check(saved.Infusions.TearSlot == 6, "Invalid Tear slot should reset to upper middle.");
             saved.Infusions.FireMax = 10;
             saved.Infusions.FrenzyMax = 10;
             saved.Infusions.RageMax = 201;

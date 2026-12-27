@@ -50,7 +50,8 @@ try {
         }
         if ($InfusionTest) {
             $sources += 'Tests\FrenzyReaderTest.cs', 'Tests\RageReaderTest.cs', 'Tests\GloryReaderTest.cs',
-                'Tests\ShroudReaderTest.cs', 'Tests\SandTimerTest.cs'
+                'Tests\ShroudReaderTest.cs', 'Tests\SandTimerTest.cs', 'Tests\TearReaderTest.cs',
+                'Tests\TearDisplayTest.cs', 'Tests\TearOptionsTest.cs'
         }
         # Only the historical market-based generator depends on the price snapshots.
         if ($FilterTest) {

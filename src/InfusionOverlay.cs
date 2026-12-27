@@ -65,7 +65,7 @@ internal sealed class InfusionOverlay : GameOverlay
                 DebugLog.Write("Sand", "Icon missing for over 1.6 seconds. Countdown cleared.");
             if (seconds != stacks.SandSeconds)
                 stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
-                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud);
+                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud, stacks.Tear);
             Present(client, settings, stacks);
         }
         catch (InvalidOperationException) { ClearRings(); }
@@ -84,30 +84,37 @@ internal sealed class InfusionOverlay : GameOverlay
             using (var image = capture(strip))
                 if (image != null) buffs = InfusionReader.Read(image, client.Height, settings);
         }
-        int rage = -1, glory = -1, shroud = -1;
+        int rage = -1, glory = -1, shroud = -1, tear = -1;
         if (settings.TrackRage)
         {
             using (var bar = capture(RageReader.Area(client)))
                 if (bar != null) rage = RageReader.Read(bar, client, settings.RageMax);
         }
-        bool shared = settings.ReadGlory && settings.TrackShroud && settings.GlorySlot == settings.ShroudSlot;
-        if (settings.ReadGlory)
+        // One capture per selected slot, including when multiple readers share it.
+        for (int slot = 0; slot <= SkillBar.UpperRight; slot++)
         {
-            using (var icon = capture(SkillBar.Area(client, settings.GlorySlot)))
+            bool readGlory = settings.GlorySlot == slot && settings.ReadGlory;
+            bool readShroud = settings.TrackShroud && settings.ShroudSlot == slot;
+            bool readTear = settings.TrackTear && settings.TearSlot == slot;
+            if (!readGlory && !readShroud && !readTear) continue;
+            Rectangle square = SkillBar.Area(client, slot);
+            Rectangle area = readTear ? TearReader.Area(square) : square;
+            using (var icon = capture(area))
             {
-                if (icon != null)
+                if (icon == null) continue;
+                if (readTear) tear = TearReader.Read(icon);
+                if (!readGlory && !readShroud) continue;
+                // Keep the calibrated square exact even when Tear needs the top-left margin.
+                square.Offset(-area.X, -area.Y);
+                if (icon.Width < square.Right || icon.Height < square.Bottom) continue;
+                using (var crop = readTear ? icon.Clone(square, icon.PixelFormat) : null)
                 {
-                    glory = GloryReader.Read(icon, settings.GloryReference);
-                    if (shared) shroud = ShroudReader.Read(icon);
+                    if (readGlory) glory = GloryReader.Read(crop ?? icon, settings.GloryReference);
+                    if (readShroud) shroud = ShroudReader.Read(crop ?? icon);
                 }
             }
         }
-        if (settings.TrackShroud && !shared)
-        {
-            using (var icon = capture(SkillBar.Area(client, settings.ShroudSlot)))
-                if (icon != null) shroud = ShroudReader.Read(icon);
-        }
-        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample, shroud);
+        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample, shroud, tear);
     }
 
     internal static Bitmap CaptureRegion(IntPtr game, Rectangle client, Rectangle screen, Rectangle area)
