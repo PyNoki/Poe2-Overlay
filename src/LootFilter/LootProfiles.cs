@@ -29,6 +29,9 @@ internal sealed partial class LootEditor
             SelectProfile(0);
         }).Enabled = book.Profiles.Count > 1;
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Export presets…", null, delegate { ExportPresets(this); }).Enabled = book.Presets.Count > 0;
+        menu.Items.Add("Load presets…", null, delegate { LoadPresets(this); });
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("View generated filter…", null, delegate { ViewFilter(); });
         menu.Items.Add("Open filter folder", null, delegate { OpenFilterFolder(); }).Enabled = Directory.Exists(store.Root);
         menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };

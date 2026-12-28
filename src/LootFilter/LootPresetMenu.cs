@@ -41,22 +41,30 @@ internal sealed partial class LootEditor
     private void BrowsePresets()
     {
         inspector.ValidateChildren(ValidationConstraints.Visible | ValidationConstraints.Enabled);
-        using (var dialog = PresetWindow("Loot presets", 452, 368))
+        using (var dialog = PresetWindow("Loot presets", 452, 412))
         using (var help = new ToolTip())
         {
             var tabs = new[] { LootTheme.Button("Colors"), LootTheme.Button("Full styles"), LootTheme.Button("") };
             var hint = LootTheme.Label("");
             hint.ForeColor = LootTheme.Muted;
-            hint.Location = new Point(Px(16), Px(90));
+            hint.AutoSize = false;
+            hint.AutoEllipsis = true;
+            hint.SetBounds(Px(16), Px(90), Px(420), Px(22));
             var grid = new Panel { AutoScroll = true };
             grid.SetBounds(Px(16), Px(119), Px(420), Px(232));
-            dialog.Controls.AddRange(new Control[] { hint, grid });
+            var export = LootTheme.Button("Export presets…");
+            var load = LootTheme.Button("Load presets…");
+            export.SetBounds(Px(16), Px(364), Px(206), Px(32));
+            load.SetBounds(Px(230), Px(364), Px(206), Px(32));
+            export.ForeColor = load.ForeColor = LootTheme.Mint;
+            dialog.Controls.AddRange(new Control[] { hint, grid, export, load });
             LootPreset chosen = null;
             Action<int> show = null;
             show = tab => {
                 presetTab = tab;
                 bool custom = tab == 2, colors = tab == 0;
                 tabs[2].Text = "My presets (" + book.Presets.Count + ")";
+                export.Enabled = book.Presets.Count > 0;
                 for (int i = 0; i < tabs.Length; i++)
                 {
                     tabs[i].ForeColor = tab == i ? LootTheme.Bg : LootTheme.Text;
@@ -120,6 +128,12 @@ internal sealed partial class LootEditor
                     }
                 }
                 grid.ResumeLayout(true);
+            };
+            export.Click += delegate { if (ExportPresets(dialog)) hint.Text = status.Text; };
+            load.Click += delegate {
+                if (!LoadPresets(dialog)) return;
+                show(2);
+                hint.Text = status.Text;
             };
             for (int i = 0; i < tabs.Length; i++)
             {

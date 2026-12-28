@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Authentication;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,48 +16,81 @@ internal static class LootAlertFiles
 {
     private const string Source = "https://www.filterblade.xyz/assets/sounds/";
     private const int MaxBytes = 256 * 1024;
-    private const int MaxImportBytes = 16 * 1024 * 1024;
+    internal const int MaxImportBytes = 16 * 1024 * 1024;
+    private static readonly Regex DeviceName = new Regex(
+        @"\A(?:CON|AUX|NUL|PRN|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *\.",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
     private static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
         AllowAutoRedirect = false, UseCookies = false, SslProtocols = SslProtocols.Tls12
     }) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = MaxBytes };
 
-    // Import only on an explicit picker selection. Rules keep a leaf name, so
-    // moving the original recording won't break the filter or its preview.
-    internal static string Import(string root, string source)
+    internal static bool ValidName(string name)
+    {
+        return LootRules.SoundName(name) && !DeviceName.IsMatch(name);
+    }
+
+    private static void CheckFolder(string root)
     {
         var folder = new DirectoryInfo(root);
         if (!folder.Exists) throw new IOException("Open PoE2 once to create the filter folder.");
         if ((folder.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Cannot import sounds into a linked filter folder.");
-        var input = new FileInfo(source);
+    }
+
+    internal static byte[] ReadRecording(FileInfo input)
+    {
         if (!input.Exists || (input.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Select an available local MP3 or WAV file.");
-        string name = input.Name.Replace(';', '_').Replace('#', '_').Trim();
-        if (!LootRules.SoundName(name)) throw new IOException("Select an MP3 or WAV file with a valid filename.");
-        byte[] data;
         using (var reader = new BinaryReader(input.OpenRead()))
         {
             long length = reader.BaseStream.Length;
             if (length > MaxImportBytes) throw new IOException("Choose a shorter alert (16 MB or smaller).");
-            data = reader.ReadBytes((int)length);
+            var data = reader.ReadBytes((int)length);
             if (data.Length != length) throw new IOException("Could not read the entire sound file.");
+            return data;
         }
+    }
+
+    internal static void ValidateRecording(string name, byte[] data)
+    {
+        if (data.Length > MaxImportBytes) throw new IOException("Choose a shorter alert (16 MB or smaller).");
         string extension = Path.GetExtension(name);
-        bool valid = extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ? IsMp3(data) : IsWave(data);
+        bool valid = extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ? IsMp3(data) :
+            extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) && IsWave(data);
         if (!valid)
-            throw new IOException("This file does not look like a complete " + extension.Substring(1).ToUpperInvariant() + " recording.");
+            throw new IOException("This file does not look like a complete MP3 or WAV recording.");
+    }
+
+    // Rules keep a leaf name, so moving the original recording won't
+    // break the filter or its preview.
+    internal static string Import(string root, string source)
+    {
+        var input = new FileInfo(source);
+        string name = input.Name.Replace(';', '_').Replace('#', '_').Trim();
+        if (!ValidName(name)) throw new IOException("Select an MP3 or WAV file with a valid filename.");
+        return Install(root, name, ReadRecording(input), null);
+    }
+
+    internal static string Install(string root, string name, byte[] data, List<string> created)
+    {
+        CheckFolder(root);
+        if (!ValidName(name)) throw new IOException("Select an MP3 or WAV file with a valid filename.");
+        ValidateRecording(name, data);
+        string folder = Path.GetFullPath(root);
+        string extension = Path.GetExtension(name);
 
         // Reuse repeat imports. Never replace another preset's audio, even if
         // the source recording changed without changing its filename.
         string stem = Path.GetFileNameWithoutExtension(name);
         for (int n = 2; ; n++)
         {
-            string path = Path.Combine(folder.FullName, name);
+            string path = Path.Combine(folder, name);
             var existing = new FileInfo(path);
             if (!existing.Exists && !Directory.Exists(path))
             {
                 Publish(path, data, false);
+                if (created != null) created.Add(path);
                 return name;
             }
             if (existing.Exists && (existing.Attributes & FileAttributes.ReparsePoint) == 0 &&
@@ -103,7 +138,7 @@ internal static class LootAlertFiles
         finally { Gate.Release(); }
     }
 
-    private static void Publish(string path, byte[] bytes, bool replaceCache, CancellationToken token = default(CancellationToken))
+    internal static void Publish(string path, byte[] bytes, bool replace, CancellationToken token = default(CancellationToken))
     {
         string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
         bool created = false;
@@ -115,7 +150,7 @@ internal static class LootAlertFiles
                 file.Write(bytes, 0, bytes.Length);
             }
             token.ThrowIfCancellationRequested();
-            if (replaceCache && File.Exists(path)) File.Replace(temp, path, null);
+            if (replace && File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);
             created = false;
         }

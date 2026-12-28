@@ -436,6 +436,14 @@ internal sealed partial class LootEditor : Form
             Report("Preset change failed. " + ex.Message, true);
             return false;
         }
+        AcceptPresets(candidate, linked);
+        Report(next == null ? "Preset deleted. Items keep their last style." :
+            "Saved “" + next.Name + "” · " + LinkedCount(next) + " linked. Apply to update the game filter.");
+        return true;
+    }
+
+    private void AcceptPresets(LootBook candidate, bool linked)
+    {
         draft.Stop();
         unsaved = false;
         if (linked) Remember();
@@ -449,9 +457,6 @@ internal sealed partial class LootEditor : Form
         browser.RefreshRows(false);
         Inspect();
         UpdateActions();
-        Report(next == null ? "Preset deleted. Items keep their last style." :
-            "Saved “" + next.Name + "” · " + LinkedCount(next) + " linked. Apply to update the game filter.");
-        return true;
     }
 
     private void Remember()

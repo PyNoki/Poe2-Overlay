@@ -269,6 +269,11 @@ internal static class LootEditorTest
     // failures after closing the dialog so CI never waits for a click.
     private static void Dialog(Form parent, string action, Action<Form> check)
     {
+        Dialog(parent, action, () => ButtonNamed(parent, action).PerformClick(), check);
+    }
+
+    private static void Dialog(Form parent, string action, Action open, Action<Form> check)
+    {
         Exception failure = null;
         bool opened = false;
         parent.BeginInvoke((Action)delegate {
@@ -279,7 +284,7 @@ internal static class LootEditorTest
             catch (Exception ex) { failure = ex; }
             finally { if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel; }
         });
-        ButtonNamed(parent, action).PerformClick();
+        open();
         Check(opened, "open " + action);
         if (failure != null) throw new InvalidOperationException("Preset dialog " + action, failure);
     }
@@ -297,7 +302,11 @@ internal static class LootEditorTest
             int previews = 0;
             var inspector = Children(form).OfType<LootInspector>().Single();
             inspector.PreviewRequested += r => { if (r != null) previews++; };
-            Dialog(form, "Browse all…", d => ButtonNamed(d, "Full styles").PerformClick());
+            Dialog(form, "Browse all…", d => {
+                Check(!ButtonNamed(d, "Export presets…").Enabled && ButtonNamed(d, "Load presets…").Enabled,
+                    "allow loading into an empty library");
+                ButtonNamed(d, "Full styles").PerformClick();
+            });
             Check(previews == 0 && !File.Exists(store.StatePath), "browsing alone changes nothing");
             Dialog(form, "Browse all…", d => ButtonNamed(d, "Aurora").PerformClick());
             Check(previews == 1 && inspector.CurrentStyle.Sound == 3, "full style previews once");
@@ -310,6 +319,16 @@ internal static class LootEditorTest
                 save.PerformClick();
             });
             Check(library.Load().Presets.Single().Name == "Crafting & maps", "save custom preset immediately");
+            Dialog(form, "Browse all…", d => Dialog(d, "Export presets…", export => {
+                var list = Children(export).OfType<CheckedListBox>().Single();
+                Check(list.CheckedItems.Count == 1 && list.Items[0].ToString().Contains("Crafting & maps"),
+                    "saved presets checked by default");
+                ButtonNamed(export, "Clear").PerformClick();
+                Check(!ButtonNamed(export, "Save file…").Enabled, "no empty exports");
+                ButtonNamed(export, "Select all").PerformClick();
+                Check(ButtonNamed(export, "Save file…").Enabled, "select all custom presets");
+                ButtonNamed(export, "Cancel").PerformClick();
+            }));
             Dialog(form, "Browse all…", d => {
                 ButtonNamed(d, "Colors").PerformClick();
                 ButtonNamed(d, "Jade").PerformClick();
@@ -346,6 +365,49 @@ internal static class LootEditorTest
             Dialog(form, "Browse all…", d => ButtonNamed(d, "Label").PerformClick());
             Check(form.SaveDraft() && library.Load().Profiles[0].Rules.Values.Single().Icon == "Kite",
                 "saved label-only preset after restart");
+        }
+    }
+
+    private static void SharedPresets(FilterStore store)
+    {
+        var library = new LootLibrary(store);
+        var book = library.Load();
+        var preset = LootPreset.Capture("Shared", new LootStyle { Sound = 3 }, true);
+        book = book.WithPreset(null, preset);
+        var rule = new LootRule();
+        preset.ApplyTo(rule);
+        book.Profiles[0].Rules.Add("Divine Orb", rule);
+        library.Save(book);
+        string path = Path.Combine(store.Root, "bundle.poe2presets");
+        LootPresetFile.Save(path, new[] {
+            LootPreset.Capture("Shared", new LootStyle { Sound = 9 }, true),
+            LootPreset.Capture("Skip", new LootStyle(), false)
+        }, store.Root, false);
+        var file = LootPresetFile.Load(path);
+        using (var form = new LootEditor(store))
+        {
+            form.Open(new Rectangle(-16000, -15000, 1024, 600), false, false);
+            Action review = () => form.ReviewPresets(form, file);
+            Dialog(form, "Cancel import", review, dialog => {
+                Check(!Children(dialog).OfType<CheckBox>().Single().Checked, "keep existing styles by default");
+                ButtonNamed(dialog, "Cancel").PerformClick();
+            });
+            Check(library.Load().Presets.Single().Style.Sound == 3, "cancel is read only");
+            ButtonNamed(form, "Hide").PerformClick();
+            Dialog(form, "Load presets", review, dialog => {
+                var check = Children(dialog).OfType<CheckBox>().Single();
+                Check(check.Enabled, "offer to update matches");
+                check.Checked = true;
+                Children(dialog).OfType<CheckedListBox>().Single().SetItemChecked(1, false);
+                ButtonNamed(dialog, "Load presets").PerformClick();
+            });
+            book = library.Load();
+            Check(book.Presets.Single().Id == preset.Id && book.Profiles[0].Rules["Divine Orb"].Hidden &&
+                book.Profiles[0].Rules["Divine Orb"].Sound == 9, "preserve pending item changes and restore selected preset");
+            ButtonNamed(form, "Undo").PerformClick();
+            Check(form.SaveDraft() && !library.Load().Profiles[0].Rules["Divine Orb"].Hidden &&
+                library.Load().Profiles[0].Rules["Divine Orb"].Sound == 9 && !File.Exists(store.Output),
+                "undo remains linked after import without applying to the game");
         }
     }
 
@@ -820,6 +882,7 @@ internal static class LootEditorTest
             RepeatReloads(new FilterStore(repeat, Path.Combine(repeat, "draft.json")));
             RarityEdits(new FilterStore(rarity, Path.Combine(rarity, "draft.json")));
             Gallery(new FilterStore(gallery, Path.Combine(gallery, "draft.json")));
+            SharedPresets(new FilterStore(gallery, Path.Combine(gallery, "shared.json")));
             LinkedPresets(new FilterStore(gallery, Path.Combine(gallery, "linked.json")));
             VariantEdits(new FilterStore(variants, Path.Combine(variants, "draft.json")));
             UniqueEdits(new FilterStore(uniques, Path.Combine(uniques, "draft.json")));

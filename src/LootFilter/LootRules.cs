@@ -128,15 +128,21 @@ internal sealed class LootBook
     // profile, history entry or pending draft in the open editor.
     internal LootBook WithPreset(LootPreset previous, LootPreset next)
     {
-        var result = (LootBook)MemberwiseClone();
-        result.Presets = new List<LootPreset>(Presets);
-        result.Profiles = Profiles.Select(p => p.Copy()).ToList();
+        var presets = new List<LootPreset>(Presets);
         if (previous != null)
         {
-            result.Presets.Remove(previous);
+            presets.Remove(previous);
             if (next != null) next.Id = previous.Id;
         }
-        if (next != null) result.Presets.Add(next);
+        if (next != null) presets.Add(next);
+        return WithPresets(presets);
+    }
+
+    internal LootBook WithPresets(List<LootPreset> presets)
+    {
+        var result = (LootBook)MemberwiseClone();
+        result.Presets = presets;
+        result.Profiles = Profiles.Select(p => p.Copy()).ToList();
         LootPreset.Validate(result.Presets);
         result.ResolveLinks(result.Profiles);
         return result;

@@ -41,7 +41,22 @@ The picker uses Windows English text recognition locally. It works with visible 
 3. To link more items, select them and click the colored name in **Browse all… → My presets**. This switches the items to **Show** and keeps each item's conditions. **Undo** reverses the selection change. Items styled in earlier app versions need to be linked once this way.
 4. Click **Edit** on a linked item or beside the preset in **My presets**. Adjust its colors, size, beam, icon and sound using the preview. **Use item style** copies the current preview into the editor. Check the linked count, then choose **Save changes**. All linked rules across profiles update together, including hidden ones. **Apply** writes the active profile to the game filter.
 
-Changing a linked style directly on one item gives that item its own copy. Changing its conditions keeps the link. Label-only presets let you edit sounds and effects independently. Renaming a preset keeps its links. Deleting one leaves every linked item with its last style. Presets and imported sounds stay local. Deleting a preset or cancelling a style change leaves any imported audio files in place.
+Changing a linked style directly on one item gives that item its own copy. Changing its conditions keeps the link. Label-only presets let you edit sounds and effects independently. Renaming a preset keeps its links. Deleting one leaves every linked item with its last style. Deleting a preset or cancelling a style change leaves any imported audio files in place.
+
+### Share or restore loot presets
+
+The game reads a `.filter` file. Your overlay keeps its editable presets separately. To give a friend both, send the game filter and a preset export.
+
+1. In **Loot filter → Browse all… → Export presets…**, leave everything checked for a backup or select just the styles you want to share. Use **+ Save preset** first for a style you haven't saved yet.
+2. Leave **Include custom MP3 and WAV files** checked to package the selected alerts. Choose **Save file…** and give the `.poe2presets` file a name. The export contains only the selected presets and optional recordings. It excludes item rules, profiles, account settings and local paths.
+3. On the receiving PC, open **Loot filter → Manage… → Load presets…**. Select the file, review the names and choose **Load presets**. You can also use **Browse all…** for either command. The **Manage…** menu works without an item selected.
+4. For an older backup, choose **Older loot editor backups** in the file picker and open a copy of `loot-editor.json`. Only saved presets are read. A game filter alone cannot restore preset names or links.
+
+**Matching names.** The default keeps both styles under different names and skips identical copies. To restore an earlier style in place, check **Update same-name presets and their linked items**. This keeps the local links and updates those items across profiles. Unselected and unrelated presets stay in place.
+
+**Using the presets.** Choose items and click a style in **Browse all… → My presets** to link them. Loading presets doesn't recreate links in a shared game filter. **Apply** writes the current profile to the game filter. Sharing and loading work offline and never send files automatically.
+
+**Sounds.** Included recordings go into the PoE2 filter folder. Existing recordings are reused if identical and kept under separate filenames if different. If an alert is missing, cancel to restore the file or continue without the missing alert. Each export supports up to 512 presets and 32 MB of recordings, with a 16 MB limit per alert.
 
 For gear with **OR show**, choose **Quiet below** to keep lower-level tier exceptions visible with a plain label, without the alert, beam or map icon. The cutoff follows each rarity's minimum item level. For example, a T4 rare at ilvl 81 stays visible while the same base at the minimum of 82 gets the full crafting alert.
 

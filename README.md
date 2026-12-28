@@ -20,7 +20,7 @@ Use **Variants** under the preview to choose **Plain**, **Superior** or **Except
 
 **Protect uniques** is on by default. To give unique drops their own look or sound, choose a base under **Gear** or **Pick loot**, switch to **[Uniques](docs/Guide.md#style-unique-drops)** and apply a preset. Unique rules take priority over the gear rule for that base.
 
-Choose **Browse all…** for 20 label colors and 8 full styles. Use **+ Save preset** to keep a custom look across your profiles. [Manage your presets](docs/Guide.md#save-and-reuse-loot-presets) under **Browse all… → My presets**.
+Choose **Browse all…** for 20 label colors and 8 full styles. Use **Export presets…** to save one or more custom styles and their optional sounds in a `.poe2presets` file. Send it alongside the game filter. Use **Load presets…** to review shared presets or restore a backup. Both commands are also under **Manage…**. [Sharing and backups](docs/Guide.md#share-or-restore-loot-presets)
 
 To hide lower tiers of a base, pick it and choose **Gear rules → Hide below T3**. Higher tiers follow the base filter unless you choose **Show** or give them a style. For different thresholds by rarity, choose **Show**, set **Default ilvl** and customize the minimum level and tier under **Normal**, **Magic** and **Rare**. **OR show → T3+** lets Tier 3 and higher through even for unchecked rarities. Choose **Any ilvl**, **Quiet below** or **Min ilvl** beside the tier to control what happens below the minimum. See the [Storm Dagger example](docs/Guide.md#choose-rarities-and-a-minimum-item-level).
 
