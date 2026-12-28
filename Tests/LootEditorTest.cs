@@ -33,7 +33,8 @@ internal static class LootEditorTest
         File.WriteAllText(config, otherFilter);
         var library = new LootLibrary(store);
         var work = new Rectangle(-16000, -15000, 1280, 720);
-        using (var form = new LootEditor(store))
+        int conflicts = 0;
+        using (var form = new LootEditor(store, message => { conflicts++; return false; }))
         {
             form.Open(work, false, false);
             var controls = Children(form).ToArray();
@@ -133,7 +134,8 @@ internal static class LootEditorTest
             command = false;
             File.AppendAllText(store.Output, "# manual change");
             reload.PerformClick();
-            Check(!command && File.ReadAllText(store.Output).EndsWith("# manual change"), "failed publish never reloads");
+            Check(!command && conflicts == 1 && File.ReadAllText(store.Output).EndsWith("# manual change"),
+                "declining to back up an external edit never reloads or replaces it");
         }
         using (var form = new LootEditor(store))
         {
@@ -408,6 +410,53 @@ internal static class LootEditorTest
             Check(form.SaveDraft() && !library.Load().Profiles[0].Rules["Divine Orb"].Hidden &&
                 library.Load().Profiles[0].Rules["Divine Orb"].Sound == 9 && !File.Exists(store.Output),
                 "undo remains linked after import without applying to the game");
+        }
+    }
+
+    private static void SharedProfile(FilterStore store)
+    {
+        var library = new LootLibrary(store);
+        string path = Path.Combine(store.Root, "friend.poe2profile");
+        var book = new LootBook();
+        book.Profiles[0].Rules["Divine Orb"] = new LootRule { Sound = 6 };
+        LootProfileFile.Save(path, book, store);
+        var file = LootProfileFile.Load(path);
+        string config = Path.Combine(store.Root, "poe2_production_Config.ini");
+        File.WriteAllText(config, "item_filter=None");
+        File.WriteAllText(store.Output, "copied from another player");
+        File.WriteAllText(store.Output + ".bak", "old backup");
+        int prompts = 0, requests = 0;
+        using (var form = new LootEditor(store, message => { prompts++; return false; }))
+        {
+            form.Open(new Rectangle(-16000, -15000, 1024, 600), true, true);
+            form.LeaveEditor += send => { if (send) requests++; };
+            Action import = () => form.ReviewAndApplyProfile(file);
+            Dialog(form, "Cancel profile import", import, dialog => {
+                Check(!Children(dialog).Any(c => c.Text == "Import & reload"), "no reload for a different game filter");
+                ButtonNamed(dialog, "Cancel").PerformClick();
+            });
+            Check(!File.Exists(store.StatePath) && File.ReadAllText(store.Output) == "copied from another player",
+                "profile review and cancel must be read only");
+
+            File.WriteAllText(config, "item_filter=Poe2 Overlay.filter\nitem_filter_loaded_successfully=Poe2 Overlay.filter");
+            Dialog(form, "Import & reload", import, dialog => ButtonNamed(dialog, "Import & reload").PerformClick());
+            var local = library.Load();
+            var reload = (Button)form.Controls.Find("ReloadLoot", true).Single();
+            var list = (ListBox)form.Controls.Find("LootItems", true).Single();
+            Check(prompts == 0 && requests == 1 && reload.Enabled && local.Selected == 1 &&
+                local.Profiles[0].Rules.Count == 0 && list.Items.Count == 1 && !ButtonNamed(form, "Undo").Enabled &&
+                File.ReadAllText(store.Output + ".saved.bak") == "copied from another player" &&
+                File.ReadAllText(store.Output + ".bak.saved.bak") == "old backup" &&
+                File.ReadAllText(store.Output).Contains("PlayAlertSound 6 "), "one-click editable import over a foreign output");
+            ButtonNamed(form, "Hide").PerformClick();
+            reload.PerformClick();
+            Check(prompts == 0 && requests == 2 && library.Load().Profiles[1].Rules["Divine Orb"].Hidden,
+                "edit and reload after a shared profile without additional file prompts");
+            Dialog(form, "Import & apply", import, dialog => ButtonNamed(dialog, "Import & apply").PerformClick());
+            local = library.Load();
+            Check(prompts == 0 && requests == 2 && local.Selected == 2 && local.Profiles[1].Rules["Divine Orb"].Hidden &&
+                !local.Profiles[2].Rules["Divine Orb"].Hidden && !ButtonNamed(form, "Undo").Enabled,
+                "repeat import preserves local edits, clears undo and never sends an unsolicited reload");
         }
     }
 
@@ -873,6 +922,7 @@ internal static class LootEditorTest
         Directory.CreateDirectory(variants);
         string uniques = Path.Combine(temp, "uniques");
         Directory.CreateDirectory(uniques);
+        string shared = Directory.CreateDirectory(Path.Combine(temp, "shared")).FullName;
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
@@ -883,13 +933,14 @@ internal static class LootEditorTest
             RarityEdits(new FilterStore(rarity, Path.Combine(rarity, "draft.json")));
             Gallery(new FilterStore(gallery, Path.Combine(gallery, "draft.json")));
             SharedPresets(new FilterStore(gallery, Path.Combine(gallery, "shared.json")));
+            SharedProfile(new FilterStore(shared, Path.Combine(shared, "draft.json")));
             LinkedPresets(new FilterStore(gallery, Path.Combine(gallery, "linked.json")));
             VariantEdits(new FilterStore(variants, Path.Combine(variants, "draft.json")));
             UniqueEdits(new FilterStore(uniques, Path.Combine(uniques, "draft.json")));
         }
         finally
         {
-            foreach (string folder in new[] { repeat, rarity, gallery, variants, uniques, temp })
+            foreach (string folder in new[] { repeat, rarity, gallery, variants, uniques, shared, temp })
             {
                 foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
                 Directory.Delete(folder);

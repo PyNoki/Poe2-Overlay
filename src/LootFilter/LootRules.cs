@@ -495,23 +495,106 @@ internal sealed class LootLibrary
         FilterStore.Atomic(store.StatePath, json.Serialize(book), false);
     }
 
-    private static void VerifyOwner(string path, string hash)
+    private sealed class ExternalFile
     {
-        if (!FilterStore.Regular(path))
-            throw new IOException(Path.GetFileName(path) + " is not a regular file.");
-        string text = new UTF8Encoding(false, true).GetString(File.ReadAllBytes(path));
-        if (!text.StartsWith(LootRules.Banner, StringComparison.Ordinal) || FilterStore.Digest(text) != hash)
-            throw new IOException(Path.GetFileName(path) + " was edited outside the app. Rename it before applying.");
+        internal string Original, Archive;
+        internal byte[] Contents;
+
+        private static byte[] Read(string path)
+        {
+            if (!FilterStore.Regular(path))
+                throw new IOException(Path.GetFileName(path) + " is not a regular file.");
+            return File.ReadAllBytes(path);
+        }
+
+        internal void Verify(string path)
+        {
+            if (!Read(path).SequenceEqual(Contents))
+                throw new IOException("A filter changed during confirmation. Review it and apply again.");
+        }
+
+        internal static bool Check(List<ExternalFile> conflicts, string path, string expected)
+        {
+            if (!File.Exists(path)) return false;
+            byte[] bytes = Read(path);
+            // Compare the original bytes. Even a filter saved with a different
+            // encoding can be preserved without parsing or re-encoding it.
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+                if (Convert.ToBase64String(hash.ComputeHash(bytes)) == expected &&
+                    bytes.Take(LootRules.Banner.Length).SequenceEqual(Encoding.UTF8.GetBytes(LootRules.Banner))) return true;
+            string archive = path + ".saved.bak";
+            for (int n = 2; File.Exists(archive) || Directory.Exists(archive); n++)
+                archive = path + ".saved-" + n.ToString(CultureInfo.InvariantCulture) + ".bak";
+            conflicts.Add(new ExternalFile { Original = path, Archive = archive, Contents = bytes });
+            return true;
+        }
     }
 
-    internal bool Apply(LootBook book)
+    private sealed class ApplyConflict : IOException
+    {
+        internal readonly List<ExternalFile> Files;
+
+        internal ApplyConflict(List<ExternalFile> files)
+            : base(Path.GetFileName(files[0].Original) + " was edited outside the app. Rename it before applying.")
+        {
+            Files = files;
+        }
+    }
+
+    internal bool Apply(LootBook book, Func<string, bool> confirm = null, LootBook rollbackBook = null)
+    {
+        try { return ApplyWithRetry(book, rollbackBook); }
+        catch (ApplyConflict conflict)
+        {
+            if (confirm == null) throw;
+            string names = String.Join(Environment.NewLine, conflict.Files.Select(file =>
+                Path.GetFileName(file.Original) + "  →  " + Path.GetFileName(file.Archive)));
+            if (!confirm("A filter or backup was copied here or edited outside this app.\n\n" +
+                "Keep these files under new names in the PoE2 filter folder and apply the selected profile?\n\n" + names +
+                "\n\nCancel leaves the files unchanged."))
+                throw new IOException("Apply cancelled. The filter and backup are unchanged.");
+
+            // Move only the exact files reviewed. File.Move cannot overwrite
+            // another archive, even if one appeared while the prompt was open.
+            var moved = new Stack<ExternalFile>();
+            try
+            {
+                foreach (var file in conflict.Files) file.Verify(file.Original);
+                foreach (var file in conflict.Files)
+                {
+                    File.Move(file.Original, file.Archive);
+                    moved.Push(file);
+                    file.Verify(file.Archive);
+                }
+                // Re-read the base and verify ownership again. Consent cannot
+                // extend to another file introduced during the confirmation.
+                return ApplyWithRetry(book, rollbackBook);
+            }
+            catch (Exception ex)
+            {
+                var remaining = new List<string>();
+                foreach (var file in moved)
+                {
+                    try { File.Move(file.Archive, file.Original); }
+                    catch (IOException) { remaining.Add(Path.GetFileName(file.Archive)); }
+                    catch (UnauthorizedAccessException) { remaining.Add(Path.GetFileName(file.Archive)); }
+                }
+                if (remaining.Count != 0)
+                    throw new IOException("Apply failed. Check the saved copies in the filter folder. " +
+                        String.Join(", ", remaining), ex);
+                throw;
+            }
+        }
+    }
+
+    private bool ApplyWithRetry(LootBook book, LootBook rollbackBook)
     {
         // A reader can briefly hold the filter or backup during rapid edits.
         // Retry only Windows sharing, lock or replace conflicts. Each attempt
         // rechecks ownership after rollback, before writing either file.
         for (int attempt = 0; ; attempt++)
         {
-            try { return ApplyOnce(book); }
+            try { return ApplyOnce(book, rollbackBook); }
             catch (IOException ex)
             {
                 int code = ex.HResult & 0xffff;
@@ -521,7 +604,7 @@ internal sealed class LootLibrary
         }
     }
 
-    private bool ApplyOnce(LootBook book)
+    private bool ApplyOnce(LootBook book, LootBook rollbackBook)
     {
         Validate(book);
         if (!Directory.Exists(store.Root))
@@ -539,13 +622,11 @@ internal sealed class LootLibrary
         }
 
         string digest = FilterStore.Digest(text);
-        bool exists = File.Exists(store.Output);
-        if (exists)
-        {
-            VerifyOwner(store.Output, book.OutputHash);
-            if (digest == book.OutputHash) { Save(book); return false; }
-            if (File.Exists(store.Output + ".bak")) VerifyOwner(store.Output + ".bak", book.BackupHash);
-        }
+        var conflicts = new List<ExternalFile>();
+        bool exists = ExternalFile.Check(conflicts, store.Output, book.OutputHash);
+        ExternalFile.Check(conflicts, store.Output + ".bak", book.BackupHash);
+        if (conflicts.Count != 0) throw new ApplyConflict(conflicts);
+        if (exists && digest == book.OutputHash) { Save(book); return false; }
 
         // Commit the ownership record first. A failed settings write must
         // never leave a generated file that the next session can't update.
@@ -557,14 +638,20 @@ internal sealed class LootLibrary
         {
             Save(book);
             saved = true;
-            FilterStore.Atomic(store.Output, text, true);
+            if (exists) FilterStore.Atomic(store.Output, text, true);
+            else
+            {
+                byte[] bytes = new UTF8Encoding(false, true).GetBytes(text);
+                if (bytes.Length >= FilterStore.MaxBytes) throw new IOException("The filter is too large.");
+                LootAlertFiles.Publish(store.Output, bytes, false);
+            }
             return true;
         }
         catch
         {
             book.OutputHash = previous;
             book.BackupHash = backup;
-            if (saved) Save(book);
+            if (saved) Save(rollbackBook ?? book);
             throw;
         }
     }

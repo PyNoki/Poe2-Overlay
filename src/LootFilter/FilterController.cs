@@ -70,7 +70,7 @@ internal sealed class FilterStore
         return sources.ToArray();
     }
 
-    internal static string ReadSource(FilterSource source)
+    internal static string ReadSource(FilterSource source, bool inlineImports = false)
     {
         if(source==null) throw new IOException("Base filter unavailable. Choose another source.");
         if(source.Id=="standalone")return "";
@@ -79,31 +79,42 @@ internal sealed class FilterStore
         string path=Path.GetFullPath(source.Path);
         string root=Path.GetDirectoryName(path);
         if(online) root=Path.GetDirectoryName(root);
+        int budget=inlineImports ? MaxBytes : -1;
         string text=ReadFilter(path,root,new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),ref budget);
         // Ignore changing subscription metadata, but keep the actual filter intact.
         if(online)
             text=Regex.Replace(text,@"\A(?:#(?:Online Item Filter|(?:name|version|realm|errors|hash|filterVersion|filterType|lastUpdate|monthTimeStamp):[^\n]*)\r?\n)+","");
         return text;
     }
 
-    // Preserve Import lines for the game. Check the dependency chain first:
-    // even an Optional import of our not-yet-created file would recurse.
-    private static string ReadFilter(string path,string root,HashSet<string> visiting,HashSet<string> visited)
+    // Normal reads preserve Import lines. Profile exports expand each occurrence
+    // in place, with a shared budget to bound repeated or nested dependencies.
+    private static string ReadFilter(string path,string root,HashSet<string> visiting,HashSet<string> visited,ref int budget)
     {
         if(visiting.Count>=32 || !visiting.Add(path))
             throw new IOException("The base filter has a circular or excessively deep import.");
         if(!Regular(path)) throw new IOException("A filter is missing, too large or linked to another file.");
         string text=File.ReadAllText(path,Utf8);
         ValidateSource(text);
+        bool expand=budget>=0;
+        if(expand && (budget-=Utf8.GetByteCount(text))<0)
+            throw new IOException("The combined base filter and imports are too large to share.");
+        var expanded=expand ? new StringBuilder() : null;
+        bool hasImports=false;
         using(var reader=new StringReader(text))
         {
             string line;
             while((line=reader.ReadLine())!=null)
             {
-                line=line.TrimStart();
-                if(!line.StartsWith("Import",StringComparison.OrdinalIgnoreCase)) continue;
-                Match match=Import.Match(line);
+                string directive=line.TrimStart();
+                if(!directive.StartsWith("Import",StringComparison.OrdinalIgnoreCase))
+                {
+                    if(expand) expanded.AppendLine(line);
+                    continue;
+                }
+                hasImports=true;
+                Match match=Import.Match(directive);
                 if(!match.Success) throw new IOException("Invalid Import in the base filter.");
                 string name=match.Groups[1].Value;
                 string imported=root;
@@ -119,13 +130,14 @@ internal sealed class FilterStore
                 if(!name.EndsWith(".filter",StringComparison.OrdinalIgnoreCase) ||
                    String.Equals(imported,Path.Combine(root,FileName),StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Choose a .filter base that does not import Poe2 Overlay.");
-                if(visited.Contains(imported) || match.Groups[2].Success && !File.Exists(imported)) continue;
-                ReadFilter(imported,root,visiting,visited);
+                if(!expand && visited.Contains(imported) || match.Groups[2].Success && !File.Exists(imported)) continue;
+                string dependency=ReadFilter(imported,root,visiting,visited,ref budget);
+                if(expand) expanded.AppendLine(dependency);
             }
         }
         visiting.Remove(path);
         visited.Add(path);
-        return text;
+        return expand && hasImports ? expanded.ToString() : text;
     }
 
     internal static void ValidateSource(string text)

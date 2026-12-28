@@ -13,7 +13,8 @@ internal sealed partial class LootEditor : Form
 {
     private readonly FilterStore store;
     private readonly LootLibrary library;
-    private readonly LootBook book;
+    private LootBook book;
+    private readonly Func<string, bool> confirmApply;
     private LootProfile Profile { get { return book.Profiles[book.Selected]; } }
     private readonly List<LootProfile> history = new List<LootProfile>();
     private readonly Stack<LootProfile> future = new Stack<LootProfile>();
@@ -50,9 +51,12 @@ internal sealed partial class LootEditor : Form
     internal event Action PickRequested;
     internal FilterEntry[] Catalog { get { return entries; } }
 
-    internal LootEditor(FilterStore store)
+    internal LootEditor(FilterStore store, Func<string, bool> confirmApply = null)
     {
         this.store = store;
+        this.confirmApply = confirmApply ?? (message => MessageBox.Show(this, message,
+            "Keep existing files and apply?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) == DialogResult.OK);
         library = new LootLibrary(store);
         book = library.Load();
         inspector = new LootInspector(store.Root);
@@ -518,7 +522,7 @@ internal sealed partial class LootEditor : Form
         draft.Stop();
         try
         {
-            bool changed = library.Apply(book);
+            bool changed = library.Apply(book, confirmApply);
             unsaved = false;
             reloadProblem = null;
             UpdateActions(true);

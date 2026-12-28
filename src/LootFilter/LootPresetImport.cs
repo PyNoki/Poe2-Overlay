@@ -9,9 +9,10 @@ using System.Linq;
 internal sealed class LootPresetImport
 {
     internal readonly LootBook Book;
+    internal readonly Dictionary<string, string> LocalIds = new Dictionary<string, string>();
     internal int Added, Updated, Skipped;
 
-    private LootPresetImport(LootBook current, List<LootPreset> incoming, bool update)
+    internal LootPresetImport(LootBook current, List<LootPreset> incoming, bool update)
     {
         var all = new List<LootPreset>(current.Presets);
         var names = all.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
@@ -23,12 +24,13 @@ internal sealed class LootPresetImport
             LootPreset local;
             if (names.TryGetValue(p.Name, out local))
             {
-                if (Same(local, next)) { Skipped++; continue; }
+                if (Same(local, next)) { LocalIds.Add(p.Id, local.Id); Skipped++; continue; }
                 if (update)
                 {
                     next.Id = local.Id;
                     next.Name = local.Name;
                     all[all.IndexOf(local)] = next;
+                    LocalIds.Add(p.Id, local.Id);
                     Updated++;
                     continue;
                 }
@@ -43,11 +45,12 @@ internal sealed class LootPresetImport
                     if (reserved.Contains(next.Name)) continue;
                     if (!names.TryGetValue(next.Name, out local) || Same(local, next)) break;
                 }
-                if (local != null) { Skipped++; continue; }
+                if (local != null) { LocalIds.Add(p.Id, local.Id); Skipped++; continue; }
             }
             next.Id = ids.Add(p.Id) ? p.Id : Guid.NewGuid().ToString("N");
             names.Add(next.Name, next);
             all.Add(next);
+            LocalIds.Add(p.Id, next.Id);
             Added++;
         }
         Book = current.WithPresets(all);
@@ -68,7 +71,7 @@ internal sealed class LootPresetImport
             foreach (var preset in incoming)
             {
                 string name = preset.Style.CustomSound;
-                if (name == "" || LootPresetFile.SoundExists(root, name)) continue;
+                if (name == "" || LootShare.SoundExists(root, name)) continue;
                 if (!omitMissing) throw new IOException("Missing custom alert. Check " + name + " and try again.");
                 preset.Style.CustomSound = "";
                 preset.Style.Sound = 0;
@@ -79,14 +82,7 @@ internal sealed class LootPresetImport
         }
         catch
         {
-            // Only remove files this load created. Reused recordings and
-            // similarly named files belonging to another player stay intact.
-            foreach (string path in created)
-            {
-                try { File.Delete(path); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            LootShare.Rollback(created);
             throw;
         }
     }

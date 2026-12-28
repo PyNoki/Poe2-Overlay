@@ -182,6 +182,8 @@ internal sealed class LootBrowser : Panel
         }
     }
 
+    internal void ShowRules() { SwitchTo(RulesTab, ""); }
+
     internal void Locate(string name)
     {
         var unique = entries.FirstOrDefault(e => e.UniqueOnly && e.Name == name && e.Category != Missing);

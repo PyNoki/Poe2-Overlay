@@ -18,6 +18,9 @@ internal sealed partial class LootEditor
     private void ShowProfileMenu()
     {
         var menu = new ContextMenuStrip { Font = Font };
+        menu.Items.Add("Export profile…", null, delegate { ExportProfile(); });
+        menu.Items.Add("Import profile…", null, delegate { ImportProfile(); });
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("New profile…", null, delegate { NameProfile(false, false); });
         menu.Items.Add("Duplicate profile…", null, delegate { NameProfile(true, false); });
         menu.Items.Add("Rename profile…", null, delegate { NameProfile(false, true); });

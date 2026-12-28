@@ -60,7 +60,8 @@ try {
                 'Tests\LootRulesTest.cs', 'Tests\LootEditorTest.cs', 'Tests\LootReloadTest.cs', 'Tests\LootSamplesTest.cs',
                 'Tests\LootLabelMatchTest.cs', 'Tests\LootScreenReaderTest.cs', 'Tests\LootSelectionTest.cs',
                 'Tests\LootAlertFilesTest.cs', 'Tests\LootGearMatchTest.cs', 'Tests\LootPresetFileTest.cs',
-                'Tests\LootPresetImportTest.cs'
+                'Tests\LootPresetImportTest.cs', 'Tests\LootProfileFileTest.cs', 'Tests\LootBaseSnapshotTest.cs',
+                'Tests\LootApplyConflictTest.cs'
         }
     } else {
         if (!$Output) { $Output = 'Poe2Overlay.exe' }

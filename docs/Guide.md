@@ -43,9 +43,22 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 Changing a linked style directly on one item gives that item its own copy. Changing its conditions keeps the link. Label-only presets let you edit sounds and effects independently. Renaming a preset keeps its links. Deleting one leaves every linked item with its last style. Deleting a preset or cancelling a style change leaves any imported audio files in place.
 
+### Share a full profile
+
+1. Select your profile in **Loot filter** and choose **Manage… → Export profile…**. Send the single `.poe2profile` file. The export includes your current draft, even if you haven't clicked **Apply**.
+2. On the receiving PC, choose **Loot filter → Manage… → Import profile…** and open that file. **Import & apply** creates and selects a new editable profile, backs up any existing output and writes `Poe2 Overlay.filter`. A previously copied filter or backup is preserved under a separate `.saved.bak` name.
+3. In PoE2, refresh **Options → Game → Item Filter** and select **Poe2 Overlay** once. If it’s already selected and you opened the editor from the wheel, you can close chat and choose **Import & reload** in step 2 to send `/reloaditemfilter` once.
+4. Edit any item under **My rules** and use **Apply & reload** for later changes. To return to an older profile, choose it in the profile list and apply it.
+
+The file includes item rules and their preset links, all saved presets, and MP3 or WAV alerts used by the rules, presets or base. The base is a local snapshot. It keeps its comments and works without the sender's subscription. Changes on the sender’s PC or to their online subscription do not sync automatically. Export again to share an update. Other profiles, game settings and file ownership records stay on each PC.
+
+Matching names and identical styles reuse a preset. Future edits to that preset affect every linked item on the receiving PC. When styles differ the overlay keeps both and links imported rules to the correct one. Different recordings with the same name are kept separately. Importing again adds a new profile so you can keep local edits.
+
+If an alert is missing, restore it or change the selection before exporting. Use MP3 or WAV files directly in the game's filter folder, up to 16 MB each and 32 MB total. Use a profile from someone you trust, since it decides which drops are hidden.
+
 ### Share or restore loot presets
 
-The game reads a `.filter` file. Your overlay keeps its editable presets separately. To give a friend both, send the game filter and a preset export.
+Use a preset file to share styles on their own. For editable item rules and links, [share a full profile](#share-a-full-profile).
 
 1. In **Loot filter → Browse all… → Export presets…**, leave everything checked for a backup or select just the styles you want to share. Use **+ Save preset** first for a style you haven't saved yet.
 2. Leave **Include custom MP3 and WAV files** checked to package the selected alerts. Choose **Save file…** and give the `.poe2presets` file a name. The export contains only the selected presets and optional recordings. It excludes item rules, profiles, account settings and local paths.
@@ -151,7 +164,7 @@ If the game does not take focus, the editor shows what happened. Your changes ar
 
 If Chat Seller is active, the game is running with higher permissions, or you opened the editor outside the game, use **Apply** and refresh in PoE2 instead.
 
-Drafts are private to this Windows account. Each Apply reads the selected source again and puts your overrides first in `Documents\My Games\Path of Exile 2\Poe2 Overlay.filter`. The previous generated file becomes `Poe2 Overlay.filter.bak`. If an external edit blocks saving, rename that file to preserve your changes and apply again. For an item unavailable after changing bases, return to its original base or remove that override with **Use base**.
+Drafts are private to this Windows account. Each Apply reads the selected source again and puts your overrides first in `Documents\My Games\Path of Exile 2\Poe2 Overlay.filter`. The previous generated file becomes `Poe2 Overlay.filter.bak`. If the game filter or its backup was copied or edited outside the overlay, **Apply** offers to keep the existing files under new names before writing. **Cancel** leaves them alone. For an item unavailable after changing bases, return to its original base or remove that override with **Use base**.
 
 ## Master Crafter
 
