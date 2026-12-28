@@ -54,10 +54,13 @@ internal sealed partial class LootEditor
             grid.SetBounds(Px(16), Px(119), Px(420), Px(232));
             var export = LootTheme.Button("Export presets…");
             var load = LootTheme.Button("Load presets…");
-            export.SetBounds(Px(16), Px(364), Px(206), Px(32));
-            load.SetBounds(Px(230), Px(364), Px(206), Px(32));
+            var linked = LootTheme.Button("Edit linked rules…");
+            linked.SetBounds(Px(16), Px(364), Px(144), Px(32));
+            export.SetBounds(Px(168), Px(364), Px(134), Px(32));
+            load.SetBounds(Px(310), Px(364), Px(126), Px(32));
+            linked.ForeColor = LootTheme.Accent;
             export.ForeColor = load.ForeColor = LootTheme.Mint;
-            dialog.Controls.AddRange(new Control[] { hint, grid, export, load });
+            dialog.Controls.AddRange(new Control[] { hint, grid, linked, export, load });
             LootPreset chosen = null;
             Action<int> show = null;
             show = tab => {
@@ -65,6 +68,7 @@ internal sealed partial class LootEditor
                 bool custom = tab == 2, colors = tab == 0;
                 tabs[2].Text = "My presets (" + book.Presets.Count + ")";
                 export.Enabled = book.Presets.Count > 0;
+                linked.Enabled = HasLinkedRules;
                 for (int i = 0; i < tabs.Length; i++)
                 {
                     tabs[i].ForeColor = tab == i ? LootTheme.Bg : LootTheme.Text;
@@ -76,6 +80,7 @@ internal sealed partial class LootEditor
                     "Change the label, beam, map icon and sounds together.";
                 grid.SuspendLayout();
                 help.RemoveAll();
+                help.SetToolTip(linked, "Choose presets to edit their linked items in the current profile.");
                 while (grid.Controls.Count > 0) grid.Controls[0].Dispose();
                 grid.AutoScrollPosition = Point.Empty;
                 var items = colors ? LootPreset.Colors : !custom ? LootPreset.Full :
@@ -129,6 +134,7 @@ internal sealed partial class LootEditor
                 }
                 grid.ResumeLayout(true);
             };
+            linked.Click += delegate { if (EditLinkedRules(dialog)) dialog.DialogResult = DialogResult.Cancel; };
             export.Click += delegate { if (ExportPresets(dialog)) hint.Text = status.Text; };
             load.Click += delegate {
                 if (!LoadPresets(dialog)) return;

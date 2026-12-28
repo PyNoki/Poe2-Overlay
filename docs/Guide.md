@@ -43,6 +43,15 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 Changing a linked style directly on one item gives that item its own copy. Changing its conditions keeps the link. Label-only presets let you edit sounds and effects independently. Renaming a preset keeps its links. Deleting one leaves every linked item with its last style. Deleting a preset or cancelling a style change leaves any imported audio files in place.
 
+### Edit rules linked to a preset
+
+Open **Loot filter → Manage… → Edit linked rules…** or choose **Edit linked rules…** in **Browse all…**. Check one or more presets. The list shows how many rules use each preset in the active profile.
+
+- To change minimum item level, enter **Default ilvl** and check how many rules will change. The editor keeps each rule's existing tier exception mode by default. Check **Require this ilvl for OR show tiers too** to enforce the level on those exceptions. Click **Set ilvl** with your chosen number. This changes shown gear only. Per-rarity overrides, unique rules, hidden rules and other profiles stay intact.
+- For other edits, choose **Select linked**. Inspect the highlighted rows in **My rules**, then change their conditions together. This selection can include currencies, hidden items and unique rules. Changing a style directly can detach the affected rows from their preset.
+
+**Undo** reverses one bulk edit. Use **Apply** or **Apply & reload** to update PoE2. New items linked later keep their own conditions.
+
 ### Share a full profile
 
 1. Select your profile in **Loot filter** and choose **Manage… → Export profile…**. Send the single `.poe2profile` file. The export includes your current draft, even if you haven't clicked **Apply**.

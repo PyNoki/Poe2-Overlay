@@ -30,6 +30,8 @@ Choose **Import MP3…** beside **Play** to copy a local MP3 or WAV into the PoE
 
 Save a style with **+ Save preset**. Choose it under **Browse all… → My presets** to link more items. Click **Edit** beside the name to change the style or sound for all linked items across profiles. **Apply** writes the selected profile to the game filter. [How linked presets work](docs/Guide.md#save-and-reuse-loot-presets)
 
+**Manage… → Edit linked rules…** lets you set a minimum item level for gear linked to one or more presets in the current profile. Choose **Select linked** to edit other conditions together in **My rules**. [Bulk edits and tier exceptions](docs/Guide.md#edit-rules-linked-to-a-preset)
+
 The editor shows both the file it saves and the filter selected in PoE2. If they differ, select **Poe2 Overlay** in the game, then click **Refresh** in the editor. With chat closed, use **Apply & reload** from the wheel to write the file, return to PoE2 and send `/reloaditemfilter` once using the clipboard. **Apply** alone leaves chat and the clipboard untouched.
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.

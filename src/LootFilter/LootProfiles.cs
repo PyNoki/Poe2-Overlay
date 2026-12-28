@@ -32,6 +32,7 @@ internal sealed partial class LootEditor
             SelectProfile(0);
         }).Enabled = book.Profiles.Count > 1;
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Edit linked rules…", null, delegate { EditLinkedRules(this); }).Enabled = HasLinkedRules;
         menu.Items.Add("Export presets…", null, delegate { ExportPresets(this); }).Enabled = book.Presets.Count > 0;
         menu.Items.Add("Load presets…", null, delegate { LoadPresets(this); });
         menu.Items.Add(new ToolStripSeparator());
