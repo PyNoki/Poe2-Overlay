@@ -152,7 +152,29 @@ internal sealed partial class LootEditor : Form
         };
         Resize += delegate { Arrange(); };
         Arrange();
+        UpgradeLevels();
+    }
+
+    private void UpgradeLevels()
+    {
+        int[] counts;
+        try
+        {
+            var updated = LootLevelUpgrade.Upgrade(book, library.Save, out counts);
+            if (counts[book.Selected] > 0) Remember();
+            book = updated;
+        }
+        catch (Exception ex)
+        {
+            Populate(false);
+            Report("Could not update T1 levels. " + ex.Message, true);
+            return;
+        }
         Populate(false);
+        if (counts[book.Selected] > 0)
+            Report("Updated " + counts[book.Selected] + " T1 rules to ilvl 81. Apply to use them, or Undo to revert.");
+        else if (counts.Sum() > 0)
+            Report("Updated T1 rules to ilvl 81 in other profiles. Select a profile and apply to use it.");
     }
 
     internal void Open(Rectangle work, bool inGame, bool allowReload)

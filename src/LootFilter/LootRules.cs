@@ -107,6 +107,7 @@ internal sealed class LootBook
     public List<LootProfile> Profiles = new List<LootProfile> { new LootProfile() };
     public List<LootPreset> Presets = new List<LootPreset>();
     public int Selected = 0;
+    public int GearLevelRevision = 0;
     // All profiles share one game file and its previous version.
     public string OutputHash = "", BackupHash = "";
 

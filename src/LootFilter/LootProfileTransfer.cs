@@ -71,7 +71,8 @@ internal sealed partial class LootEditor
             file.RuleCount, file.PresetCount, file.SoundCount), 10, true);
         summary.Location = new Point(Px(16), Px(86));
         var note = LootTheme.Label((file.Standalone ? "Standalone filter. " : "Local copy of the base filter. ") +
-            "Identical presets stay linked across profiles.\n\n" +
+            "Identical presets stay linked across profiles.\n" +
+            (file.UpgradedLevels > 0 ? file.UpgradedLevels + " T1 rules updated to ilvl 81.\n" : "\n") +
             "Adds a new editable profile and writes Poe2 Overlay.filter. Existing filter files are backed up automatically.");
         note.AutoSize = false;
         note.SetBounds(Px(16), Px(118), Px(436), Px(85));

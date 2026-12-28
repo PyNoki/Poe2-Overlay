@@ -18,6 +18,7 @@ internal sealed class LootProfileFile
     private Dictionary<string, byte[]> sounds;
 
     internal int RuleCount { get { return profile.Rules.Count; } }
+    internal int UpgradedLevels { get; private set; }
     internal int PresetCount { get { return presets.Count; } }
     internal int SoundCount { get { return sounds.Count; } }
     internal bool Standalone { get { return original.Length == 0; } }
@@ -67,7 +68,7 @@ internal sealed class LootProfileFile
         var audio = LootShare.EncodeSounds(store.Root, file.References());
         LootShare.Write(path, ".poe2profile", MaxBytes, new {
             Format = Format, Version = Version, Name = selected.Name, Rules = selected.Rules,
-            Presets = file.presets, Base = file.original, Sounds = audio
+            Presets = file.presets, Base = file.original, Sounds = audio, GearLevelRevision = LootLevelUpgrade.Revision
         });
     }
 
@@ -115,6 +116,9 @@ internal sealed class LootProfileFile
             var styles = LootShare.Field<object[]>(fields, "Presets")
                 .Select(p => LootPresetFile.ParsePreset(p as Fields, false)).ToList();
             var file = new LootProfileFile(incoming, styles, LootShare.Field<string>(fields, "Base"));
+            if (!fields.ContainsKey("GearLevelRevision") ||
+                LootShare.Field<int>(fields, "GearLevelRevision") < LootLevelUpgrade.Revision)
+                file.UpgradedLevels = LootLevelUpgrade.Apply(incoming);
             file.sounds = LootShare.DecodeSounds(LootShare.Field<Fields>(fields, "Sounds"), file.References(), true);
             return file;
         });

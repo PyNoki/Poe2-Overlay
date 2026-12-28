@@ -301,6 +301,7 @@ internal static class FilterTest
             LootProfileFileTest.Run();
             LootApplyConflictTest.Run();
             LootPresetBulkTest.Run();
+            LootLevelUpgradeTest.Run();
             LootReloadTest.Run();
             LootEditorTest.Run();
             ListingTables();

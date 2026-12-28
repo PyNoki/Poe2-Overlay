@@ -52,6 +52,8 @@ Open **Loot filter → Manage… → Edit linked rules…** or choose **Edit lin
 
 **Undo** reverses one bulk edit. Use **Apply** or **Apply & reload** to update PoE2. New items linked later keep their own conditions.
 
+**Shared T1 profile update in v1.29.1.** Open **Loot filter** after updating. The editor checks older profiles once, including older full profile imports. For the original 101 linked T1 bases, it lowers the default minimum from 82 to 81 on rules still set to show Exceptional or T5 gear with the minimum required for both. T2, unique rules and customized conditions stay intact. Choose **Apply & reload** to use the updated draft in the game. If you changed the set of linked bases, use **Edit linked rules…** to adjust that preset manually.
+
 ### Share a full profile
 
 1. Select your profile in **Loot filter** and choose **Manage… → Export profile…**. Send the single `.poe2profile` file. The export includes your current draft, even if you haven't clicked **Apply**.
