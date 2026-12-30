@@ -507,4 +507,16 @@ Open **Chat Seller**, enter your sale message, and select a channel range. The d
 
 **Use Space in PoE2** reserves the key while the rotation is running and PoE2 is focused. Choose **Change hotkeys** to change either shortcut. Holding a key does not confirm a draft. Changing focus, switching clients or rebinding also clears confirmation. Close any open draft with **Esc** and start the current step again. [GGG macro rules](https://www.pathofexile.com/developer/docs/index#policy)
 
-**Whisper sound** is off by default. Enabling it reads `Client.txt` for incoming whispers and plays the Windows notification sound while Poe2 Overlay is running, including in the tray. The rotation itself works without the log.
+### Whisper sounds
+
+**Extra whisper sound** in Chat Seller and the tray menu controls the overlay’s Windows chime. PoE2 keeps its own audio settings in every mode. Your choice is saved independently of the rotation.
+
+| What you want | Extra whisper sound | Only when PoE2 is in the background |
+| --- | --- | --- |
+| PoE2’s own sound only | Off (default) | — |
+| PoE2’s sound in game and a Windows chime when you switch away | On | On |
+| An extra Windows chime for all incoming whispers | On | Off |
+
+**Test chime** previews the Windows sound. The overlay reads new incoming whispers from `Client.txt` only while the extra sound is on. Turning it off stops monitoring. Turning it back on skips old whispers.
+
+If the game is silent, check **Options → Sound → Chat Alerts Volume** and **Master Volume** in PoE2. With **Mute in Background** on, you can use the background-only chime while keeping other game audio quiet when you switch away.

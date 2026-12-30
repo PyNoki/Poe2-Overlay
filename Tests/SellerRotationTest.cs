@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -97,7 +98,110 @@ internal static class SellerRotationTest
         }
     }
 
-    internal static void Run()
+    private static void CheckWhisperPreferences(string root)
+    {
+        var defaults = ShopSettings.CreateDefault().ChatSeller;
+        Check(!defaults.WhisperAlertsEnabled && !defaults.WhisperBackgroundOnly, "New profile opted into whisper alerts.");
+        string path = Path.Combine(root, "seller.xml");
+        File.WriteAllText(path, "<ShopSettings><ChatSeller><WhisperAlertsEnabled>true</WhisperAlertsEnabled>" +
+            "<Listing>test listing</Listing><ClientLogPath>test.log</ClientLogPath></ChatSeller></ShopSettings>");
+        var settings = ShopSettings.Load(path);
+        bool canSave = true;
+        using (var panel = new TradeChatPanel(settings, () => {
+            if (!canSave) return false;
+            settings.Save(path);
+            return true;
+        }))
+        {
+            int changes = 0, rotations = 0, previews = 0;
+            panel.WhisperSettingsChanged += delegate { changes++; };
+            panel.RotationChanged += delegate { rotations++; };
+            panel.TestWhisperSound += delegate { previews++; };
+            var sound = (CheckBox)panel.Controls.Find("SellerWhisperSound", true)[0];
+            var background = (CheckBox)panel.Controls.Find("SellerWhisperBackground", true)[0];
+            var test = (Button)panel.Controls.Find("SellerTestChime", true)[0];
+            var hint = panel.Controls.Find("SellerWhisperHint", true)[0];
+            Check(sound.Checked && background.Enabled && !background.Checked, "Legacy alerts changed mode.");
+            test.PerformClick();
+            Check(previews == 1 && changes == 0, "Testing the chime changed alert settings.");
+            canSave = false;
+            background.Checked = true;
+            panel.ToggleWhisperSound();
+            Check(sound.Checked && background.Enabled && !background.Checked && settings.ChatSeller.WhisperAlertsEnabled &&
+                !settings.ChatSeller.WhisperBackgroundOnly && changes == 0, "Failed save changed the alert mode.");
+            canSave = true;
+            background.Checked = true;
+            panel.ToggleWhisperSound();
+            var saved = ShopSettings.Load(path).ChatSeller;
+            test.PerformClick();
+            Check(previews == 1 && !test.Enabled && hint.Text.Contains("Game sounds only"),
+                "Muted overlay allowed a preview or lost the native audio hint.");
+            Check(!sound.Checked && !background.Enabled && background.Checked &&
+                !saved.WhisperAlertsEnabled && saved.WhisperBackgroundOnly && changes == 2 && rotations == 0,
+                "Tray mute lost the background preference or affected the rotation.");
+            sound.Checked = true;
+            Check(background.Enabled && background.Checked && changes == 3 && rotations == 0,
+                "Panel did not restore the previous alert mode.");
+            ((Button)panel.Controls.Find("SellerStart", true)[0]).PerformClick();
+            saved = ShopSettings.Load(path).ChatSeller;
+            Check(panel.IsActive && saved.WhisperAlertsEnabled && saved.WhisperBackgroundOnly &&
+                saved.ClientLogPath == "test.log" && saved.UseSpaceInGame, "Starting a rotation lost whisper preferences.");
+            panel.ToggleWhisperSound();
+            Check(!sound.Checked && panel.IsActive && rotations == 1 && settings.ChatSeller.UseSpaceInGame,
+                "Muting alerts affected a running rotation.");
+        }
+    }
+
+    private static void CheckWhisperPlayback(string root)
+    {
+        const string incoming = "2026/12/29 12:34:56 123 1ab [INFO Client 12] @From Tester: private whisper\r\n";
+        string log = Path.Combine(root, "Client.txt");
+        File.WriteAllText(log, incoming);
+        int plays = 0, lookups = 0;
+        Func<string> findLog = () => { lookups++; return log; };
+        Action play = () => { plays++; };
+        var watcher = new TradeWhisperWatcher();
+        var seller = new TradeChatSettings();
+        watcher.Configure(seller, findLog);
+        watcher.Poll(false, play);
+        Check(lookups == 0 && plays == 0, "Disabled alerts requested the game log.");
+        seller.WhisperAlertsEnabled = true;
+        watcher.Configure(seller, () => null);
+        Check(!watcher.HasLog, "Missing log was reported as connected.");
+        watcher.Configure(seller, findLog);
+        Check(watcher.HasLog, "Log not detected when the game became available.");
+        File.AppendAllText(log, incoming.Replace("@From", "@To"));
+        watcher.Poll(true, play);
+        Check(plays == 0, "History or an outgoing whisper played an alert.");
+        File.AppendAllText(log, incoming);
+        watcher.Poll(true, play);
+        watcher.Poll(false, play);
+        Check(plays == 1, "All-window mode missed or repeated a focused whisper.");
+        seller.WhisperBackgroundOnly = true;
+        watcher.Configure(seller, findLog);
+        File.AppendAllText(log, incoming);
+        watcher.Poll(true, play);
+        watcher.Poll(false, play);
+        Check(plays == 1, "A focused whisper played immediately or after losing focus.");
+        File.AppendAllText(log, incoming);
+        watcher.Poll(false, play);
+        Check(plays == 2, "Background whisper was missed.");
+        File.AppendAllText(log, incoming);
+        seller.WhisperAlertsEnabled = false;
+        watcher.Configure(seller, findLog);
+        watcher.Poll(false, play);
+        Check(!watcher.HasLog, "Muted overlay retained its log connection.");
+        File.AppendAllText(log, incoming);
+        seller.WhisperAlertsEnabled = true;
+        watcher.Configure(seller, findLog);
+        watcher.Poll(false, play);
+        Check(plays == 2, "A queued or muted whisper was replayed.");
+        File.AppendAllText(log, incoming);
+        watcher.Poll(false, play);
+        Check(plays == 3, "Re-enabling alerts missed the next whisper.");
+    }
+
+    internal static void Run(string root)
     {
         DebugLog.Clear();
         var settings = ShopSettings.CreateDefault();
@@ -176,6 +280,9 @@ internal static class SellerRotationTest
             Check(!panel.IsActive && changes == 4 && sends == 1 && drafts.Count == 7, "Stopped rotation still active.");
         }
         CheckPause();
+        CheckWhisperPreferences(root);
+        CheckWhisperPlayback(root);
+        Console.WriteLine("PASS  Whisper alert preferences, tray toggle, focus changes and silent periods.");
         string log = DebugLog.Export();
         Check(log.Contains("[Seller]") && log.Contains("Rotation started") && log.Contains("Paste keys sent") &&
             log.Contains("Rotation paused") && log.Contains("Rotation resumed") &&

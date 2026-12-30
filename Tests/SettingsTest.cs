@@ -368,7 +368,7 @@ internal static class SettingsTest
             ScanShortcutTest.Run();
             SlotCopyTest.Run();
             SellerKeyInputTest.Run();
-            SellerRotationTest.Run();
+            SellerRotationTest.Run(root);
             TradePreferencesTest.Run();
             TradeLinkTest.Run();
             TradeHudTest.Run();

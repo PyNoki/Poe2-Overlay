@@ -12,6 +12,7 @@ public sealed class TradeChatSettings
     public string ClientLogPath { get; set; }
     public bool UseSpaceInGame { get; set; }
     public bool WhisperAlertsEnabled { get; set; }
+    public bool WhisperBackgroundOnly { get; set; }
 
     public TradeChatSettings()
     {

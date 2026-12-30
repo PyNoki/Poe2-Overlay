@@ -56,6 +56,9 @@ internal sealed partial class OverlayApp
             elevatedGame = false;
             if (inGame)
             {
+                // The overlay can start before a nonstandard game install is discoverable.
+                if (settings.ChatSeller != null && settings.ChatSeller.WhisperAlertsEnabled && !whisperWatcher.HasLog)
+                    ConfigureWhisperSound();
                 bool? higher = GameInputAccess.IsGameElevatedAboveOverlay(target);
                 elevatedGame = higher == true;
                 DebugLog.Write("Focus", "Verified PoE2 window and process. " +

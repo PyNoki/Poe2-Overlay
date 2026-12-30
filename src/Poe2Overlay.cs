@@ -70,6 +70,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     private readonly Timer vendorLifetime = new Timer { Interval = 15000 };
     private readonly Timer whisperTimer = new Timer { Interval = 500 };
     private readonly TradeWhisperWatcher whisperWatcher = new TradeWhisperWatcher();
+    private readonly ToolStripMenuItem whisperMenu = new ToolStripMenuItem("Extra whisper sound");
     private IntPtr game;
     private IntPtr clipboardNoticeWindow;
     private IntPtr vendorWindow;
@@ -134,6 +135,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         desk.Seller.RotationChanged += UpdateShortcutFocus;
         desk.Favorites.LeagueResolved += delegate { SyncExpeditionLeague(desk.Favorites.ResolvedLeague); };
         desk.Seller.WhisperSettingsChanged += ConfigureWhisperSound;
+        desk.Seller.TestWhisperSound += PlayWhisperSound;
         desk.Infusions.LearnGloryRequested += LearnGlory;
         desk.Settings.UpdateStarted += ExitThread;
         desk.Shown += delegate { RefreshGame(); desk.Settings.StartUpdates(); };
@@ -157,6 +159,8 @@ internal sealed partial class OverlayApp : ApplicationContext
         trayMenu.Items.Add("Master Crafter…", null, delegate { ShowDesk(DeskTab.Craft); });
         trayMenu.Items.Add("Price favorites…", null, delegate { ShowDesk(DeskTab.Favorites); });
         trayMenu.Items.Add("Chat Seller…", null, delegate { ShowDesk(DeskTab.Seller); });
+        whisperMenu.Click += delegate { desk.Seller.ToggleWhisperSound(); };
+        trayMenu.Items.Add(whisperMenu);
         trayMenu.Items.Add("Infusions…", null, delegate { ShowDesk(DeskTab.Infusions); });
         trayMenu.Items.Add("Rewards…", null, delegate { ShowDesk(DeskTab.Expedition); });
         trayMenu.Items.Add("Loot filter…", null, delegate { OpenLootEditor(); });
@@ -204,8 +208,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         copiedTimer.Tick += delegate { HideClipboardNotice(); };
         whisperTimer.Tick += delegate
         {
-            if (whisperWatcher.CheckForNewWhispers())
-                PlayWhisperSound();
+            whisperWatcher.Poll(GameWindows.GameFocused, PlayWhisperSound);
         };
         ConfigureWhisperSound();
         foregroundTimer.Start();
@@ -865,11 +868,10 @@ internal sealed partial class OverlayApp : ApplicationContext
     private void ConfigureWhisperSound()
     {
         TradeChatSettings seller = settings.ChatSeller;
-        string path = null;
-        if (seller != null && seller.WhisperAlertsEnabled)
-            path = File.Exists(seller.ClientLogPath) ? seller.ClientLogPath : GameWindows.FindClientLog();
-        whisperWatcher.SetPath(path);
-        whisperTimer.Enabled = !String.IsNullOrWhiteSpace(path);
+        whisperWatcher.Configure(seller, GameWindows.FindClientLog);
+        whisperTimer.Enabled = whisperWatcher.HasLog;
+        whisperMenu.Checked = seller != null && seller.WhisperAlertsEnabled;
+        desk.Seller.ShowWhisperLogStatus(whisperWatcher.HasLog);
     }
 
     private static void PlayWhisperSound()
@@ -887,7 +889,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         DisposeOverlayWheel();
         copiedTimer.Dispose();
         whisperTimer.Dispose();
-        whisperWatcher.SetPath(null);
+        whisperWatcher.Configure(null, null);
         DismissVendor();
         vendorLifetime.Dispose();
         vendorDismissal.Dispose();
@@ -1301,6 +1303,7 @@ internal static class GameWindows
     private static uint verifiedProcess;
 
     public static IntPtr Foreground { get { return GetForegroundWindow(); } }
+    internal static bool GameFocused { get { return IsGame(Foreground); } }
 
     internal static CopySource ClipboardSource(IntPtr game)
     {

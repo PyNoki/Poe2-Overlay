@@ -18,6 +18,9 @@ internal sealed class TradeChatPanel : UserControl
     private readonly NumericUpDown last = ChannelPicker("Last trade channel");
     private readonly CheckBox spaceInGame = new CheckBox();
     private readonly CheckBox whisperSound = new CheckBox();
+    private readonly CheckBox whisperBackground = new CheckBox();
+    private readonly Label whisperHint = MakeLabel("", Muted);
+    private readonly Button testChime;
     private readonly Label channel;
     private readonly Label status;
     private readonly Label help;
@@ -38,6 +41,7 @@ internal sealed class TradeChatPanel : UserControl
     public bool UseSpaceInGame { get { return spaceInGame.Checked; } }
     public bool IsSubmitting { get { return submitting; } }
     public event Action WhisperSettingsChanged;
+    public event Action TestWhisperSound;
     public event Action HotkeysRequested;
     public event Action RotationChanged;
 
@@ -98,9 +102,23 @@ internal sealed class TradeChatPanel : UserControl
             LinkColor = Accent, ActiveLinkColor = TextColor, Margin = new Padding(0, 8, 18, 2)
         };
         keys.LinkClicked += delegate { if (HotkeysRequested != null) HotkeysRequested(); };
-        ConfigureCheckbox(whisperSound, "Whisper sound (reads Client.txt)");
-        preferences.Controls.AddRange(new Control[] { spaceInGame, keys, whisperSound });
+        preferences.Controls.AddRange(new Control[] { spaceInGame, keys });
         layout.Controls.Add(preferences);
+
+        var alerts = MakeRow();
+        whisperSound.Name = "SellerWhisperSound";
+        whisperBackground.Name = "SellerWhisperBackground";
+        ConfigureCheckbox(whisperSound, "Extra whisper sound");
+        ConfigureCheckbox(whisperBackground, "Only when PoE2 is in the background");
+        testChime = MakeButton("Test chime", delegate
+        {
+            if (whisperSound.Checked && TestWhisperSound != null) TestWhisperSound();
+        });
+        testChime.Name = "SellerTestChime";
+        alerts.Controls.AddRange(new Control[] { whisperSound, whisperBackground, testChime });
+        layout.Controls.Add(alerts);
+        whisperHint.Name = "SellerWhisperHint";
+        layout.Controls.Add(whisperHint);
 
         channel = MakeLabel("", Accent);
         channel.Font = new Font(Font.FontFamily, 13F, FontStyle.Bold);
@@ -116,6 +134,7 @@ internal sealed class TradeChatPanel : UserControl
             var available = new Size(Math.Max(100, ClientSize.Width - 44), 0);
             help.MaximumSize = available;
             status.MaximumSize = available;
+            whisperHint.MaximumSize = available;
         };
 
         setup = new Control[] { listing, template, first, last };
@@ -126,10 +145,34 @@ internal sealed class TradeChatPanel : UserControl
         last.Value = Math.Max(1, saved.LastChannel);
         spaceInGame.Checked = saved.UseSpaceInGame;
         whisperSound.Checked = saved.WhisperAlertsEnabled;
+        whisperBackground.Checked = saved.WhisperBackgroundOnly;
+        RefreshWhisperControls();
         spaceInGame.CheckedChanged += delegate { SavePreferences(); };
         whisperSound.CheckedChanged += delegate { SavePreferences(); };
+        whisperBackground.CheckedChanged += delegate { SavePreferences(); };
         RefreshHotkey();
         ShowStatus("Set your listing and channel range, then start the rotation.");
+    }
+
+    internal void ToggleWhisperSound()
+    {
+        whisperSound.Checked = !whisperSound.Checked;
+    }
+
+    private void RefreshWhisperControls()
+    {
+        whisperBackground.Enabled = testChime.Enabled = whisperSound.Checked;
+        ShowWhisperLogStatus(true);
+    }
+
+    internal void ShowWhisperLogStatus(bool hasLog)
+    {
+        whisperHint.Text = !whisperSound.Checked ?
+            "Game sounds only. If whispers are silent, check Chat Alerts Volume and Mute in Background in PoE2’s Sound options." :
+            !hasLog ? "Waiting for Client.txt. Start PoE2 and bring it into focus to find the log." :
+            whisperBackground.Checked ?
+            "The overlay reads Client.txt and chimes only while you’re away. PoE2 controls its own whisper sound." :
+            "The overlay reads Client.txt and adds a Windows chime to incoming whispers. PoE2’s own sound stays unchanged.";
     }
 
     public void RefreshHotkey()
@@ -167,13 +210,18 @@ internal sealed class TradeChatPanel : UserControl
         TradeChatSettings saved = settings.ChatSeller ?? new TradeChatSettings();
         bool previousSpace = saved.UseSpaceInGame;
         bool previousSound = saved.WhisperAlertsEnabled;
+        bool previousBackground = saved.WhisperBackgroundOnly;
         saved.UseSpaceInGame = UseSpaceInGame;
         saved.WhisperAlertsEnabled = whisperSound.Checked;
+        saved.WhisperBackgroundOnly = whisperBackground.Checked;
         settings.ChatSeller = saved;
         if (saveSettings())
         {
-            if (previousSound != saved.WhisperAlertsEnabled && WhisperSettingsChanged != null)
-                WhisperSettingsChanged();
+            if (previousSound != saved.WhisperAlertsEnabled || previousBackground != saved.WhisperBackgroundOnly)
+            {
+                RefreshWhisperControls();
+                if (WhisperSettingsChanged != null) WhisperSettingsChanged();
+            }
             if (previousSpace != saved.UseSpaceInGame)
             {
                 DebugLog.Write("Seller", UseSpaceInGame ? "Chat shortcut enabled." : "Chat shortcut disabled.");
@@ -184,9 +232,11 @@ internal sealed class TradeChatPanel : UserControl
         }
         saved.UseSpaceInGame = previousSpace;
         saved.WhisperAlertsEnabled = previousSound;
+        saved.WhisperBackgroundOnly = previousBackground;
         restoringSettings = true;
         spaceInGame.Checked = previousSpace;
         whisperSound.Checked = previousSound;
+        whisperBackground.Checked = previousBackground;
         restoringSettings = false;
         ShowStatus("Poe2 Overlay could not save that setting.");
     }
@@ -201,6 +251,7 @@ internal sealed class TradeChatPanel : UserControl
             CommandTemplate = template.Text, Listing = listing.Text,
             FirstChannel = (int)first.Value, LastChannel = (int)last.Value,
             UseSpaceInGame = UseSpaceInGame, WhisperAlertsEnabled = whisperSound.Checked,
+            WhisperBackgroundOnly = whisperBackground.Checked,
             ClientLogPath = previous == null ? "" : previous.ClientLogPath
         };
         string error;

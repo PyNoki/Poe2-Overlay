@@ -16,6 +16,7 @@ internal sealed class TradeWhisperWatcher
 
     private readonly byte[] partialLine = new byte[4096];
     private string path;
+    private bool backgroundOnly;
     private bool hasCheckpoint;
     private FileInformation identity;
     private long position;
@@ -23,7 +24,28 @@ internal sealed class TradeWhisperWatcher
     private int partialLength;
     private bool skipLine;
 
-    internal void SetPath(string path)
+    internal bool HasLog { get { return path != null; } }
+
+    internal void Configure(TradeChatSettings seller, Func<string> findLog)
+    {
+        // Off only disconnects our read-only log watcher. PoE2 owns its audio.
+        string log = null;
+        if (seller != null && seller.WhisperAlertsEnabled)
+        {
+            backgroundOnly = seller.WhisperBackgroundOnly;
+            log = File.Exists(seller.ClientLogPath) ? seller.ClientLogPath : findLog();
+        }
+        SetPath(log);
+    }
+
+    internal void Poll(bool gameFocused, Action play)
+    {
+        // Consume focused whispers too, so switching windows cannot replay them.
+        if (CheckForNewWhispers() && !(backgroundOnly && gameFocused))
+            play();
+    }
+
+    private void SetPath(string path)
     {
         string absolutePath = null;
         try
@@ -49,7 +71,7 @@ internal sealed class TradeWhisperWatcher
         CheckForNewWhispers();
     }
 
-    internal bool CheckForNewWhispers()
+    private bool CheckForNewWhispers()
     {
         if (path == null)
             return false;
