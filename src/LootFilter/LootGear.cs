@@ -29,6 +29,7 @@ internal static class LootGear
 
     internal static string Family(FilterEntry entry)
     {
+        entry = entry.Regular ?? entry;
         string family;
         return !entry.Gear && !entry.UniqueOnly ? entry.Category :
             Types.TryGetValue(entry.BaseName, out family) ? family : "Other gear";
@@ -73,15 +74,15 @@ internal static class LootGear
             return item.BaseType + " (Level " + item.GemLevel.Value + ")";
         if (item.IsUnique)
         {
-            var gear = items.FirstOrDefault(e => e.Gear &&
+            var match = items.FirstOrDefault(e => e.SupportsUnique &&
                 e.Name.Equals(item.BaseType, StringComparison.OrdinalIgnoreCase));
-            if (gear != null) return gear.UniqueVersion().Name;
+            if (match != null) return match.UniqueVersion().Name;
         }
         // Magic items may have a prefix, suffix or both around the actual base.
         if (item.Rarity.Equals("Magic", StringComparison.OrdinalIgnoreCase))
         {
             string heading = " " + item.BaseType + " ";
-            var match = items.Where(e => e.Gear && heading.IndexOf(" " + e.Name + " ",
+            var match = items.Where(e => e.SupportsUnique && heading.IndexOf(" " + e.Name + " ",
                 StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(e => e.Name.Length).FirstOrDefault();
             if (match != null) return match.Name;
         }

@@ -23,6 +23,12 @@ internal static class LootLabelMatch
         return Separators.Replace(name.Normalize(NormalizationForm.FormKD), "");
     }
 
+    private static void Index(Dictionary<string, FilterEntry> index, string name, FilterEntry entry)
+    {
+        string key = Key(name);
+        index[key] = index.ContainsKey(key) ? null : entry;
+    }
+
     // Normalize the active catalog once per capture, including any extra
     // names supplied by the selected base filter. Reject ambiguous spellings.
     internal static Func<string, FilterEntry> Resolver(IEnumerable<FilterEntry> entries, bool annotateVariants = false)
@@ -31,8 +37,16 @@ internal static class LootLabelMatch
         foreach (var entry in entries)
         {
             if (entry == null || String.IsNullOrWhiteSpace(entry.Name) || entry.Category == "Unavailable") continue;
-            string key = Key(entry.Name);
-            index[key] = index.ContainsKey(key) ? null : entry;
+            Index(index, entry.Name, entry);
+            if (entry.UniqueTitles == null) continue;
+            // A bare tablet base says nothing about rarity. Only a complete
+            // known title can open its shared unique rule directly.
+            var unique = entry.UniqueVersion();
+            foreach (string title in entry.UniqueTitles)
+            {
+                Index(index, title, unique);
+                Index(index, title + " " + entry.Name, unique);
+            }
         }
         return text => {
             LootVariant variant;

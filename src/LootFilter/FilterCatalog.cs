@@ -26,6 +26,22 @@ internal static class FilterCatalog
         "Targes", "Tower Shields", "Traps", "Two Hand Maces", "Two Hand Swords", "Wands"
     };
 
+    // Search and label aliases only. All titles on a base share one unique
+    // rule, even when the drop is unidentified. https://poe2db.tw/us/Tablet
+    private static readonly Dictionary<string, string[]> TabletTitles = new Dictionary<string, string[]>
+    {
+        { "Abyss Tablet", new[] { "Unforeseen Consequences" } },
+        { "Breach Tablet", new[] { "Wraeclast Besieged" } },
+        { "Delirium Tablet", new[] { "Clear Skies" } },
+        { "Irradiated Tablet", new[] { "The Grand Project", "Visions of Paradise", "Mastered Domain", "Anoint in Blood" } },
+        { "Overseer Tablet", new[] { "Season of the Hunt", "Cruel Hegemony" } },
+        { "Ritual Tablet", new[] { "Freedom of Faith" } }
+    };
+    private static readonly HashSet<string> KnownTabletTitles = new HashSet<string>(
+        TabletTitles.Values.SelectMany(names => names), StringComparer.OrdinalIgnoreCase);
+
+    internal static bool IsTabletTitle(string name) { return KnownTabletTitles.Contains(name); }
+
     private static void Add(Dictionary<string, FilterEntry> entries, string category, string name, bool stackable)
     {
         if (entries.ContainsKey(name) || !SafeName.IsMatch(name) || name != name.Trim())
@@ -36,10 +52,13 @@ internal static class FilterCatalog
         string conditions = "BaseType == \"" + type + "\"";
         if (gem.Success)
             conditions += "\nGemLevel " + gem.Groups[2].Value;
-        if (gear || category == "Trial Keys")
+        if (gear || category == "Trial Keys" || category == "Tablets")
             conditions += "\nRarity <= Rare";
+        string[] titles = null;
+        if (category == "Tablets") TabletTitles.TryGetValue(name, out titles);
         entries.Add(name, new FilterEntry {
             Name = name, Key = gear ? "Gear:" + name : name, Category = category,
+            UniqueTitles = titles,
             Conditions = conditions, Gear = gear, Stackable = stackable && !gear && !gem.Success
         });
     }
@@ -146,7 +165,8 @@ internal static class FilterCatalog
         foreach (string name in types)
         {
             if (entries.ContainsKey(name) || name.StartsWith("Uncut ", StringComparison.Ordinal) ||
-                name.Contains(" (Level ") || name.Contains(" (Tier ") || name.EndsWith(" Tablet", StringComparison.Ordinal) ||
+                name.Contains(" (Level ") || name.Contains(" (Tier ") ||
+                name.EndsWith(" Tablet", StringComparison.OrdinalIgnoreCase) || IsTabletTitle(name) ||
                 name.EndsWith("Reliquary Key", StringComparison.Ordinal) || name == "Gold")
                 continue;
             if (gear)

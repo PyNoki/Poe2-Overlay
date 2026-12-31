@@ -64,6 +64,7 @@ internal static class LootRulesTest
         GearTiers(entries);
         GearLevels(entries);
         TrialKeys();
+        Tablets();
         LootGearMatchTest.CheckLevels(entries);
         foreach (var bad in new[] { new LootRule { FontSize = 46 }, new LootRule { Rarity = "Unique" },
             new LootRule { Variants = LootVariant.Unknown }, new LootRule { Variants = (LootVariant)9 },
@@ -114,6 +115,42 @@ internal static class LootRulesTest
             "trial key overrides preserve the original quest rules");
         rules["Inscribed Ultimatum"].MinStack = 2;
         Reject(() => LootRules.Generate(entries, rules, source), "trial key stack count");
+    }
+
+    private static void Tablets()
+    {
+        const string source = "Show\n    Rarity Normal\n    BaseType == \"Irradiated Tablet\" \"Unverified Tablet\" \"The Grand Project\"\n";
+        var entries = FilterCatalog.Editor(source);
+        Check(!entries.Any(e => e.Name == "Unverified Tablet" || e.Name == "The Grand Project"),
+            "a source cannot add an unknown tablet or a unique title as gear");
+        foreach (string name in new[] { "Abyss Tablet", "Breach Tablet", "Delirium Tablet", "Expedition Tablet",
+            "Irradiated Tablet", "Overseer Tablet", "Ritual Tablet", "Temple Tablet" })
+        {
+            var tablet = entries.Single(e => e.Name == name);
+            Check(tablet.Key == name && tablet.Category == "Tablets" && !tablet.Gear && !tablet.Stackable,
+                "independent non-gear tablet base " + name);
+            var rules = new LootProfile().Rules;
+            rules[name] = new LootRule { Hidden = true };
+            string ordinary = LootRules.Generate(entries, rules, source);
+            Check(LootGearMatchTest.First(ordinary, name, "Unique", 80, null) == "Base", "ordinary Hide protects unique " + name);
+            rules["Unique:" + name] = new LootRule { Sound = 6 };
+            string both = LootRules.Generate(entries, rules, source);
+            foreach (string rarity in new[] { "Normal", "Magic", "Rare", "Unique" })
+                Check(LootGearMatchTest.First(both, name, rarity, 80, null) == (rarity == "Unique" ? "Show" : "Hide"),
+                    "separate rule for " + rarity + " " + name);
+            string other = name == "Irradiated Tablet" ? "Breach Tablet" : "Irradiated Tablet";
+            Check(LootGearMatchTest.First(both, other, "Unique", 80, null) == "Base", "unrelated unique " + other);
+            rules.Remove(name);
+            rules["Unique:" + name].Hidden = true;
+            string unique = LootRules.Generate(entries, rules, source);
+            Check(LootGearMatchTest.First(unique, name, "Unique", 80, null, identified: false) == "Hide" &&
+                LootGearMatchTest.First(unique, name, "Rare", 80, null) == "Base", "unique-only Hide for " + name);
+        }
+        var invalid = new LootProfile().Rules;
+        invalid["Irradiated Tablet"] = new LootRule { MinStack = 2 };
+        Reject(() => LootRules.Generate(entries, invalid, source), "tablet stack count");
+        invalid["Irradiated Tablet"] = new LootRule { MinLevel = 80 };
+        Reject(() => LootRules.Generate(entries, invalid, source), "tablet gear minimum");
     }
 
     private static void GearLevels(FilterEntry[] entries)

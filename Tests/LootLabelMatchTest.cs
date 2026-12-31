@@ -44,6 +44,7 @@ internal static class LootLabelMatchTest
         match("Greater Exalted Orb", "Greater Exalted Orb");
         match("Morrigans Insight", "Mórrigan's Insight");
         match("INSCRIBED  ULTIMATUM", "Inscribed Ultimatum");
+        match("IRRADIATED  TABLET", "Irradiated Tablet");
 
         foreach (string bad in new[] { null, "", "Go to camp", "Unknown", "Divine Orb stash", "Divine Orb\nChaos Orb",
             "0x Regal Shard", "x Regal Shard", "2x Heavy Belt", "1,54 Gold", "0 Gold", "Divine Orb (Tier 3)",
@@ -53,6 +54,7 @@ internal static class LootLabelMatchTest
             "Waystone (Tier 1 5)", "Waystone (Tier I5)", "Waystone (Level 15)", "Hourglass Hideout",
             "Checkpoint", "Chimeral Inscribed Ultimatum", "Balbala's Barya", "2x Inscribed Ultimatum",
             "Inscribed Ultimatum (Tier 3)", "Superior Djinn Barya", "Test of Time Barya (Level 4)",
+            "2x Irradiated Tablet", "Superior Breach Tablet", "Exceptional Ritual Tablet", "Unknown Tablet",
             "Refined Trap (Tier 2) • Chaos Orb", "Refined Trap (Tier 9) •", "Refined • Trap",
             "Superior Divine Orb", "Superior Waystone (Tier 3)", "2x Superior Arcane Raiment",
             "Superior Arcane Raiment (Tier 6)", "Superior Arcane Raiment (Level 3)", "Superior Heavy Belt of Thorns",
@@ -63,6 +65,18 @@ internal static class LootLabelMatchTest
         // Every exact entry must round-trip, including source-specific entries.
         foreach (var entry in entries) Check(resolve(entry.Name) == entry, "catalog mismatch for " + entry.Name);
         var scan = LootLabelMatch.Resolver(entries, true);
+        Check(scan("The Grand Project").Key == "Unique:Irradiated Tablet" &&
+            scan("VISIONS OF PARADISE Irradiated Tablet").Key == "Unique:Irradiated Tablet" &&
+            scan("Season of the Hunt").Key == "Unique:Overseer Tablet" &&
+            scan("Clear Skies Breach Tablet") == null && scan("2x Freedom of Faith") == null &&
+            scan("Grand Project") == null && scan("Irradiated Tablet (Tier 3)") == null,
+            "only a complete, unambiguous tablet title selects its unique rule");
+        foreach (var tablet in entries.Where(e => e.Category == "Tablets"))
+        {
+            var hit = scan(tablet.Name.ToUpperInvariant());
+            Check(hit == tablet && !hit.UniqueOnly && hit.Variant == LootVariant.Unknown,
+                "base label does not imply unique rarity or quality for " + tablet.Name);
+        }
         foreach (string name in new[] { "Inscribed Ultimatum", "Djinn Barya", "Test of Cunning Barya",
             "Test of Strength Barya", "Test of Time Barya", "Test of Will Barya" })
         {
@@ -90,6 +104,6 @@ internal static class LootLabelMatchTest
         Check(LootLabelMatch.Resolve("Testers Helm", new[] { extra }) == extra &&
             LootLabelMatch.Resolve("Testers Helm", new[] { extra, conflict }) == null &&
             resolve("Testers Helm") == null, "ambiguous or stale source catalog");
-        Console.WriteLine("PASS  Ground label selection for stacks, gold, gear, trial keys, gem levels and waystone tiers.");
+        Console.WriteLine("PASS  Ground label selection for stacks, gold, gear, tablets, trial keys, gem levels and waystone tiers.");
     }
 }

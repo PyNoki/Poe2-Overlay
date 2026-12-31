@@ -24,6 +24,7 @@ The picker uses Windows English text recognition locally. It works with visible 
 
 ### Edit a drop
 
+- To edit tablets, choose **All → Tablets** for normal, magic and rare drops or **Uniques → Tablets** for unique drops. The two rules are independent. For example, hide **Irradiated Tablet**, switch to **Uniques**, choose **Show** for **Unique Irradiated Tablet** and click **Apply**.
 - To edit a trial key, click **Inscribed Ultimatum** or a Barya in **Pick loot**, or search under **All**. Each key has its own rule. Unique drops and quest items such as **Chimeral Inscribed Ultimatum** keep following your base filter.
 - To hide small piles of gold, search for **Gold**, select **Hide**, set **Stack** to **Below** and enter the cutoff. Larger piles keep following the base filter. **At least** matches the chosen quantity and above.
 - To highlight a crafting base, select **Gear**, choose the item, set its rarity and minimum item level, and pick a color preset. Gear rules cover normal, magic and rare items. Unique items remain under the base filter by default. Uncut gems and waystones have separate entries by level or tier.
@@ -102,16 +103,18 @@ To show only Exceptional or Tier 5 drops at item level 82 or higher, choose **Sh
 
 ### Style unique drops
 
-1. Choose **Uniques** and search for a base such as **Heavy Belt**. You can also select gear first and switch to **Uniques** to keep your selection. Pasting a copied unique with a recognized gear base opens its unique row.
+1. Choose **Uniques** and search for a base such as **Heavy Belt**. You can also select gear or tablets first and switch to **Uniques** to keep your selection. Pasting a copied unique with a recognized gear or tablet base opens its unique row.
 2. Select **Unique Heavy Belt**. To use the same style on another base, search for **Belt** and Ctrl-click **Unique Utility Belt** as well.
 3. Choose a preset to show the selected uniques. Choose **Browse all… → My presets** for a linked style. Editing the saved preset updates its linked items together.
 4. Choose **Apply** or **Apply & reload**. Check **My rules** to see the ordinary and unique rules separately.
 
-Each unique rule matches every unique with that exact base, including unidentified drops. Gear level, tier and variant limits do not affect it. **Hide** on the **Uniques** tab explicitly hides matching uniques. **Use base** on that row removes only the unique override and restores the gear protection setting below.
+Each unique rule matches every unique with that exact base, including unidentified drops. Gear level, tier and variant limits do not affect it. **Hide** on the **Uniques** tab explicitly hides matching uniques. **Use base** removes only the unique override. Unique tablets then follow the base filter. Gear follows the protection setting below.
+
+For tablets, search **All** by the full unique name or **Uniques** by part of the name. For example, **The Grand Project** and **Visions of Paradise** both open **Unique Irradiated Tablet**. Changing that rule affects every unique Irradiated Tablet. If **Pick loot** only sees the base name, switch to **Uniques** to edit the unique rule.
 
 ### Protect unique drops
 
-**Protect uniques** is checked by default for each base. It applies when there is no separate unique rule. For example, choose **Sacred Focus** and click **Hide**. Unique Sacred Focus drops keep the visibility, styling and sounds from your base filter. If your base filter already hides one, this setting leaves it hidden.
+**Protect uniques** is checked by default for each gear base. It applies when there is no separate unique rule. For example, choose **Sacred Focus** and click **Hide**. Unique Sacred Focus drops keep the visibility, styling and sounds from your base filter. If your base filter already hides one, this setting leaves it hidden.
 
 Uncheck **Protect uniques** on Sacred Focus to let **Hide** include matching uniques on that base. The unique rule follows the selected variants, default item level and any shared tier cutoff. Individual Normal, Magic and Rare thresholds do not apply to uniques. **Show** and **OR show** always leave uniques to the base filter. A mixed checkbox means the selected bases have different protection settings. Bulk Hide preserves those settings until you change the checkbox.
 

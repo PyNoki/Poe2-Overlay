@@ -424,7 +424,7 @@ internal static class LootRules
         {
             LootRule rule;
             bool hasUniqueRule = false;
-            if (entry.Gear && rules.TryGetValue(entry.UniqueKey, out rule))
+            if (entry.SupportsUnique && rules.TryGetValue(entry.UniqueKey, out rule))
             {
                 WriteRule(text, entry.UniqueVersion(), rule);
                 hasUniqueRule = true;

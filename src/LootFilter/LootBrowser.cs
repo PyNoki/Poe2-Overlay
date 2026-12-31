@@ -64,7 +64,7 @@ internal sealed class LootBrowser : Panel
         tips.SetToolTip(visible, "Always show matching drops with your chosen style.");
         tips.SetToolTip(hidden, "Hide matching drops. A rule on the Uniques tab takes priority over gear rules.");
         tabs[UniqueTab].Name = "LootUniques";
-        tips.SetToolTip(tabs[UniqueTab], "Style only the unique versions of selected gear. Each base has its own rule.");
+        tips.SetToolTip(tabs[UniqueTab], "Style unique gear and tablets. All uniques with the same base share one rule.");
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
@@ -161,9 +161,9 @@ internal sealed class LootBrowser : Panel
     internal void Populate(LootProfile current, FilterEntry[] available, bool keep)
     {
         profile = current;
-        // Unique rows belong to the editor only. The on-screen reader still
-        // has exactly one candidate per base, even with two independent rules.
-        var choices = available.Concat(available.Where(e => e.Gear).Select(e => e.UniqueVersion())).ToArray();
+        // Keep one candidate per base for the reader. Only an explicit
+        // unique title can select the other rule during a scan.
+        var choices = available.Concat(available.Where(e => e.SupportsUnique).Select(e => e.UniqueVersion())).ToArray();
         var valid = new HashSet<string>(choices.Select(e => e.Key), StringComparer.OrdinalIgnoreCase);
         foreach (string key in seen.Keys.Where(k => !valid.Contains(k)).ToArray()) seen.Remove(key);
         tabs[ScreenTab].Visible = seen.Count != 0;
@@ -222,14 +222,15 @@ internal sealed class LootBrowser : Panel
         // Follow a scan or selection across rarity scopes, including Ctrl-click
         // groups. Clear a variant prefix that would exclude the other scope.
         var selected = Selection;
-        bool project = selected.Length > 0 && (mode == UniqueTab && selected.All(e => e.Gear) ||
-            mode == GearTab && selected.All(e => e.UniqueOnly && e.Category != Missing));
+        bool project = selected.Length > 0 && (mode == UniqueTab && selected.All(e => e.SupportsUnique || e.Regular != null) ||
+            mode == GearTab && selected.All(e => e.Regular != null && e.Regular.Gear) ||
+            mode == 0 && tab == UniqueTab && selected.All(e => e.Regular != null));
         string query = mode == RulesTab || mode == ScreenTab ? "" : search.Text;
         if (project && (tab == ScreenTab || !selected.All(e =>
             e.BaseName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0))) query = "";
         if (mode == UniqueTab && tab != UniqueTab && !project) query = "";
         SwitchTo(mode, query, null, false, project ? selected.Select(e =>
-            mode == UniqueTab ? e.UniqueKey : "Gear:" + e.BaseName).ToArray() : null);
+            mode == UniqueTab ? e.UniqueKey : e.Regular.Key).ToArray() : null);
     }
 
     private void SwitchTo(int mode, string query = null, string key = null, bool preserve = false, string[] projected = null)
@@ -246,10 +247,10 @@ internal sealed class LootBrowser : Panel
                 tabs[i].ForeColor = i == UniqueTab ? LootTheme.Gold : i == mode ? LootTheme.Text : LootTheme.Muted;
             }
             bool families = mode == GearTab || mode == UniqueTab;
-            var names = entries.Where(e => !families || e.Gear)
+            var names = entries.Where(e => !families || (mode == UniqueTab ? e.SupportsUnique : e.Gear))
                 .Select(e => families ? LootGear.Family(e) : e.Category).Distinct().OrderBy(n => n);
             group.Items.Clear();
-            group.Items.Add(families ? "All gear" : "All categories");
+            group.Items.Add(mode == GearTab ? "All gear" : "All categories");
             foreach (string name in names) group.Items.Add(name);
             group.SelectedIndex = old != null && group.Items.Contains(old) ? group.Items.IndexOf(old) : 0;
             group.Visible = mode != 1 && mode != ScreenTab;
@@ -284,22 +285,26 @@ internal sealed class LootBrowser : Panel
         string category = group.SelectedIndex > 0 ? (string)group.SelectedItem : null;
         string query = search.Text.Trim();
         string[] tokens = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-        // Select all in the default list must never opt unique gear into an
+        // Select all in the default list must never opt uniques into an
         // ordinary bulk edit. Ask for unique rows by tab, category or name.
         bool uniqueSearch = tab == 0 && (category == "Uniques" ||
             tokens.Any(t => t.Equals("unique", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("uniques", StringComparison.OrdinalIgnoreCase)));
+                t.Equals("uniques", StringComparison.OrdinalIgnoreCase)) ||
+            FilterCatalog.IsTabletTitle(query));
         var matches = entries.Where(e => (tab != 1 || e.Category == "Currency") && (tab != GearTab || e.Gear)
             && (tab != 0 || e.UniqueOnly == uniqueSearch)
             && (tab != UniqueTab || e.UniqueOnly && e.Category != Missing)
             && (tab != RulesTab || profile.Rules.ContainsKey(e.Key))
             && (tab != ScreenTab || seen.ContainsKey(e.Key) && e.Category != Missing)
-            && (category == null || (tab == GearTab || tab == UniqueTab ? LootGear.Family(e) : e.Category) == category))
+            && (category == null || (tab == GearTab || tab == UniqueTab ? LootGear.Family(e) : e.Category) == category ||
+                uniqueSearch && e.Regular != null && e.Regular.Category == category))
             .Select(e => tab == ScreenTab && seen[e.Key] != LootVariant.Unknown ? e.WithVariant(seen[e.Key]) : e)
             .Where(e => tokens.All(t => e.DropName.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 (e.UniqueOnly && t.Equals("uniques", StringComparison.OrdinalIgnoreCase)) ||
                 (e.Variant != LootVariant.Unknown && e.Variant.ToString().IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) ||
-                LootGear.Family(e).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0))
+                LootGear.Family(e).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                e.Regular != null && e.Regular.UniqueTitles != null &&
+                    e.Regular.UniqueTitles.Any(title => title.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0)))
             .OrderBy(e => e.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ||
                 e.BaseName.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 :
                 e.Category == Missing ? 1 : e.Category == "Currency" ? 2 : 3).ToArray();

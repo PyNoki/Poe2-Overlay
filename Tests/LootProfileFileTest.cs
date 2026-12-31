@@ -49,6 +49,8 @@ internal static class LootProfileFileTest
         book.Presets.Add(LootPreset.Capture("Unused", new LootStyle { Sound = 6 }, true));
         LootPreset.Validate(book.Presets);
         profile.Rules["Gear:Heavy Belt"] = new LootRule { Hidden = true };
+        profile.Rules["Irradiated Tablet"] = new LootRule { Hidden = true };
+        label.ApplyTo(profile.Rules["Unique:Irradiated Tablet"] = new LootRule());
         belts.ApplyTo(profile.Rules["Unique:Heavy Belt"] = new LootRule());
         belts.ApplyTo(profile.Rules["Unique:Ember Tracer Belt"] = new LootRule());
         label.ApplyTo(profile.Rules["Gear:Assassin Garb"] = new LootRule {
@@ -89,7 +91,7 @@ internal static class LootProfileFileTest
         Check(imported.Selected == 1 && imported.Profiles.Count == 2 && imported.Profiles[1].Name != "Default" &&
             imported.Presets.Count == 3 && !File.Exists(store.Output), "separate draft and all presets before Apply");
         var saved = library.Load();
-        Check(saved.Selected == 1 && saved.Profiles[1].Rules.Count == 5 && library.Apply(saved) &&
+        Check(saved.Selected == 1 && saved.Profiles[1].Rules.Count == 7 && library.Apply(saved) &&
             File.ReadAllText(store.Output) == expected, "different generated filter after transfer and restart");
         var belts = saved.Presets.Single(p => p.Name == "Belts");
         var changed = saved.WithPreset(belts, LootPreset.Capture(belts.Name, new LootStyle { Sound = 7 }, true));

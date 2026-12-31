@@ -801,7 +801,9 @@ internal sealed class LootInspector : UserControl
             if (item != null && item.UniqueOnly)
             {
                 bool gearHide = otherRarity != null && otherRarity.Hidden && !otherRarity.ProtectUniques;
-                status = "Unique only  ·  " + (inherited && gearHide ? "Subject to gear Hide" : status);
+                string scope = item.Regular != null && item.Regular.Category == "Tablets" ?
+                    "All uniques on this base" : "Unique only";
+                status = scope + "  ·  " + (inherited && gearHide ? "Subject to gear Hide" : status);
             }
             if (item != null && item.Gear && !inherited && !baseSample)
             {
@@ -868,8 +870,10 @@ internal sealed class LootInspector : UserControl
                 if (otherRarity == null && rule.Hidden && !rule.ProtectUniques && count == 1)
                     status = "Uniques included  ·  " + status;
             }
-            if (item != null && item.Gear && otherRarity != null)
+            if (item != null && item.SupportsUnique && otherRarity != null)
                 status = (otherRarity.Hidden ? "Unique hidden" : "Unique shown") + " separately  ·  " + status;
+            else if (item != null && item.Category == "Tablets" && count == 1)
+                status = "Non-unique only  ·  " + status;
             selection = count > 1 ? count.ToString("N0") + " selected" : "";
             indicator = inherited || baseSample ? LootTheme.Accent : rule.Hidden ? LootTheme.Gold : LootTheme.Mint;
             AccessibleName = style == null ? name : name + ", " + status;

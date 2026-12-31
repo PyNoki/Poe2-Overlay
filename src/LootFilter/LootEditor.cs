@@ -202,7 +202,8 @@ internal sealed partial class LootEditor : Form
     internal void ShowPicked(FilterEntry entry, IEnumerable<FilterEntry> drops)
     {
         browser.ShowPicked(entry, drops);
-        Report(entry.Variant == LootVariant.Unknown ? "Picked " + entry.Name + ". Choose Show, Hide, Use base or a preset." :
+        Report(entry.Category == "Tablets" ? "Picked " + entry.Name + ". Switch to Uniques to edit unique drops on this base." :
+            entry.Variant == LootVariant.Unknown ? "Picked " + entry.Name + ". Choose Show, Hide, Use base or a preset." :
             "Picked " + (entry.Variant == LootVariant.Plain ? "plain " : "") + entry.DropName +
             ". Choose variants below the preview. They share one style.");
     }
@@ -351,8 +352,8 @@ internal sealed partial class LootEditor : Form
         var first = selection.FirstOrDefault();
         LootRule rule = null;
         LootRule other = null;
-        if (selection.Length == 1 && (first.Gear || first.UniqueOnly))
-            Profile.Rules.TryGetValue(first.Gear ? first.UniqueKey : "Gear:" + first.BaseName, out other);
+        if (selection.Length == 1 && (first.SupportsUnique || first.Regular != null))
+            Profile.Rules.TryGetValue(first.SupportsUnique ? first.UniqueKey : first.Regular.Key, out other);
         inspector.OtherRarityRule = other;
         if (first != null && selection.Any(e => e.Conditions == ""))
         {

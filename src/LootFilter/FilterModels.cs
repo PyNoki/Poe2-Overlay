@@ -27,15 +27,18 @@ internal sealed class FilterEntry
     internal bool UniqueOnly { get { return Key.StartsWith(UniquePrefix, StringComparison.OrdinalIgnoreCase); } }
     internal string BaseName { get { return UniqueOnly ? Key.Substring(UniquePrefix.Length) : Name; } }
     internal string UniqueKey { get { return UniquePrefix + BaseName; } }
+    internal bool SupportsUnique { get { return Gear || Category == "Tablets"; } }
+    internal string[] UniqueTitles;
+    internal FilterEntry Regular { get; private set; }
 
-    // Project a checked gear entry without putting a second copy of the same
+    // Project a checked catalog entry without putting a second copy of the same
     // base into the scanner's catalog. Unique rules have style controls only.
     internal FilterEntry UniqueVersion()
     {
-        if (!Gear || !Conditions.EndsWith("\nRarity <= Rare", StringComparison.Ordinal))
-            throw new InvalidOperationException("Only catalog gear can have a separate unique rule.");
+        if (!SupportsUnique || !Conditions.EndsWith("\nRarity <= Rare", StringComparison.Ordinal))
+            throw new InvalidOperationException("Only catalog gear and tablets can have a separate unique rule.");
         return new FilterEntry {
-            Key = UniqueKey, Name = "Unique " + Name, Category = "Uniques",
+            Key = UniqueKey, Name = "Unique " + Name, Category = "Uniques", Regular = this,
             Conditions = Conditions.Replace("Rarity <= Rare", "Rarity Unique")
         };
     }

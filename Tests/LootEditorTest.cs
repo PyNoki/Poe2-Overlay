@@ -800,6 +800,60 @@ internal static class LootEditorTest
         }
     }
 
+    private static void TabletEdits(FilterStore store)
+    {
+        using (var form = new LootEditor(store))
+        {
+            form.Open(new Rectangle(-16000, -15000, 1280, 720), true, false);
+            var browser = Children(form).OfType<LootBrowser>().Single();
+            var list = (ListBox)form.Controls.Find("LootItems", true).Single();
+            var search = (TextBox)form.Controls.Find("FindLoot", true).Single();
+            var group = Children(browser).OfType<ComboBox>().Single();
+            Action<string> click = text => ButtonNamed(form, text).PerformClick();
+            var scan = LootLabelMatch.Resolver(form.Catalog, true);
+            var tablet = scan("Irradiated Tablet");
+            group.SelectedItem = "Tablets";
+            Check(list.Items.Count == 8 && list.Items.Cast<FilterEntry>().All(e => e.Category == "Tablets"),
+                "ordinary tablet bulk edits exclude unique rows");
+            search.Text = "unique irradiated";
+            Check(browser.Selection.Single().Key == tablet.UniqueKey, "explicit unique within the tablet category");
+            search.Text = "irradiated";
+            Check(browser.Selection.Single().Key == tablet.Key, "find ordinary irradiated tablet");
+            click("Hide");
+            form.ShowPicked(tablet, new[] { tablet, scan("Ritual Tablet") });
+            click("Uniques");
+            Check(browser.Selection.Single().Key == tablet.UniqueKey && group.Items.Contains("Tablets") &&
+                !Children(form).OfType<CheckBox>().Single(c => c.AccessibleName == "Protect uniques").Visible,
+                "pick a tablet and switch to its independent unique rule");
+            group.SelectedItem = "Tablets";
+            Check(list.Items.Count == 8 && list.Items.Cast<FilterEntry>().All(e => e.UniqueOnly),
+                "all tablet bases in the unique family");
+            search.Text = "paradise";
+            Check(browser.Selection.Single().Key == tablet.UniqueKey, "unique tablet title lookup");
+            click("Show");
+            click("Apply");
+            string output = File.ReadAllText(store.Output);
+            Check(LootGearMatchTest.First(output, tablet.Name, "Unique", 80, null) == "Show" &&
+                LootGearMatchTest.First(output, tablet.Name, "Magic", 80, null) == "Hide" &&
+                !output.Contains("Visions of Paradise"), "apply only the tablet base and rarity");
+            click("All");
+            Check(browser.Selection.Single().Key == tablet.Key, "return to the ordinary tablet");
+            search.Text = "the grand project";
+            Check(list.Items.Count == 1 && browser.Selection.Single().Key == tablet.UniqueKey,
+                "a different title opens the same shared unique rule from All");
+            search.Text = "unique tablets";
+            Check(list.Items.Count == 8 && list.Items.Cast<FilterEntry>().All(e => e.UniqueOnly),
+                "explicit unique tablet bulk search");
+            var named = scan("Freedom of Faith");
+            form.ShowPicked(named, new[] { named, tablet });
+            Check(browser.Selection.Single().Key == "Unique:Ritual Tablet", "a named pick opens the unique row");
+            browser.Locate(LootGear.PastedName("Item Class: Tablet\nRarity: Unique\nClear Skies\nDelirium Tablet\n--------", form.Catalog));
+            Check(browser.Selection.Single().Key == "Unique:Delirium Tablet", "paste an identified unique tablet");
+            click("Gear");
+            Check(!group.Items.Contains("Tablets"), "tablet rules stay outside gear");
+        }
+    }
+
     private static void RepeatReloads(FilterStore store)
     {
         File.WriteAllText(Path.Combine(store.Root, "poe2_production_Config.ini"),
@@ -908,6 +962,8 @@ internal static class LootEditorTest
         Check(LootGear.PastedName("Rarity: Magic\nFine Heavy Belt of Thorns\n--------\nItem Level: 83", items) == "Heavy Belt" &&
             LootGear.PastedName("Rarity: Unique\nExample\nHeavy Belt\n--------\nItem Level: 83", items) == "Unique Heavy Belt" &&
             LootGear.PastedName("Rarity: Unique\nUtility Belt\n--------\nUnidentified", items) == "Unique Utility Belt" &&
+            LootGear.PastedName("Rarity: Unique\nIrradiated Tablet\n--------\nUnidentified", items) == "Unique Irradiated Tablet" &&
+            LootGear.PastedName("Rarity: Magic\nFine Ritual Tablet of Fortune\n--------", items) == "Ritual Tablet" &&
             LootGear.PastedName("Rarity: Currency\nDivine Orb\n--------\nStack Size: 2/10", items) == "Divine Orb" &&
             LootGear.PastedName("Rarity: Gem\nUncut Skill Gem\n--------\nLevel: 18", items) == "Uncut Skill Gem (Level 18)" &&
             LootGear.PastedName("ordinary text", items) == null, "manual item lookup");
@@ -923,6 +979,7 @@ internal static class LootEditorTest
         string uniques = Path.Combine(temp, "uniques");
         Directory.CreateDirectory(uniques);
         string shared = Directory.CreateDirectory(Path.Combine(temp, "shared")).FullName;
+        string tablets = Directory.CreateDirectory(Path.Combine(temp, "tablets")).FullName;
         try
         {
             Exercise(new FilterStore(temp, Path.Combine(temp, "draft.json")));
@@ -937,10 +994,11 @@ internal static class LootEditorTest
             LinkedPresets(new FilterStore(gallery, Path.Combine(gallery, "linked.json")));
             VariantEdits(new FilterStore(variants, Path.Combine(variants, "draft.json")));
             UniqueEdits(new FilterStore(uniques, Path.Combine(uniques, "draft.json")));
+            TabletEdits(new FilterStore(tablets, Path.Combine(tablets, "draft.json")));
         }
         finally
         {
-            foreach (string folder in new[] { repeat, rarity, gallery, variants, uniques, shared, temp })
+            foreach (string folder in new[] { repeat, rarity, gallery, variants, uniques, shared, tablets, temp })
             {
                 foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
                 Directory.Delete(folder);
