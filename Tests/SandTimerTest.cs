@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 internal static class SandTimerTest
 {
     // A rough gold crescent drawn from solid shapes, without game artwork.
-    private static void DrawSand(Graphics g, int x)
+    internal static void DrawSand(Graphics g, int x)
     {
         using (var brown = new SolidBrush(Color.FromArgb(36, 23, 13)))
         using (var shade = new SolidBrush(Color.FromArgb(115, 86, 50)))
@@ -48,7 +48,7 @@ internal static class SandTimerTest
         }
     }
 
-    private static void Plate(Graphics g, int x, int m, int t, int u)
+    internal static void Plate(Graphics g, int x, int m, int t, int u)
     {
         g.FillRectangle(Brushes.Black, x - 23, 80, 46, 24);
         Digit(g, x - 16, m);

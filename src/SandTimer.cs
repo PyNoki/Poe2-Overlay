@@ -12,6 +12,20 @@ internal sealed class SandCountdown
 
     internal void Clear() { last = candidate = 0; }
 
+    // Remnants is an icon alert first. Estimate the countdown only while the
+    // icon is visible, and allow a label without digits until the first read.
+    internal int ObserveVisible(int sample, long now)
+    {
+        if (sample == 0)
+        {
+            Clear();
+            return 0;
+        }
+        int seconds = Observe(sample, now);
+        if (seconds > 0) return seconds;
+        return sample == SandTimer.Expired ? 0 : -1;
+    }
+
     internal int Observe(int seconds, long now)
     {
         if (seconds == 0 && now - seenAt > IconGrace) Clear();

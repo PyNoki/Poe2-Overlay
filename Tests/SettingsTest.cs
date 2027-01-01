@@ -463,6 +463,36 @@ internal static class SettingsTest
         using (var probe = new PaintProbe())
         using (var desk = new DeskWindow(settings, () => true))
         {
+            var options = new InfusionSettings { TrackEclipse = true, TrackVerisium = true, TrackShroud = true };
+            if (saveImages)
+            {
+                var badges = options.Copy();
+                badges.TrackSand = false;
+                badges.HideEmpty = true;
+                var sample = new InfusionStacks(0, 0, 0, shroud: 1, eclipse: 1, verisiumSeconds: 14);
+                using (var image = new Bitmap(206, 214))
+                using (var g = Graphics.FromImage(image))
+                {
+                    g.Clear(Color.FromArgb(20, 16, 30));
+                    InfusionRings.Draw(g, new PointF(1, 284), 1.4f, badges, sample);
+                    image.Save(".build/Preview/AlertBadges.png", System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+            using (var dialog = new InfusionPanel.ResourceOptionsDialog(options))
+            {
+                dialog.Opacity = 0;
+                dialog.StartPosition = FormStartPosition.Manual;
+                dialog.Location = new Point(-10000, -10000);
+                dialog.Show();
+                Application.DoEvents();
+                Check(probe.VerifyChecks(dialog) == 6, "Missing resource tracker options");
+                Check(dialog.AcceptButton != null && dialog.CancelButton != null, "Missing resource actions");
+                using (var image = new Bitmap(dialog.Width, dialog.Height))
+                {
+                    dialog.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
+                    if (saveImages) image.Save(".build/Preview/Resources.png", System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
             using (var loot = new LootInspector("") { Size = new Size(420, 600) })
             {
                 loot.CreateControl();

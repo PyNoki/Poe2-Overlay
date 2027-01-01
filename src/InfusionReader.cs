@@ -6,12 +6,15 @@ using System.Runtime.InteropServices;
 internal struct InfusionStacks : IEquatable<InfusionStacks>
 {
     public static readonly InfusionStacks Empty = new InfusionStacks();
-    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory, Shroud, Tear;
-    internal readonly int SandSample;
+    public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory, Shroud, Tear, Eclipse;
+    internal readonly int SandSample, VerisiumSample;
     public int SandSeconds { get { return SandSample == SandTimer.Expired ? 0 : SandSample; } }
+    // A visible Remnants icon still merits a badge when its digits are unreadable.
+    public bool VerisiumActive { get { return VerisiumSample == -1 || VerisiumSample > 0; } }
+    public int VerisiumSeconds { get { return Math.Max(0, VerisiumSample); } }
 
     public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0,
-        int sandSeconds = 0, int shroud = 0, int tear = 0)
+        int sandSeconds = 0, int shroud = 0, int tear = 0, int eclipse = 0, int verisiumSeconds = 0)
     {
         Ice = ice;
         Lightning = lightning;
@@ -22,6 +25,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         SandSample = sandSeconds;
         Shroud = shroud;
         Tear = tear;
+        Eclipse = eclipse;
+        VerisiumSample = verisiumSeconds;
     }
 
     public bool HasActiveBuff(InfusionSettings settings)
@@ -30,14 +35,16 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
             (settings.TrackFire && Fire > 0) || (settings.TrackFrenzy && Frenzy > 0) ||
             (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0) ||
             (settings.TrackSand && SandSeconds > 0) || (settings.TrackShroud && Shroud == 1) ||
-            (settings.TrackTear && (Tear == 1 || Tear == 2));
+            (settings.TrackTear && (Tear == 1 || Tear == 2)) ||
+            (settings.TrackEclipse && Eclipse == 1) || (settings.TrackVerisium && VerisiumActive);
     }
 
     public bool Equals(InfusionStacks other)
     {
         return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire &&
             Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory &&
-            SandSeconds == other.SandSeconds && Shroud == other.Shroud && Tear == other.Tear;
+            SandSeconds == other.SandSeconds && Shroud == other.Shroud && Tear == other.Tear &&
+            Eclipse == other.Eclipse && VerisiumActive == other.VerisiumActive && VerisiumSeconds == other.VerisiumSeconds;
     }
 
     public override bool Equals(object obj)
@@ -48,7 +55,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
     public override int GetHashCode()
     {
         int buffs = ((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy;
-        return ((((buffs * 31 + Rage) * 31 + Glory) * 31 + SandSeconds) * 31 + Shroud) * 31 + Tear;
+        int resources = ((((buffs * 31 + Rage) * 31 + Glory) * 31 + SandSeconds) * 31 + Shroud) * 31 + Tear;
+        return (resources * 31 + Eclipse) * 31 + (VerisiumActive ? VerisiumSample : 0);
     }
 
     public static bool operator ==(InfusionStacks a, InfusionStacks b) { return a.Equals(b); }
@@ -56,8 +64,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override string ToString()
     {
-        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s, Shroud {7}, Tear {8}",
-            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds, Shroud, Tear);
+        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s, Shroud {7}, Tear {8}, Eclipse {9}, Verisium {10}",
+            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds, Shroud, Tear, Eclipse, VerisiumSample);
     }
 }
 
@@ -103,6 +111,18 @@ internal static class InfusionReader
         { -11, 13,  42, 122,  0 }, {  -6,   8, 215, 225,  0 }
     };
 
+    // Verisium's diagonal blue streak is bright at the upper left and centre.
+    // Check the shadows below it and to its right to reject blue skill buffs.
+    private static readonly int[,] Verisium =
+    {
+        { -14,-19, 177, 221, 240 }, { 13,   0,   5,   8,   9 }, {  -7,-11, 168, 221, 239 },
+        { -21, 21,   4,   1,   2 }, {  1,   1, 148, 207, 236 }, {  -1, 21,   6,   9,  15 },
+        {   4,-14,  60, 102, 163 }, { -7, -19,  81, 158, 214 }, {  -3, -6, 136, 195, 222 },
+        {  -3, 12,  21,  25,  39 }, { 18,   4,   6,  10,  12 }, { -17, -9,  44,  76, 126 },
+        {  -9, -3,  38,  76, 133 }, { 12,  13,  99, 144, 165 }, {  -3,-18,  68, 127, 190 },
+        {  13, -7,  16,  29,  46 }, { 10,  21,   9,  13,  16 }, { -19,  4,  98, 162, 191 }
+    };
+
     // Scaling softens the two yellow highlights. Keep native matches first
     // so the counter stays aligned with the original icon centre.
     private static readonly int[,] ScaledFrenzy = ScaledFrenzySignature();
@@ -119,9 +139,9 @@ internal static class InfusionReader
     // shift when a buff includes both a stack and a timer.
     private const int FirstRowBottom = 80, SecondRowTop = 106, SecondRowBottom = 180;
 
-    public static Size StripSize(Size client, bool trackSand = true)
+    public static Size StripSize(Size client, bool includeTimers = true)
     {
-        int height = SecondRowBottom + (trackSand ? 60 : 44);
+        int height = SecondRowBottom + (includeTimers ? 60 : 44);
         return new Size(client.Width, (int)Math.Ceiling(client.Height * height / 1360.0));
     }
 
@@ -151,11 +171,13 @@ internal static class InfusionReader
             var frenzy = settings.TrackFrenzy ? new Icon(Frenzy, scale, stride) : null;
             var scaled = settings.TrackFrenzy ? new Icon(ScaledFrenzy, scale, stride) : null;
             var sand = settings.TrackSand ? new Icon(SandIcon.Signature, scale, stride) : null;
-            FindIcons(pixels, scale, ice, lightning, fire, frenzy, scaled, sand);
+            var verisium = settings.TrackVerisium ? new Icon(Verisium, scale, stride) : null;
+            FindIcons(pixels, scale, ice, lightning, fire, frenzy, scaled, sand, verisium);
             if (frenzy != null && frenzy.Center.IsEmpty) frenzy = scaled;
             return new InfusionStacks(Count(pixels, scale, ice), Count(pixels, scale, lightning),
                 Count(pixels, scale, fire), Count(pixels, scale, frenzy),
-                sandSeconds: sand == null ? 0 : SandTimer.Read(pixels, scale, sand.Center));
+                sandSeconds: sand == null ? 0 : SandTimer.Read(pixels, scale, sand.Center),
+                verisiumSeconds: verisium == null ? 0 : SandTimer.Read(pixels, scale, verisium.Center));
         }
         finally { strip.UnlockBits(pixels); }
     }

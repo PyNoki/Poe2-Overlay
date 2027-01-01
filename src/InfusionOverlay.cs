@@ -13,6 +13,7 @@ internal sealed class InfusionOverlay : GameOverlay
     private InfusionStacks lastStacks;
     private InfusionSettings lastSettings;
     private readonly SandCountdown sand = new SandCountdown();
+    private readonly SandCountdown verisium = new SandCountdown();
     private readonly Stopwatch clock = Stopwatch.StartNew();
 
     public InfusionOverlay() : base("PoE2 buff rings") { }
@@ -21,6 +22,7 @@ internal sealed class InfusionOverlay : GameOverlay
     {
         revision++;
         sand.Clear();
+        verisium.Clear();
         if (Visible)
             Hide();
     }
@@ -58,14 +60,18 @@ internal sealed class InfusionOverlay : GameOverlay
                 ClearRings();
                 return;
             }
-            if (!settings.TrackSand || client != lastClient || lastSettings != settings) sand.Clear();
-            int seconds = sand.Observe(stacks.SandSample, clock.ElapsedMilliseconds);
+            bool reset = client != lastClient || lastSettings != settings;
+            if (!settings.TrackSand || reset) sand.Clear();
+            if (!settings.TrackVerisium || reset) verisium.Clear();
+            long time = clock.ElapsedMilliseconds;
+            int seconds = sand.Observe(stacks.SandSample, time);
+            int remnants = verisium.ObserveVisible(stacks.VerisiumSample, time);
             if (Visible && lastClient == client && lastSettings == settings && lastStacks.SandSeconds > 1 &&
                 seconds == 0 && settings.TrackSand && stacks.SandSample == 0)
                 DebugLog.Write("Sand", "Icon missing for over 1.6 seconds. Countdown cleared.");
-            if (seconds != stacks.SandSeconds)
+            if (seconds != stacks.SandSeconds || remnants != stacks.VerisiumSample)
                 stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
-                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud, stacks.Tear);
+                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud, stacks.Tear, stacks.Eclipse, remnants);
             Present(client, settings, stacks);
         }
         catch (InvalidOperationException) { ClearRings(); }
@@ -80,11 +86,11 @@ internal sealed class InfusionOverlay : GameOverlay
         InfusionStacks buffs = InfusionStacks.Empty;
         if (settings.ReadBuffRow)
         {
-            var strip = new Rectangle(Point.Empty, InfusionReader.StripSize(client, settings.TrackSand));
+            var strip = new Rectangle(Point.Empty, InfusionReader.StripSize(client, settings.TrackSand || settings.TrackVerisium));
             using (var image = capture(strip))
                 if (image != null) buffs = InfusionReader.Read(image, client.Height, settings);
         }
-        int rage = -1, glory = -1, shroud = -1, tear = -1;
+        int rage = -1, glory = -1, shroud = -1, tear = -1, eclipse = -1;
         if (settings.TrackRage)
         {
             using (var bar = capture(RageReader.Area(client)))
@@ -96,14 +102,15 @@ internal sealed class InfusionOverlay : GameOverlay
             bool readGlory = settings.GlorySlot == slot && settings.ReadGlory;
             bool readShroud = settings.TrackShroud && settings.ShroudSlot == slot;
             bool readTear = settings.TrackTear && settings.TearSlot == slot;
-            if (!readGlory && !readShroud && !readTear) continue;
+            bool readEclipse = settings.TrackEclipse && settings.EclipseSlot == slot;
+            if (!readGlory && !readShroud && !readTear && !readEclipse) continue;
             Rectangle square = SkillBar.Area(client, slot);
             Rectangle area = readTear ? TearReader.Area(square) : square;
             using (var icon = capture(area))
             {
                 if (icon == null) continue;
                 if (readTear) tear = TearReader.Read(icon);
-                if (!readGlory && !readShroud) continue;
+                if (!readGlory && !readShroud && !readEclipse) continue;
                 // Keep the calibrated square exact even when Tear needs the top-left margin.
                 square.Offset(-area.X, -area.Y);
                 if (icon.Width < square.Right || icon.Height < square.Bottom) continue;
@@ -111,10 +118,12 @@ internal sealed class InfusionOverlay : GameOverlay
                 {
                     if (readGlory) glory = GloryReader.Read(crop ?? icon, settings.GloryReference);
                     if (readShroud) shroud = ShroudReader.Read(crop ?? icon);
+                    if (readEclipse) eclipse = EclipseReader.Read(crop ?? icon);
                 }
             }
         }
-        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory, buffs.SandSample, shroud, tear);
+        return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory,
+            buffs.SandSample, shroud, tear, eclipse, buffs.VerisiumSample);
     }
 
     internal static Bitmap CaptureRegion(IntPtr game, Rectangle client, Rectangle screen, Rectangle area)

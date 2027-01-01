@@ -83,7 +83,7 @@ internal static class ShroudReader
 
     // A thin grey radial line remains at twelve o'clock until the timer
     // clears, even when the shaded wedge is down to its last few pixels.
-    private static bool HasCooldownLine(BitmapData pixels, int size)
+    internal static bool HasCooldownLine(BitmapData pixels, int size)
     {
         int start = size / 12, end = size * 2 / 5;
         for (int x = size / 4; x < size * 3 / 4; x++)
