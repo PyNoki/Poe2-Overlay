@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 internal sealed class HotkeysPanel : UserControl
 {
-    private static readonly Color Muted = Color.FromArgb(76, 93, 112);
+    private static readonly Color Muted = DeskTheme.Muted;
     private readonly ShopSettings settings;
     private readonly Func<bool> save;
     private readonly ComboBox scan = Picker("ScanKey", "Scan stash and rewards");
@@ -13,17 +13,17 @@ internal sealed class HotkeysPanel : UserControl
     private readonly ComboBox seller = Picker("SellerKey", "Chat Seller");
     private readonly ComboBox pause = Picker("SellerPauseKey", "Pause or resume Chat Seller");
     private readonly ComboBox trade = Picker("TradeArmKey", "Arm or disarm the linked trade tab");
-    private readonly CheckBox tradeLink = new CheckBox
+    private readonly CheckBox tradeLink = new DeskCheck
     {
         Name = "TradeLinkEnabled", Text = "Enable local browser link", AutoSize = true, Anchor = AnchorStyles.Left
     };
-    private readonly CheckBox showTrade = new CheckBox
+    private readonly CheckBox showTrade = new DeskCheck
     {
         Name = "ShowTradePanel", Text = "Show in-game trade panel", AutoSize = true, Anchor = AnchorStyles.Left
     };
     private readonly Label tradeHint = Note("TradeHint");
     private readonly Label tradeStatus = Note("TradeStatus");
-    private readonly CheckBox plainScan = new CheckBox
+    private readonly CheckBox plainScan = new DeskCheck
     {
         Name = "PlainScanKey", AutoSize = true, Anchor = AnchorStyles.Left
     };
@@ -40,12 +40,12 @@ internal sealed class HotkeysPanel : UserControl
         this.save = save;
         Dock = DockStyle.Fill;
         AutoScroll = true;
-        BackColor = Color.FromArgb(247, 248, 251);
-        ForeColor = Color.FromArgb(35, 49, 65);
+        BackColor = DeskTheme.Surface;
+        ForeColor = DeskTheme.Ink;
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(18, 12, 18, 14)
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(14, 3, 14, 4)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -54,7 +54,7 @@ internal sealed class HotkeysPanel : UserControl
         var heading = Heading("Game hotkeys");
         layout.Controls.Add(heading, 0, 0);
         layout.SetColumnSpan(heading, 2);
-        var restore = new Button
+        var restore = new DeskButton
         {
             Name = "RestoreDefaults", Text = "Restore defaults", AutoSize = true,
             Padding = new Padding(8, 2, 8, 2), Anchor = AnchorStyles.Right
@@ -143,7 +143,7 @@ internal sealed class HotkeysPanel : UserControl
     {
         return new Label
         {
-            AutoSize = true, Text = text, Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+            AutoSize = true, Text = text, Font = new Font("Segoe UI Semibold", 14F),
             Anchor = AnchorStyles.Left, Margin = new Padding(2, 6, 3, 6)
         };
     }
@@ -155,10 +155,10 @@ internal sealed class HotkeysPanel : UserControl
 
     private static ComboBox Picker(string name, string description)
     {
-        return new ComboBox
+        return new DeskCombo
         {
             Name = name, AccessibleName = description, DropDownStyle = ComboBoxStyle.DropDownList,
-            Width = 137, Anchor = AnchorStyles.Left, Margin = new Padding(13, 6, 12, 6),
+            Width = 137, Anchor = AnchorStyles.Left, Margin = new Padding(13, 3, 12, 3),
             MaxDropDownItems = 12
         };
     }
@@ -174,7 +174,7 @@ internal sealed class HotkeysPanel : UserControl
     {
         layout.Controls.Add(new Label
         {
-            AutoSize = true, Text = key, ForeColor = Color.FromArgb(15, 91, 147), Margin = new Padding(3, 4, 10, 4)
+            AutoSize = true, Text = key, ForeColor = DeskTheme.Accent, Margin = new Padding(3, 4, 10, 4)
         });
         layout.Controls.Add(new Label { Text = action, AutoSize = true, Margin = new Padding(3, 4, 3, 4) });
     }
@@ -210,8 +210,8 @@ internal sealed class HotkeysPanel : UserControl
             string vendorKeys = settings.VendorKey;
             if (!OverlayShortcuts.Modified(vendorKeys))
                 vendorKeys += " or " + OverlayShortcuts.Combo + settings.VendorKey;
-            shortcutHint.ForeColor = warning == null ? ForeColor : Color.Firebrick;
-            shortcutHint.BackColor = warning == null ? Color.FromArgb(232, 240, 248) : Color.FromArgb(255, 237, 234);
+            shortcutHint.ForeColor = warning == null ? ForeColor : DeskTheme.Rose;
+            shortcutHint.BackColor = warning == null ? DeskTheme.Selection : Color.FromArgb(66, 32, 49);
             shortcutHint.Text = warning ?? ("Use " + OverlayShortcuts.ScanLabel(settings) +
                 " to scan and " + vendorKeys + " for vendor filters.");
         }

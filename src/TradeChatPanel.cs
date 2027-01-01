@@ -5,20 +5,20 @@ using System.Windows.Forms;
 
 internal sealed class TradeChatPanel : UserControl
 {
-    private static readonly Color Surface = Color.FromArgb(21, 25, 34);
-    private static readonly Color Inset = Color.FromArgb(13, 16, 23);
-    private static readonly Color TextColor = Color.FromArgb(234, 240, 250);
-    private static readonly Color Muted = Color.FromArgb(169, 182, 202);
-    private static readonly Color Accent = Color.FromArgb(135, 214, 175);
+    private static readonly Color Surface = DeskTheme.Surface;
+    private static readonly Color Inset = DeskTheme.Canvas;
+    private static readonly Color TextColor = DeskTheme.Ink;
+    private static readonly Color Muted = DeskTheme.Muted;
+    private static readonly Color Accent = DeskTheme.Mint;
     private readonly ShopSettings settings;
     private readonly Func<bool> saveSettings;
     private readonly TextBox listing = new TextBox();
     private readonly TextBox template = new TextBox();
     private readonly NumericUpDown first = ChannelPicker("First trade channel");
     private readonly NumericUpDown last = ChannelPicker("Last trade channel");
-    private readonly CheckBox spaceInGame = new CheckBox();
-    private readonly CheckBox whisperSound = new CheckBox();
-    private readonly CheckBox whisperBackground = new CheckBox();
+    private readonly CheckBox spaceInGame = new DeskCheck();
+    private readonly CheckBox whisperSound = new DeskCheck();
+    private readonly CheckBox whisperBackground = new DeskCheck();
     private readonly Label whisperHint = MakeLabel("", Muted);
     private readonly Button testChime;
     private readonly Label channel;
@@ -62,16 +62,20 @@ internal sealed class TradeChatPanel : UserControl
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         Controls.Add(layout);
 
-        layout.Controls.Add(MakeLabel("Sale message", TextColor));
+        var heading = MakeLabel("Sale message", TextColor);
+        heading.Font = new Font("Segoe UI Semibold", 14);
+        layout.Controls.Add(heading);
         ConfigureField(listing, "Sale message");
-        listing.Dock = DockStyle.Fill;
-        layout.Controls.Add(listing);
+        var messageBox = WrapField(listing, 41);
+        messageBox.Dock = DockStyle.Top;
+        layout.Controls.Add(messageBox);
 
         var range = MakeRow();
         range.Controls.Add(MakeLabel("Join command", TextColor));
         ConfigureField(template, "Join command template");
-        template.Width = 208;
-        range.Controls.Add(template);
+        var command = WrapField(template, 31);
+        command.Width = 189;
+        range.Controls.Add(command);
         range.Controls.Add(MakeLabel("First channel", TextColor));
         range.Controls.Add(first);
         range.Controls.Add(MakeLabel("Last channel", TextColor));
@@ -83,6 +87,7 @@ internal sealed class TradeChatPanel : UserControl
         start = MakeButton("Start rotation", Start);
         pause = MakeButton("Pause", delegate { TogglePause(); });
         stop = MakeButton("Stop", Stop);
+        ((DeskButton)start).Primary = true;
         start.Name = "SellerStart";
         pause.Name = "SellerPause";
         stop.Name = "SellerStop";
@@ -99,7 +104,7 @@ internal sealed class TradeChatPanel : UserControl
         var keys = new LinkLabel
         {
             Name = "SellerHotkeys", Text = "Change hotkeys", AutoSize = true,
-            LinkColor = Accent, ActiveLinkColor = TextColor, Margin = new Padding(0, 8, 18, 2)
+            LinkColor = DeskTheme.Accent, ActiveLinkColor = TextColor, Margin = new Padding(0, 8, 18, 2)
         };
         keys.LinkClicked += delegate { if (HotkeysRequested != null) HotkeysRequested(); };
         preferences.Controls.AddRange(new Control[] { spaceInGame, keys });
@@ -426,8 +431,19 @@ internal sealed class TradeChatPanel : UserControl
     private static void ConfigureField(TextBox field, string name)
     {
         field.AccessibleName = name;
+        DeskTheme.Dark(field);
         field.BackColor = Inset;
         field.ForeColor = TextColor;
+    }
+
+    private static DeskCard WrapField(TextBox field, int height)
+    {
+        var frame = new DeskCard(true) { Height = height, Margin = new Padding(3, 2, 6, 4) };
+        field.BorderStyle = BorderStyle.None;
+        field.Dock = DockStyle.Fill;
+        frame.Padding = new Padding(10, (height - field.PreferredHeight)/2, 10, 3);
+        frame.Controls.Add(field);
+        return frame;
     }
 
     private static void ConfigureCheckbox(CheckBox checkbox, string text)
@@ -440,7 +456,7 @@ internal sealed class TradeChatPanel : UserControl
 
     private static NumericUpDown ChannelPicker(string name)
     {
-        return new NumericUpDown { AccessibleName = name, Minimum = 1, Maximum = Int32.MaxValue, Width = 93, BackColor = Inset, ForeColor = TextColor };
+        return new DeskNumber { AccessibleName = name, Minimum = 1, Maximum = Int32.MaxValue, Width = 93, BackColor = Inset, ForeColor = TextColor };
     }
 
     private static Label MakeLabel(string text, Color color)
@@ -450,12 +466,12 @@ internal sealed class TradeChatPanel : UserControl
 
     private static Button MakeButton(string text, Action action)
     {
-        var button = new Button
+        var button = new DeskButton
         {
             Text = text, AutoSize = true, MinimumSize = new Size(0, 29), FlatStyle = FlatStyle.Flat,
-            ForeColor = TextColor, BackColor = Color.FromArgb(38, 49, 67), Margin = new Padding(3, 2, 5, 2),
+            ForeColor = TextColor, BackColor = DeskTheme.Raised, Margin = new Padding(3, 2, 5, 2),
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(81, 98, 124);
+        button.FlatAppearance.BorderColor = DeskTheme.Stroke;
         button.Click += delegate { action(); };
         return button;
     }

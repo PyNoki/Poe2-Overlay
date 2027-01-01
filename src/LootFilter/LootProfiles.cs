@@ -18,6 +18,7 @@ internal sealed partial class LootEditor
     private void ShowProfileMenu()
     {
         var menu = new ContextMenuStrip { Font = Font };
+        DeskTheme.Menu(menu);
         menu.Items.Add("Export profile…", null, delegate { ExportProfile(); });
         menu.Items.Add("Import profile…", null, delegate { ImportProfile(); });
         menu.Items.Add(new ToolStripSeparator());
@@ -57,8 +58,7 @@ internal sealed partial class LootEditor
             var hint = LootTheme.Label("");
             hint.Location = new Point(Px(16), Px(71));
             hint.ForeColor = LootTheme.Muted;
-            var yes = LootTheme.Button(rename ? "Rename" : "Create");
-            LootTheme.Emphasize(yes, LootTheme.Mint);
+            var yes = LootTheme.Button(rename ? "Rename" : "Create", true);
             yes.SetBounds(Px(272), Px(102), Px(92), Px(31));
             yes.DialogResult = DialogResult.OK;
             var no = LootTheme.Button("Cancel");
@@ -76,6 +76,7 @@ internal sealed partial class LootEditor
             dialog.Controls.AddRange(new Control[] { name, label, hint, yes, no });
             dialog.AcceptButton = yes;
             dialog.CancelButton = no;
+            DeskTheme.Dark(dialog);
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             if (rename)
             {
@@ -104,6 +105,8 @@ internal sealed partial class LootEditor
                 var code = new TextBox { BackColor = LootTheme.Bg, ForeColor = LootTheme.Mint, Font = new Font("Consolas", 10),
                     Multiline = true, WordWrap = false, Dock = DockStyle.Fill, ReadOnly = true, ScrollBars = ScrollBars.Both,
                     Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n") };
+                DeskTheme.Dark(window);
+                DeskTheme.Dark(code);
                 window.Controls.Add(code);
                 window.Shown += delegate { code.Select(0, 0); };
                 window.ShowDialog(this);

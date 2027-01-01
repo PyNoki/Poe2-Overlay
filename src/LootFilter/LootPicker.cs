@@ -49,7 +49,7 @@ internal sealed class LootPicker : Form
         bar.Cursor = Cursors.Default;
         bar.Controls.AddRange(new Control[] { title, note, hint, rescan, editor, cancel });
         Controls.Add(bar);
-        title.ForeColor = LootTheme.Mint;
+        title.ForeColor = LootTheme.Accent;
         note.ForeColor = LootTheme.Muted;
         hint.AutoSize = false;
         hint.AutoEllipsis = true;
@@ -62,7 +62,7 @@ internal sealed class LootPicker : Form
         bar.Paint += delegate(object sender, PaintEventArgs e)
         {
             ControlPaint.DrawBorder(e.Graphics, bar.ClientRectangle, LootTheme.Edge, ButtonBorderStyle.Solid);
-            using (var pen = new Pen(LootTheme.Mint, Px(2)))
+            using (var pen = new Pen(LootTheme.Accent, Px(2)))
                 e.Graphics.DrawLine(pen, 1, 1, 1, bar.Height - 2);
         };
         Deactivate += delegate { if (Visible && DialogResult == DialogResult.None) DialogResult = DialogResult.Abort; };

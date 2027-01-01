@@ -13,13 +13,13 @@ internal sealed class LootBrowser : Panel
     internal event Action<Choice> Choose;
     internal event Action PasteRequested;
     private readonly TextBox search = new TextBox { Name = "FindLoot", BorderStyle = BorderStyle.None,
-        BackColor = LootTheme.Raised, ForeColor = LootTheme.Text, Font = new Font("Segoe UI", 10) };
-    private readonly Panel searchBox = new Panel { BackColor = LootTheme.Raised };
+        BackColor = LootTheme.Bg, ForeColor = LootTheme.Text, Font = new Font("Segoe UI", 10) };
+    private readonly Panel searchBox = new DeskCard(true) { Padding = Padding.Empty, Cursor = Cursors.IBeam };
     private readonly Label hint = LootTheme.Label("Find an item, base or category…", 10);
-    private readonly Button paste = LootTheme.Button("Paste item");
-    private readonly Button clear = LootTheme.Button("×");
-    private readonly Button[] tabs = { LootTheme.Button("All"), LootTheme.Button("Currency"),
-        LootTheme.Button("Gear"), LootTheme.Button("Uniques"), LootTheme.Button("My rules"), LootTheme.Button("On screen") };
+    private readonly Button paste = LootTheme.Button("Paste item", glyph: "\uE77F");
+    private readonly DeskButton clear = LootTheme.Button("×");
+    private readonly Button[] tabs = { LootTheme.Tab("All"), LootTheme.Tab("Currency"),
+        LootTheme.Tab("Gear"), LootTheme.Tab("Uniques"), LootTheme.Tab("My rules"), LootTheme.Tab("On screen") };
     private const int GearTab = 2, UniqueTab = 3, RulesTab = 4, ScreenTab = 5;
     // One row per base, with the scanned variant kept only for this snapshot.
     private readonly Dictionary<string, LootVariant> seen = new Dictionary<string, LootVariant>(StringComparer.OrdinalIgnoreCase);
@@ -47,13 +47,19 @@ internal sealed class LootBrowser : Panel
         BackColor = LootTheme.Panel;
         DoubleBuffered = true;
         Controls.AddRange(new Control[] { searchBox, paste, group, list, empty, count, all, visible, hidden, inherit });
+        DeskTheme.Dark(list);
         searchBox.Controls.AddRange(new Control[] { search, clear, hint });
+        searchBox.Paint += delegate(object sender, PaintEventArgs e) {
+            TextRenderer.DrawText(e.Graphics, "\uE721", DeskTheme.Symbols, new Rectangle(Px(2), 0, Px(32), searchBox.Height),
+                search.Focused ? LootTheme.Accent : LootTheme.Muted, DeskTheme.Line | TextFormatFlags.HorizontalCenter);
+        };
         hint.ForeColor = count.ForeColor = empty.ForeColor = LootTheme.Muted;
+        searchBox.Click += delegate { search.Focus(); };
         hint.Click += delegate { search.Focus(); };
         empty.AutoSize = count.AutoSize = false;
         empty.TextAlign = ContentAlignment.MiddleCenter;
         count.TextAlign = ContentAlignment.MiddleLeft;
-        clear.FlatAppearance.MouseOverBackColor = LootTheme.Edge;
+        clear.Quiet = true;
         search.AccessibleName = "Find loot";
         clear.AccessibleName = "Clear search";
         paste.Name = "PasteLoot";
@@ -133,9 +139,9 @@ internal sealed class LootBrowser : Panel
         if (Width < Px(332) || Height < Px(165)) return;
         int searchWidth = Width - pad * 2 - Px(102);
         searchBox.SetBounds(pad, pad, searchWidth, Px(34));
-        clear.SetBounds(searchWidth - Px(32), 0, Px(32), Px(34));
-        search.SetBounds(Px(10), (searchBox.Height - search.PreferredHeight) / 2, searchWidth - Px(44), search.PreferredHeight);
-        hint.Location = new Point(Px(8), search.Top);
+        clear.SetBounds(searchWidth - Px(31), Px(3), Px(28), Px(28));
+        search.SetBounds(Px(34), (searchBox.Height - search.PreferredHeight) / 2, searchWidth - Px(67), search.PreferredHeight);
+        hint.Location = new Point(search.Left - Px(2), search.Top);
         paste.SetBounds(right - Px(96), pad, Px(96), Px(34));
         int x = pad;
         int[] widths = Width < Px(520) ? new[] { 34, 68, 44, 62, 66, 78 } : new[] { 40, 76, 50, 70, 76, 87 };
@@ -243,7 +249,7 @@ internal sealed class LootBrowser : Panel
             if (query != null) search.Text = query;
             for (int i = 0; i < tabs.Length; i++)
             {
-                tabs[i].BackColor = i == mode ? Color.FromArgb(77, 56, 104) : LootTheme.Panel;
+                tabs[i].BackColor = i == mode ? LootTheme.Selected : LootTheme.Panel;
                 tabs[i].ForeColor = i == UniqueTab ? LootTheme.Gold : i == mode ? LootTheme.Text : LootTheme.Muted;
             }
             bool families = mode == GearTab || mode == UniqueTab;
@@ -362,14 +368,14 @@ internal sealed class LootBrowser : Panel
         LootRule rule;
         profile.Rules.TryGetValue(item.Key, out rule);
         Color ink = rule == null ? LootTheme.Muted : rule.Hidden ? LootTheme.Rose : LootTheme.Mint;
-        using (var brush = new SolidBrush(active ? Color.FromArgb(64, 50, 85) :
-            e.Index % 2 == 0 ? LootTheme.Panel : Color.FromArgb(37, 34, 49)))
+        using (var brush = new SolidBrush(e.Index % 2 == 0 ? LootTheme.Panel : DeskTheme.Rail))
         {
             e.Graphics.FillRectangle(brush, box);
             if (active)
             {
+                DeskTheme.Box(e.Graphics, Rectangle.Inflate(box, 0, -Px(1)), Px(6), LootTheme.Selected, LootTheme.Selected);
                 brush.Color = LootTheme.Accent;
-                e.Graphics.FillRectangle(brush, 0, box.Top, Px(3), box.Height);
+                e.Graphics.FillRectangle(brush, 0, box.Top + Px(7), Px(3), box.Height - Px(14));
             }
             if (rule != null && !rule.Hidden)
             {

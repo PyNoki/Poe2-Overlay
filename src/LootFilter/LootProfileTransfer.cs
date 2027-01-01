@@ -85,19 +85,17 @@ internal sealed partial class LootEditor
         var cancel = LootTheme.Button("Cancel");
         cancel.DialogResult = DialogResult.Cancel;
         cancel.SetBounds(Px(16), Px(252), Px(85), Px(36));
-        var publish = LootTheme.Button("Import & apply");
+        var publish = LootTheme.Button("Import & apply", !offerReload);
         publish.DialogResult = DialogResult.OK;
         publish.SetBounds(Px(offerReload ? 156 : 308), Px(252), Px(144), Px(36));
         dialog.Controls.AddRange(new Control[] { name, summary, note, hint, cancel, publish });
         if (offerReload)
         {
-            var send = LootTheme.Button("Import & reload");
+            var send = LootTheme.Button("Import & reload", true);
             send.DialogResult = DialogResult.Yes;
             send.SetBounds(Px(308), Px(252), Px(144), Px(36));
-            LootTheme.Emphasize(send, LootTheme.Mint);
             dialog.Controls.Add(send);
         }
-        else LootTheme.Emphasize(publish, LootTheme.Mint);
         dialog.ActiveControl = cancel;
         return dialog;
     }

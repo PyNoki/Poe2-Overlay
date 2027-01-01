@@ -39,7 +39,7 @@ internal static class Program
 
 internal enum DeskTab
 {
-    Vendor, Price, Craft, Favorites, Seller, Infusions, Expedition, Hotkeys, Settings, Diagnostics
+    Vendor, Price, Favorites, Seller, Infusions, Expedition, Hotkeys, Settings, Diagnostics
 }
 
 internal sealed partial class OverlayApp : ApplicationContext
@@ -57,7 +57,6 @@ internal sealed partial class OverlayApp : ApplicationContext
     private readonly VendorButton button = new VendorButton();
     private readonly ClipboardNotice clipboardNotice = new ClipboardNotice();
     private readonly VendorPickerMenu filters = new VendorPickerMenu();
-    private readonly VendorMatchOverlay matchOverlay = new VendorMatchOverlay();
     private readonly InfusionOverlay infusions = new InfusionOverlay();
     private readonly VendorDismissal vendorDismissal;
     private readonly NotifyIcon tray;
@@ -75,7 +74,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     private IntPtr clipboardNoticeWindow;
     private IntPtr vendorWindow;
     private Rectangle vendorClient;
-    private DateTime keepOutlinesForCaptureUntil;
+    private DateTime keepRewardsForCaptureUntil;
     private int vendorRevision;
     private bool keysRequested;
     private bool vendorKeyRegistered;
@@ -154,9 +153,10 @@ internal sealed partial class OverlayApp : ApplicationContext
         };
 
         var trayMenu = new ContextMenuStrip();
+        DeskTheme.Menu(trayMenu);
+        DeskTheme.Menu(filters);
         trayMenu.Items.Add("Vendor filters…", null, delegate { ShowDesk(DeskTab.Vendor); });
         trayMenu.Items.Add("Price check…", null, delegate { ShowDesk(DeskTab.Price); });
-        trayMenu.Items.Add("Master Crafter…", null, delegate { ShowDesk(DeskTab.Craft); });
         trayMenu.Items.Add("Price favorites…", null, delegate { ShowDesk(DeskTab.Favorites); });
         trayMenu.Items.Add("Chat Seller…", null, delegate { ShowDesk(DeskTab.Seller); });
         whisperMenu.Click += delegate { desk.Seller.ToggleWhisperSound(); };
@@ -288,16 +288,8 @@ internal sealed partial class OverlayApp : ApplicationContext
             bool inSameGame = active == vendorWindow &&
                 GameWindows.TryGetGameArea(active, out client) && client == vendorClient;
             bool trackingPanel = stashVisibility != null || ritualVisibility != null || runeshapeVisibility != null;
-            if (!inSameGame && (trackingPanel || !HasPickerFocus(active)))
-            {
-                if (!trackingPanel && KeepOutlinesForCapture)
-                {
-                    if (filters.Visible)
-                        filters.Close();
-                }
-                else
-                    DismissVendor();
-            }
+            if (!inSameGame && (trackingPanel || (!HasPickerFocus(active) && !KeepRewardsForCapture)))
+                DismissVendor();
         }
         RefreshExpeditionAge();
         desk.Favorites.RefreshAge();
@@ -547,8 +539,7 @@ internal sealed partial class OverlayApp : ApplicationContext
                 return;
             }
 
-            VendorPanel panel;
-            Rectangle[] matches = new Rectangle[0];
+            Rectangle? field;
             using (Bitmap frame = VendorScreenCapture.Capture(visible))
             {
                 if (GameWindows.Foreground != source)
@@ -556,10 +547,7 @@ internal sealed partial class OverlayApp : ApplicationContext
                     DebugLog.Write("Vendor", "Lost focus during capture.");
                     return;
                 }
-                panel = await VendorSearchDetector.FindAsync(frame);
-                if (revision == vendorRevision && panel != null && settings.ShowPurpleMatches)
-                    matches = await Task.Run(() =>
-                        VendorMatchDetector.FindInGrid(frame, panel.ItemGrid, panel.GridRows, panel.SearchField.Top));
+                field = await VendorSearchDetector.FindAsync(frame);
             }
 
             Rectangle current;
@@ -570,16 +558,10 @@ internal sealed partial class OverlayApp : ApplicationContext
                 return;
             }
 
-            if (panel != null)
+            if (field.HasValue)
             {
-                DebugLog.Write("Vendor", "Search field found." +
-                    (settings.ShowPurpleMatches ? " Matches detected " + matches.Length + "." : ""));
-                Rectangle field = panel.SearchField;
-                for (int i = 0; i < matches.Length; i++)
-                    matches[i].Offset(visible.Location);
-                matchOverlay.ShowMatches(matches);
-                OpenPicker(new Point(visible.Left + field.Left, visible.Top + field.Top - 4),
-                    matchCount: settings.ShowPurpleMatches ? (int?)matches.Length : null);
+                DebugLog.Write("Vendor", "Search field found.");
+                OpenPicker(new Point(visible.Left + field.Value.Left, visible.Top + field.Value.Top - 4));
             }
             else
             {
@@ -602,7 +584,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         finally
         {
             scanning = false;
-            if (revision == vendorRevision && !filters.Visible && !matchOverlay.Visible)
+            if (revision == vendorRevision && !filters.Visible)
                 DismissVendor();
         }
     }
@@ -623,7 +605,7 @@ internal sealed partial class OverlayApp : ApplicationContext
         OpenPicker(null);
     }
 
-    private void OpenPicker(Point? searchAnchor, bool scanMissed = false, int? matchCount = null)
+    private void OpenPicker(Point? searchAnchor, bool scanMissed = false)
     {
         while (filters.Items.Count > 0)
         {
@@ -637,13 +619,6 @@ internal sealed partial class OverlayApp : ApplicationContext
             filters.Items.Add(new ToolStripMenuItem("Use " + OverlayShortcuts.ScanLabel(settings) + " for stash prices") { Enabled = false });
             filters.Items.Add(new ToolStripSeparator());
         }
-        else if (matchCount.HasValue)
-        {
-            string status = matchCount.Value == 0 ? "No gold matches detected · apply filter, then " + settings.VendorKey :
-                matchCount.Value == 1 ? "1 item outlined in purple" : matchCount.Value + " items outlined in purple";
-            filters.Items.Add(new ToolStripMenuItem(status) { Enabled = false });
-            filters.Items.Add(new ToolStripSeparator());
-        }
         if (settings.Presets.Count == 0)
             filters.Items.Add(new ToolStripMenuItem("No saved filters") { Enabled = false });
         foreach (VendorPreset preset in settings.Presets)
@@ -654,8 +629,6 @@ internal sealed partial class OverlayApp : ApplicationContext
             filters.Items.Add(item);
         }
         filters.Items.Add(new ToolStripSeparator());
-        if (matchOverlay.Visible)
-            filters.Items.Add("Keep purple outlines", null, delegate { filters.Close(ToolStripDropDownCloseReason.ItemClicked); });
         filters.Items.Add("Manage presets…", null, delegate { DismissVendor(); ShowDesk(DeskTab.Vendor); });
         if (searchAnchor.HasValue)
             filters.Show(searchAnchor.Value, ToolStripDropDownDirection.AboveRight);
@@ -695,22 +668,21 @@ internal sealed partial class OverlayApp : ApplicationContext
             return;
         if (e.CloseReason != ToolStripDropDownCloseReason.ItemClicked)
         {
-            if (!KeepOutlinesForCapture)
-                DismissVendor();
+            DismissVendor();
             return;
         }
 
         int revision = vendorRevision;
         desk.BeginInvoke((Action)delegate
         {
-            if (revision == vendorRevision && !matchOverlay.Visible && !filters.Visible)
+            if (revision == vendorRevision && !filters.Visible)
                 DismissVendor();
         });
     }
 
     private void OnVendorPointerAction(Point pointer, bool leftClick)
     {
-        if (KeepOutlinesForCapture && GameWindows.Foreground != vendorWindow)
+        if (KeepRewardsForCapture && GameWindows.Foreground != vendorWindow)
             return;
         if (leftClick && TryRefreshRitual(pointer))
             return;
@@ -726,11 +698,11 @@ internal sealed partial class OverlayApp : ApplicationContext
             return;
         if (VendorDismissal.IsScreenshotShortcut(key))
         {
-            if (matchOverlay.Visible || (expeditionOverlay.Visible && !rewardScanPending))
-                keepOutlinesForCaptureUntil = DateTime.UtcNow.AddSeconds(2);
+            if (expeditionOverlay.Visible && !rewardScanPending)
+                keepRewardsForCaptureUntil = DateTime.UtcNow.AddSeconds(2);
             return;
         }
-        if (KeepOutlinesForCapture && GameWindows.Foreground != vendorWindow)
+        if (KeepRewardsForCapture && GameWindows.Foreground != vendorWindow)
             return;
 
         bool modifier = key == Keys.ControlKey || key == Keys.LControlKey || key == Keys.RControlKey ||
@@ -743,10 +715,10 @@ internal sealed partial class OverlayApp : ApplicationContext
             ScheduleVendorDismissal();
     }
 
-    private bool KeepOutlinesForCapture
+    private bool KeepRewardsForCapture
     {
-        get { return (matchOverlay.Visible || (expeditionOverlay.Visible && !rewardScanPending)) &&
-            DateTime.UtcNow < keepOutlinesForCaptureUntil; }
+        get { return expeditionOverlay.Visible && !rewardScanPending &&
+            DateTime.UtcNow < keepRewardsForCaptureUntil; }
     }
 
     private void ScheduleVendorDismissal()
@@ -771,10 +743,9 @@ internal sealed partial class OverlayApp : ApplicationContext
         DismissExpedition();
         vendorWindow = IntPtr.Zero;
         vendorClient = Rectangle.Empty;
-        keepOutlinesForCaptureUntil = DateTime.MinValue;
+        keepRewardsForCaptureUntil = DateTime.MinValue;
         vendorLifetime.Stop();
         vendorDismissal.Stop();
-        matchOverlay.Hide();
         if (filters.Visible)
             filters.Close();
     }
@@ -783,10 +754,7 @@ internal sealed partial class OverlayApp : ApplicationContext
     {
         IntPtr source = vendorWindow;
         Rectangle client = vendorClient;
-        if (matchOverlay.Visible)
-            filters.Close(ToolStripDropDownCloseReason.ItemClicked);
-        else
-            DismissVendor();
+        DismissVendor();
         if (!TryCopyFilter(pattern))
             return;
 
@@ -893,7 +861,6 @@ internal sealed partial class OverlayApp : ApplicationContext
         DismissVendor();
         vendorLifetime.Dispose();
         vendorDismissal.Dispose();
-        matchOverlay.Dispose();
         expeditionOverlay.Dispose();
         infusions.Dispose();
         SetGameHotkeys(false);
@@ -915,16 +882,14 @@ internal sealed partial class OverlayApp : ApplicationContext
     }
 }
 
-internal sealed class DeskWindow : Form
+internal sealed partial class DeskWindow : Form
 {
-    private readonly TabControl tabs = new TabControl();
     private readonly ShopSettings preferences;
     internal readonly ScoutMarket Scout = new ScoutMarket();
     internal readonly PriceFavoritesMarket Exchange = new PriceFavoritesMarket();
 
     public VendorPresetsPanel Presets { get; private set; }
     public PriceCheckPanel Price { get; private set; }
-    internal CraftPanel Craft { get; private set; }
     public PriceFavoritesPanel Favorites { get; private set; }
     public TradeChatPanel Seller { get; private set; }
     public ExpeditionPanel Expedition { get; private set; }
@@ -944,75 +909,14 @@ internal sealed class DeskWindow : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10F);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(790, 550);
-        MinimumSize = new Size(680, 480);
-
-        var toolbar = new TableLayoutPanel { Height = 43, Dock = DockStyle.Top, BackColor = Color.FromArgb(35, 49, 65),
-            ColumnCount = 4, RowCount = 1, Padding = new Padding(10,0,10,0) };
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var show = new CheckBox
-        {
-            Text = "Show presets in game",
-            ForeColor = Color.White,
-            Checked = settings.ShowGameButton,
-            AutoEllipsis = true,
-            Dock = DockStyle.Fill
-        };
-        show.CheckedChanged += delegate
-        {
-            if (settings.ShowGameButton == show.Checked)
-                return;
-            bool before = settings.ShowGameButton;
-            settings.ShowGameButton = show.Checked;
-            if (!saveSettings())
-            {
-                settings.ShowGameButton = before;
-                show.Checked = before;
-            }
-        };
-        toolbar.Controls.Add(show, 0, 0);
-        var loot = new Button { Text = "Loot filter…", AutoSize = true, FlatStyle = FlatStyle.Flat,
-            ForeColor = Color.White, BackColor = Color.FromArgb(61, 74, 95), Anchor = AnchorStyles.None };
-        loot.FlatAppearance.BorderSize = 0;
-        loot.Click += delegate { if (LootEditorRequested != null) LootEditorRequested(); };
-        toolbar.Controls.Add(loot, 1, 0);
+        AutoScaleMode = AutoScaleMode.None;
+        DeskTheme.Dark(this);
+        SuspendLayout();
         Settings = new SettingsPanel(settings, saveSettings, ReleaseChecker.CheckAsync,
             UpdateDownloader.DownloadAsync, package => package.Start());
-        var versionLink = new LinkLabel
-        {
-            Text = AppInfo.Name + "  v" + ReleaseChecker.CurrentVersion,
-            Dock = DockStyle.Fill, AutoEllipsis = true,
-            TextAlign = ContentAlignment.MiddleRight, LinkColor = Color.White,
-            ActiveLinkColor = Color.LightCyan, LinkBehavior = LinkBehavior.HoverUnderline
-        };
-        versionLink.LinkClicked += delegate { SelectTab(DeskTab.Settings); };
-        Settings.UpdateAvailable += delegate(Version version, bool automatic)
-        {
-            versionLink.Text = version == null ? AppInfo.Name + "  v" + ReleaseChecker.CurrentVersion :
-                "Update available · v" + version;
-            versionLink.LinkColor = version == null ? Color.White : Color.FromArgb(255, 213, 128);
-        };
-        toolbar.Controls.Add(versionLink, 3, 0);
-
         Presets = new VendorPresetsPanel(settings, saveSettings);
         Price = new PriceCheckPanel(Scout) { Dock = DockStyle.Fill, League = settings.League ?? "" };
-        Craft = new CraftPanel(Price, Scout, Exchange);
-        Craft.PriceRequested += delegate(Poe2ClipboardItem item) {
-            SelectTab(DeskTab.Price);
-            Price.ShowItem(item);
-        };
-        Price.CraftRequested += delegate(Poe2ClipboardItem item) {
-            SelectTab(DeskTab.Craft);
-            Craft.ShowItem(item);
-        };
-        var paste = CraftPanel.MakeButton("Paste item   Ctrl+V", true);
-        paste.Anchor = AnchorStyles.None;
-        paste.Click += delegate { PasteItem(); };
-        toolbar.Controls.Add(paste, 2, 0);
+        Infusions = new InfusionPanel(settings, saveSettings);
         Favorites = new PriceFavoritesPanel(settings, saveSettings, Scout, Exchange);
         Seller = new TradeChatPanel(settings, saveSettings);
         Expedition = new ExpeditionPanel(settings, saveSettings);
@@ -1020,52 +924,8 @@ internal sealed class DeskWindow : Form
         Expedition.ShortcutSettingsRequested += delegate { SelectTab(DeskTab.Hotkeys); };
         Seller.HotkeysRequested += delegate { SelectTab(DeskTab.Hotkeys); };
         Settings.HotkeysRequested += delegate { SelectTab(DeskTab.Hotkeys); };
-        var vendorTab = new TabPage("Vendor filters");
-        var priceTab = new TabPage("Price check");
-        var craftTab = new TabPage("Master Crafter");
-        var favoritesTab = new TabPage("Price favorites");
-        var sellerTab = new TabPage("Chat Seller");
-        var infusionsTab = new TabPage("Infusions");
-        var expeditionTab = new TabPage("Rewards");
-        vendorTab.Controls.Add(Presets);
-        priceTab.Controls.Add(Price);
-        craftTab.Controls.Add(Craft);
-        favoritesTab.Controls.Add(Favorites);
-        sellerTab.Controls.Add(Seller);
-        Infusions = new InfusionPanel(settings, saveSettings);
-        infusionsTab.Controls.Add(Infusions);
-        expeditionTab.Controls.Add(Expedition);
-        tabs.Dock = DockStyle.Fill;
-        tabs.TabPages.Add(vendorTab);
-        tabs.TabPages.Add(priceTab);
-        tabs.TabPages.Add(craftTab);
-        tabs.TabPages.Add(favoritesTab);
-        tabs.TabPages.Add(sellerTab);
-        tabs.TabPages.Add(infusionsTab);
-        tabs.TabPages.Add(expeditionTab);
-        var hotkeysTab = new TabPage("Hotkeys");
-        hotkeysTab.Controls.Add(Hotkeys);
-        tabs.TabPages.Add(hotkeysTab);
-        var settingsTab = new TabPage("Settings");
-        settingsTab.Controls.Add(Settings);
-        tabs.TabPages.Add(settingsTab);
-        var debugTab = new TabPage("Debug Log");
-        var debugPanel = new DebugLogPanel(settings);
-        debugTab.Controls.Add(debugPanel);
-        tabs.TabPages.Add(debugTab);
-        tabs.Multiline = true;
-        Controls.Add(tabs);
-        Controls.Add(toolbar);
-        // A nested control's VisibleChanged is not reliable on a tab change.
-        tabs.Selected += delegate(object sender, TabControlEventArgs e)
-        {
-            if (e.TabPage == debugTab) debugPanel.RefreshLog();
-        };
-        tabs.Deselected += delegate(object sender, TabControlEventArgs e)
-        {
-            if (e.TabPage == priceTab) Price.CancelLookup();
-            if (e.TabPage == favoritesTab) Favorites.CancelLookup();
-        };
+        BuildShell();
+        ResumeLayout(true);
         Deactivate += delegate { CancelPriceLookups(); };
         VisibleChanged += delegate { if (!Visible) CancelPriceLookups(); };
         Resize += delegate { if (WindowState == FormWindowState.Minimized) CancelPriceLookups(); };
@@ -1077,20 +937,10 @@ internal sealed class DeskWindow : Form
         Favorites.CancelLookup();
     }
 
-    public void SelectTab(DeskTab tab)
-    {
-        tabs.SelectedIndex = (int)tab;
-    }
-
     private void PasteItem()
     {
-        if (tabs.SelectedIndex == (int)DeskTab.Price)
-            Price.ReadClipboardItem();
-        else
-        {
-            SelectTab(DeskTab.Craft);
-            Craft.ReadClipboardItem();
-        }
+        SelectTab(DeskTab.Price);
+        Price.ReadClipboardItem();
     }
 
     // Preserve native paste in the seller, search and settings editors.
@@ -1120,6 +970,13 @@ internal sealed class DeskWindow : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.Shift | Keys.Tab) ||
+            keyData == (Keys.Control | Keys.PageUp) || keyData == (Keys.Control | Keys.PageDown))
+        {
+            bool previous = (keyData & Keys.Shift) != 0 || (keyData & Keys.KeyCode) == Keys.PageUp;
+            SelectTab((DeskTab)(((int)SelectedPage + (previous ? -1 : 1) + pages.Length) % pages.Length));
+            return true;
+        }
         if (keyData == (Keys.Control | Keys.V) && ItemPasteAllowed(Control.FromChildHandle(msg.HWnd)))
         {
             PasteItem();
@@ -1188,18 +1045,19 @@ internal sealed class VendorButton : Form
         TopMost = true;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        open = new Button
+        open = new DeskButton
         {
             Text = "Vendor filters \u25be",
             Dock = DockStyle.Fill,
             TabStop = false,
-            BackColor = Color.FromArgb(32, 47, 65),
+            BackColor = DeskTheme.Surface,
             ForeColor = Color.White,
             Font = new Font("Segoe UI", 10F),
             FlatStyle = FlatStyle.Flat
         };
-        open.FlatAppearance.BorderColor = Color.FromArgb(119, 180, 219);
-        open.FlatAppearance.MouseOverBackColor = Color.FromArgb(42, 69, 92);
+        BackColor = DeskTheme.Surface;
+        open.FlatAppearance.BorderColor = DeskTheme.Stroke;
+        open.FlatAppearance.MouseOverBackColor = DeskTheme.Selection;
         open.Click += delegate { if (OpenRequested != null) OpenRequested(); };
         Controls.Add(open);
     }
@@ -1229,7 +1087,7 @@ internal sealed class ClipboardNotice : Form
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
         ShowInTaskbar = false;
-        BackColor = Color.FromArgb(32, 47, 65);
+        BackColor = DeskTheme.Surface;
         Opacity = 0.98;
         label = new Label
         {

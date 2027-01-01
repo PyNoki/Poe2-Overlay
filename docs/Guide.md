@@ -1,6 +1,6 @@
 # Poe2 Overlay user guide
 
-[Installation and settings](../README.md) · [Loot filter](#loot-filter) · [Ground loot](#ground-loot) · [Infusions](#infusion-rings) · [Price checks](#price-checks) · [Master Crafter](#master-crafter) · [Chat Seller](#chat-seller)
+[Installation and settings](../README.md) · [Loot filter](#loot-filter) · [Ground loot](#ground-loot) · [Infusions](#infusion-rings) · [Price checks](#price-checks) · [Chat Seller](#chat-seller)
 
 ## Loot filter
 
@@ -180,95 +180,6 @@ If Chat Seller is active, the game is running with higher permissions, or you op
 
 Drafts are private to this Windows account. Each Apply reads the selected source again and puts your overrides first in `Documents\My Games\Path of Exile 2\Poe2 Overlay.filter`. The previous generated file becomes `Poe2 Overlay.filter.bak`. If the game filter or its backup was copied or edited outside the overlay, **Apply** offers to keep the existing files under new names before writing. **Cancel** leaves them alone. For an item unavailable after changing bases, return to its original base or remove that override with **Use base**.
 
-## Master Crafter
-
-1. Choose your league in **Price check**. Hover the finished item in PoE2 and press **Ctrl+C** or **Ctrl+Alt+C** for advanced text. Open **Master Crafter** from the overlay or tray menu and press **Ctrl+V**. Choose **Plan a copy**. If you pasted into **Price check**, choose **Master Crafter** there to transfer the item.
-2. The browser opens with the copied base and its explicit modifier tiers as the target. You can also paste directly into the page. Plain text can merge stats, so check hybrids and resolve any unmatched lines. Use the tier dropdown on each modifier to adjust the lowest tier you’ll accept. T2 accepts T1 or T2. The planner aims for all the selected tiers together. It leaves exact numbers, implicits, fractures and corruption out of the target. Amulets have an optional [45+ Spirit check](#spirit-amulets). A mirrored or corrupted item can serve as a template.
-3. For a manual build, use **Clear → Custom craft** in the overlay or **New custom craft** in the browser. Select the equipment, base and item level. Choose **Add target modifier** to search the eligible families and pick a tier. The separate **Perfect essence only** list appears when the base has supported special finishes. Worked examples are optional.
-4. Open **Starting base**. Check the base name and item level. Compare the white base with a blue item that already has one target or a legal prefix and suffix pair. The planner evaluates those target combinations and highlights the best completion odds. These are conditional on already owning the item. Purchase cost and the chance of finding it are separate. **White base prices**, when available, compares other bases from the same modifier pool. Check implicit and defensive stats before switching.
-   - With a blank item choose **Use blank base**.
-   - If the blue item matches the displayed tiers exactly and has no other mods, choose **I have these exact mods**.
-   - Otherwise choose **Paste my actual item** or **Enter a blue item**. Include every modifier, including unwanted rolls. Changing to blue never adds a suggested tier automatically.
-5. Set **Socketed augment** only for runes you have on the starting base or will socket before rolling. A copy with an explicit rune effect selects it automatically. For example, Kolr’s Hunt enables Marksman modifiers on gloves, while Katla’s Gloom enables Decay. These change both available tiers and roll weights. Include the sockets and runes in your starting base value. **Routing options** controls Rare completion, the cost cap per action including omens, and one rescue attempt on a blocked start. Only enable Astrid’s Creativity if it is socketed.
-6. Follow **Progression**. Check the name beside each icon. When orb grades share a game image, **II** marks Greater and **III** marks Perfect. Offline, the planner can use its own illustrations. Activate any shown omen first, then use the currency once. Copy the updated item with **Ctrl+C** and press **Ctrl+V** in the dashboard or the overlay’s Master Crafter tab. Exact matches record the displayed step automatically. Check the last roll and new direction. **Undo last roll** reverses the entry in the planner only. **Analysis** shows the full outcome table, alternatives and mod blocking. **Profit** holds your sale estimates.
-7. Costs and values default to Divine Orbs when a current exchange rate exists. For offline use, set the Exalted Orbs per Divine Orb under **Currency prices**. Without a rate the dashboard uses ex. **Mean per attempt** includes branches that stop early. Average currency per finish divides that mean by the chance to finish, assuming independent attempts on identical bases. Both measures exclude base purchases and resale.
-8. To compare profit, enter net **Sell now**, **Finished** and **Failed exit** values in the displayed unit. Use a conservative exit value for every abandoned branch. **Check trade** helps you search by base. Apply the target filters on the trade site. **Price from listings** accepts three or more prices such as `2 div, 650 ex, 730 ex`. Pick the median or 25th percentile and a resale discount. See the [worked sword calculation](CraftingFieldNotes.md).
-9. **Save craft** stores comparisons in this browser by league and dataset. Values are stored in ex so display changes never relabel old amounts. Load a saved craft to reprice it. Reopen the dashboard from the overlay for fresh quotes. **Currency prices** shows timestamps and accepts manual overrides for this page session. The Normal base suggestion uses the matching POE2WAY item-level band and at least five listings. Rare combinations need your own comparable values.
-
-The planner maximizes the chance of completion or expected profit over the supported actions. Profit is the weighted value of finishes and failed exits, less expected remaining currency costs and the price you could get now. The chance to beat selling accounts for each branch's actual cost. Break-even is the net sale required **for the displayed strategy**. Changing prices can make a different route preferable. Costs already paid are tracked separately. A maximum per step does not limit total spending.
-
-The regular plan uses combined eligible prefix and suffix weights, uniform eligible removals and a same-side assumption for single Forgemarks. It covers natural rolls, selected essences, directional omens, removal of a confirmed temporary desecration and one blocked-start recovery. It compares using one Perfect Essence early or late. Modified-slot jewellery is supported as Rare only. Claws, flails and axes are reference-only. Legacy or altered modifier pools, above-level upgrades, extra slots outside the model, jewels, flasks, corruption and recombination are outside the plan. The workshop offers separate guidance on catalysts, multiple marks and repeated reveals. Their outcomes have no calculated probabilities. No action spends currency or interacts with the game.
-
-### Protecting a craft in progress
-
-**Target modifiers** stays visible during Progression. **Met** accepts the selected tier or better. **Can roll** means a viable outcome this step can hit the tier. **Needed** is still outstanding. **Blocked** includes the obstacle. Click the target counter to jump to the list or **Edit item & targets** to change the setup.
-
-**Currency timeline** shows recorded spend, mean spend left for the current attempt and the cost of one possible successful sequence. The example assumes its displayed outcomes. Each new roll recalculates the rest. Unpriced changes stay unknown. Base acquisition is separate.
-
-For **one roll**, keep your dashboard open. **Ctrl+V** records a unique, changed result matching the shown action and your item level, base, modifiers, rarity, socketed augments and flags. The item copy cannot prove which currency you spent. If you used another action, select it in **Analysis** first. Check the last roll before spending again. **Paste rolled item** opens a manual review. A duplicate paste cannot charge you twice. Record a same-tier reroll manually.
-
-Use **Ctrl+Alt+C** in game when the ordinary copy omits modifier details. Review uncertain matches before recording. For manual entry, type a name, stat or tag into the modifier selector, then type the tier or range. Use the arrow keys and Enter to choose, or Escape to cancel. **Paste target** explicitly changes the goal.
-
-Once launched, the overlay forwards its latest explicit roll paste to the latest dashboard. Keep that page visible to receive it and wait for each roll to register before pasting another. Messages expire after ten minutes. If the browser blocks the local handoff, paste directly in Progression.
-
-**Continue craft** restores your latest attempt, including targets, modifiers and recorded steps, in the same browser, league and dataset when storage is available. Recheck current prices and the Sell now value. **Forget** clears this saved progress without affecting comparison snapshots.
-
-For **multiple changes**, paste the updated item during Progression and check the proposed differences. A verified update can keep earlier steps and mark the new cost unknown. For a different starting item, **Paste current item** keeps the targets and clears step history and current and failed sale values. Recheck the item level, sockets, crafted flags and locks.
-
-**Recovery available** means a new attempt could remove the blocker. Recheck the item's value before spending. The earlier estimate excludes this new attempt. **Recovery paused** lets you opt into checking another rescue. A cost limit, missing prices or protection can rule out routes even on a usable base. A **brick for this target** means an immutable fracture blocks a required family or leaves too few slots. **Choose another base** retains the targets and asks before clearing the attempt.
-
-**Protect target tiers** starts on. If any outcome could remove an achieved target, the planner skips the entire action. Use **Protect** on a current affix to keep it even if you turn the general setting off. A planner lock never changes the in-game odds. Only mark **Fractured** on an actual fracture. **Target loss** in Compare actions measures the chance that at least one achieved tier is removed anywhere along that route, including later steps. A stop can also happen without losing a single target.
-
-Open **Crafting guide** at the top of the dashboard. Try these worked examples to see how the decisions depend on your item.
-
-- **Sword · early Perfect Essence of Battle** has two wanted prefixes and one disposable suffix. [Dextral Crystallisation](https://poe2db.tw/us/Omen) isolates the removal before adding more valuable suffixes. The added stat comes from the essence. Turn off protection to inspect the risk of using the essence alone.
-- **Sword · two suffixes** compares [Greater Exaltation with a side omen](https://mobalytics.gg/poe-2/guides/omen-crafting) against individual Exalts of the same grade. Either order can win. Singles can stop after a bad first roll. This separate comparison assumes two rolls at most. Use **Paste current item** after the double.
-- **Robe · temporary Life blocker** shows the next Perfect Exalt going from 1,000 / 18,000 to 1,000 / 12,000 for flat T1 Energy Shield if you reveal pure Life. With no spending limits or sale values, the chance across the modeled route changes from 10.74% to 11.95%, including a possible reset of the blocker. The setup comparison assumes that family appears on the first reveal. Never use those numbers as the chance of finding Life.
-- **Sword · keep a blocker until the Well** starts with a revealed Dexterity suffix. It keeps suffixes full for the next Exalt. On a hybrid hit, remove Dexterity with Light and Annulment before the final suffix desecration. A miss can save you the cleanup cost if you stop.
-
-### Cycling one prefix or suffix
-
-Use this when a Rare item needs just one more stat and you can accept the other two rolls on that side. In **Progression**, paste the actual item with **Ctrl+Alt+C** in game and **Ctrl+V** in the dashboard. Include all your must-keep rolls in the targets. Check the fracture, crafted and desecrated flags against the item.
-
-1. **Check the slots.** The cycle needs three prefixes and three suffixes. Finish the opposite side first. On the target side, two affixes must be fractured in game and the third must be disposable. If that slot is still open, consider [one ordinary Well reveal](#desecrated-targets-and-the-well-of-souls) first.
-2. **Prepare the fractures.** Search for **block two suffixes** in Worked examples to practise on a sword. If the item has no fractures, choose the disposable modifier to leave in place as a blocker. Apply both Forgemarks to the other two rolls before reforging. The new modifiers are random and permanent. Paste the result and recheck the groups. An existing fracture prevents adding marks. A low fractured tier in the target group can end the craft.
-3. **Review the cycle.** Check that the target can appear at the Well. A retained desecration, protected disposable roll, occupied crafted slot or missing compatible reset can block cycling. The method assumes a forced addition on a full item can replace only the remaining unfractured modifier on that side.
-4. **Record one step at a time.** Activate Omen of Sinistral Necromancy for a prefix or Dextral Necromancy for a suffix. Use the displayed Preserved bone and record the chosen modifier at the Well. Stop on a hit. If the disposable roll is already a desecrated miss, reset it first with a compatible Perfect Essence or alloy on the same side. Record the reset separately. **Use regular plan** returns to the ordinary route.
-
-Set the number of cycles to compare. A cycle budget includes one omen, bone and reset per attempt. A hit saves the last reset. Under **Profit**, compare that budget with **Finished** minus **Sell now**. Check **Currency prices** for missing quotes. The per-step cap applies separately to the reveal and reset. The timeline charges only recorded steps. Add the base, marks and other setup costs separately if starting from scratch.
-
-The glove recording allowed 60 attempts for +2. The amulet recording estimated 20–25 for T2 Spirit or better. These counts illustrate spending at current prices. Well odds are unknown, and a minimum of 45 Spirit can take longer. Choose a total loss limit and compare buying the finished item.
-
-### Spirit amulets
-
-Search **Worked examples** for **amulet**. The three examples start at different points in the [Spirit workshop](CraftingFieldNotes.md#spirit-amulet).
-
-- **Magic starter.** Keep natural +3 Projectile Skills. Compare Greater Essence of the Body with a Regal upgrade. The workshop prices a manual double suffix roll with catalysts and omens. Check both results before continuing.
-- **Rare before marking.** Verify +3 and the two useful natural suffixes. Two Auric Gold marks replace unwanted prefixes. Leaving flat Mana in place blocks that family while reforging. Include any expendable crafted life among the rolls you replace.
-- **Prepared cycle.** Check the two fractured prefixes. Compare the available prefix resets. A Preserved Collarbone with Sinistral Necromancy is the reveal step.
-
-For your own amulet, select T2 Spirit and enable the **45+ Spirit** option. Confirm the actual T2 roll on your current item or paste it. A 43 or 44 misses. A 45, 46 or any T1 roll (47–50) qualifies. This check uses the explicit prefix. A Solar Amulet’s implicit Spirit is separate. The regular plan reserves a Well opportunity for the cutoff. If you already have a natural hit, leave the optional Well source unset to accept it.
-
-### +2 Projectile Skills gloves
-
-In **Custom craft → Worked examples**, search for **projectile**. Try **premium** to start with +2 and projectile speed, **budget starter** to start with speed and resistance, or **budget cycle** to practise the last suffix. All three examples use level 82 Blacksteel Gauntlets with Kolr’s Hunt. Selecting an example replaces the item shown in the dashboard.
-
-For your own gloves, select Kolr’s Hunt and target +2 Projectile Skills. Include the other rolls you need. Use **Paste current item** with a detailed copy from **Ctrl+Alt+C**. Check every fracture. The [workshop notes](CraftingFieldNotes.md#projectile-gloves) cover the manual Forgemark and Fracturing Orb steps. Paste the actual result to continue. An update outside the recorded steps has an unknown cost.
-
-For the [suffix cycle](#cycling-one-prefix-or-suffix), confirm that all three prefixes are worth keeping. The reveal uses Omen of Dextral Necromancy and a Preserved Rib. Compare the quoted Perfect Essences of Grounding and Opulence with other compatible suffix resets. Keep +2 and stop when offered.
-
-### Desecrated targets and the Well of Souls
-
-A copied **+44 to Spirit** with the name **Marchioness’** falls in the +43–46 range. This prefix requires item level 46 and ranks [T5 on body armour](https://poe2db.tw/us/Body_Armours_int) and [T2 on amulets](https://poe2db.tw/us/Amulets). It can roll naturally. If you need at least 44 Spirit, check the value within the tier or target a higher tier.
-
-The default route matches the stats. To reproduce the desecration, choose the stat under **Well of Souls finish**. For an exclusive Abyss modifier, choose **Well of Souls only** in the modifier picker. These targets automatically reserve one open prefix or suffix on a Rare item.
-
-1. Follow the plan until **Ready**. An item with a full set of modifiers risks losing one. A desecrated modifier cannot be fractured and must be removed before another desecration.
-2. Check the [bone and omen rules](https://poe2db.tw/us/Desecrated_Modifiers). For Spirit on body armour use a Rib. If suffixes are full and a prefix is open, the bone already has to add a prefix. If both sides are open, use Omen of Sinistral Necromancy to force a prefix. Dextral forces a suffix.
-3. For one extra set of choices, activate Omen of Abyssal Echoes before revealing at the Well. Select the actual modifier you took, even if it missed. Compare selling against the cost of removing it with **Omen of Light + Orb of Annulment**. If you already removed a miss before recording the reveal, record the combined reset once.
-
-**Reach the Well** measures the chance of preparing that base. The reveal distribution is unknown. [Observed reveal data](https://craftgaz.com/guides/desecration/) is specific to the tested equipment and patch. The planner displays attempt and reset costs separately. Enter the prepared base’s sale value and finished value to see the break-even hit chance for repeated attempts. The regular plan excludes full-item desecration, special boss omens, Putrefaction and multi-desecration tricks. [Prefix and suffix cycles](#cycling-one-prefix-or-suffix) are separate full-item comparisons.
-
 ## Game shortcuts
 
 Open **Hotkeys** in the overlay or tray. Changes save immediately. Each plain function key belongs to one action, including its Ctrl+Alt alternative. If a selection conflicts, the old bindings stay in place. **Restore defaults** resets the shortcuts, enables plain F6 and turns off the browser link. This guide uses the defaults.
@@ -380,7 +291,7 @@ While prices are visible, hover a stored item and press **Ctrl+C** or your verif
 3. For a **Ctrl+C** badge, hover that item and press **Ctrl+C** while the overlay is visible. You can also verify an icon match or add a missed slot this way. Gear with unknown modifiers or special variants may need individual inspection. Poe2 Overlay leaves unsupported items out of the ranking.
 4. Open **Rewards** to see the full list, grid positions, quote sources and check times. Select an item and use **Open trade** to compare listings in your browser. A vendor scan uses POE2 Scout and poe.ninja. It makes no automated requests to PoE2 Trade. Rescan after changing stock or pages.
 
-Poe2 Overlay shows the item count while it fetches prices. If nothing appears, try **Ctrl+Alt+F6** with PoE2 focused. The **Rewards** tab shows the last shortcut state and scan time, including any cancellation or error. A table of previously priced items can still be present after a failed scan.
+Poe2 Overlay shows the item count while it fetches prices. If nothing appears, try **Ctrl+Alt+F6** with PoE2 focused. The **Rewards** page shows the last shortcut state and scan time, including any cancellation or error. A table of previously priced items can still be present after a failed scan.
 
 ## Ritual rewards
 
@@ -403,7 +314,7 @@ The scanner uses local icon fingerprints and visible stack counts. It checks red
 3. Poe2 Overlay automatically checks trade listings for recognized skill and support gems missing a fresh bulk price. **LV 20** uses that exact level. **ANY LV** compares all levels when the recipe doesn't specify one. **≈** marks an estimate from current asking prices. A Verisium pile shows the price per unit because the list omits the quantity.
 4. Once the checks finish, cyan marks the highest fresh total in Exalted Orbs (ex). Equal winners show **TIE**. **TOP FRESH** or **FRESH TIE** means only some totals qualified. At least two current totals are needed. Stale quotes, single-seller estimates and prices without a stack size cannot win. You select the reward yourself.
 
-The trade check samples up to ten of the cheapest available uncorrupted listings in the selected league, keeping the lowest ask per seller. It uses the second-lowest ask with three or more sellers and the lower ask with two. **1 ASK** is for reference only. The **Rewards** tab shows the source and check time. Actual sale prices may differ.
+The trade check samples up to ten of the cheapest available uncorrupted listings in the selected league, keeping the lowest ask per seller. It uses the second-lowest ask with three or more sellers and the lower ask with two. **1 ASK** is for reference only. The **Rewards** page shows the source and check time. Actual sale prices may differ.
 
 **Rewards → Use Trade for gems** is on by default. Turn it off to use bulk prices only. Missing gems then show **Trade off**, and **Open trade** remains available for a manual comparison.
 
@@ -466,20 +377,17 @@ The gold **GLORY** badge lights when that slot resembles the learned icon. It sh
 2. Poe2 Overlay takes one snapshot of the visible game window and opens the preset dropdown beside the search field. If the field cannot be located, the dropdown opens at the pointer. Choose **Campaign movement and spells** or another preset. A brief **Copied to clipboard** notice confirms the copy.
 3. Focus the vendor search with **Ctrl+F** or a click, then press **Ctrl+V**.
 
-Use the **Vendor filters** tab to add, change, or delete presets. The editor takes one line per preset and shows PoE2's 250-character limit. Add any quotes that belong to your search. The starter preset already includes the quotes and backslashes from your regex. [PoE2 regex guide](https://mobalytics.gg/poe-2/guides/regex)
+Use **Vendor filters** in the sidebar to add, change, or delete presets. The editor takes one line per preset and shows PoE2's 250-character limit. Add any quotes that belong to your search. The starter preset already includes the quotes and backslashes from your regex. [PoE2 regex guide](https://mobalytics.gg/poe-2/guides/regex)
 
-### Purple outlines
+Dismiss the picker with **Esc**, a click outside it or by switching away from PoE2. It closes automatically after 15 seconds.
 
-- Turn on **Bright purple match outlines** and press **F5** after applying the filter. The picker reports the match count. Choose **Keep purple outlines** to close the picker while you look over the matches. Copying a preset also keeps the current outlines visible until you change the filter or leave the shop.
-- Escape, a click outside the picker, and switching away dismiss the vendor overlay. It also expires after 15 seconds. Press **F5** again after changing pages or filters to see the updated matches.
-
-The scan looks for either English keyboard-and-mouse shop layout. Windows text recognition runs locally and the snapshot is discarded after the scan. Use **Ctrl+Alt+V** to open presets directly, or enable **Show the preset button while PoE2 is active** in Poe2 Overlay.
+The scan looks for either English keyboard-and-mouse shop layout. Windows text recognition runs locally and the snapshot is discarded after the scan. Use **Ctrl+Alt+V** to open presets directly, or enable **Show presets in game** in Poe2 Overlay.
 
 If another tool also reacts to **F5**, choose **Hotkeys → Vendor filters** to assign a free function key. **Ctrl+Alt+V** always opens the preset menu directly when available.
 
 ## Price checks
 
-Hover an item in PoE2 and press **Ctrl+C**, then **Ctrl+Alt+P**. You can also open the **Price check** tab and click **Read copied item**. The tab reads English PoE2 item text and shows the base, rarity, properties, and copied modifiers.
+Hover an item in PoE2 and press **Ctrl+C**, then **Ctrl+Alt+P**. You can also press **Ctrl+V** in the overlay outside an editable field, or choose **Price check → Read copied item**. Price check reads English PoE2 item text and shows the base, rarity, properties and copied modifiers.
 
 The default league follows the current softcore trade league. Choose a different league if needed. Matching currency, level-specific uncut gems, and supported uniques get POE2 Scout estimates when available. Stackable items show per-item and stack estimates. These are aggregate prices, so a unique's exact rolls can change its value. [POE2 Scout API](https://api.poe2scout.com/swagger/index.html)
 

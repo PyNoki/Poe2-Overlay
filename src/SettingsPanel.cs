@@ -17,13 +17,13 @@ internal sealed class SettingsPanel : UserControl
     private readonly Action<UpdatePackage> install;
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 6 * 60 * 60 * 1000 };
     private readonly Label status = new Label { AutoSize = true, Name = "UpdateStatus" };
-    private readonly Button checkNow = new Button { AutoSize = true, Name = "CheckNow", Text = "Check for updates" };
-    private readonly Button updateNow = new Button
+    private readonly DeskButton checkNow = new DeskButton { Primary = true, Glyph = "\uE72C", AutoSize = true, Name = "CheckNow", Text = "Check for updates" };
+    private readonly Button updateNow = new DeskButton
     {
-        AutoSize = true, Name = "UpdateNow", Text = "Update now", Enabled = false,
-        FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(227, 232, 239)
+        Primary = true, AutoSize = true, Name = "UpdateNow", Text = "Update now", Enabled = false,
+        FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = DeskTheme.Raised
     };
-    private readonly Button cancel = new Button { AutoSize = true, Name = "CancelUpdate", Text = "Cancel", Visible = false };
+    private readonly Button cancel = new DeskButton { AutoSize = true, Name = "CancelUpdate", Text = "Cancel", Visible = false };
     private readonly ProgressBar progress = new ProgressBar
     {
         Name = "UpdateProgress", AccessibleName = "Download progress", Dock = DockStyle.Top, Height = 8, Visible = false
@@ -46,13 +46,13 @@ internal sealed class SettingsPanel : UserControl
         this.install = install;
         Dock = DockStyle.Fill;
         AutoScroll = true;
-        BackColor = Color.FromArgb(247, 248, 251);
-        ForeColor = Color.FromArgb(35, 49, 65);
+        BackColor = DeskTheme.Surface;
+        ForeColor = DeskTheme.Ink;
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1,
-            Padding = new Padding(18, 14, 18, 16)
+            Padding = new Padding(18, 10, 18, 16)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         Controls.Add(layout);
@@ -82,18 +82,20 @@ internal sealed class SettingsPanel : UserControl
         layout.Controls.Add(actions);
         var hint = new Label
         {
-            AutoSize = true, Margin = new Padding(3, 6, 3, 6), ForeColor = Color.FromArgb(76, 93, 112),
+            AutoSize = true, Margin = new Padding(3, 6, 3, 6), ForeColor = DeskTheme.Muted,
             Text = "Update now downloads and verifies the installer. The overlay closes for setup, then reopens here with your settings."
         };
         layout.Controls.Add(hint);
+        layout.Controls.Add(Separator());
         layout.Controls.Add(Heading("Game shortcuts"));
         var hotkeys = new LinkLabel
         {
             Name = "OpenHotkeys", Text = "Open Hotkeys", AutoSize = true,
-            LinkColor = Color.FromArgb(15, 91, 147), Margin = new Padding(3, 0, 3, 8)
+            LinkColor = DeskTheme.Accent, Margin = new Padding(3, 0, 3, 8)
         };
         hotkeys.LinkClicked += delegate { if (HotkeysRequested != null) HotkeysRequested(); };
         layout.Controls.Add(hotkeys);
+        layout.Controls.Add(Separator());
         layout.Controls.Add(Heading("Window and preferences"));
         var window = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
         window.Controls.Add(Preference("CloseToTray", "Keep running in the system tray when I close the window",
@@ -107,18 +109,23 @@ internal sealed class SettingsPanel : UserControl
         timer.Tick += async delegate { await CheckAsync(true); };
     }
 
+    private static Panel Separator()
+    {
+        return new Panel { Height = 1, Dock = DockStyle.Top, BackColor = DeskTheme.Stroke, Margin = new Padding(3, 13, 3, 10) };
+    }
+
     private static Label Heading(string text)
     {
         return new Label
         {
-            AutoSize = true, Text = text, Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+            AutoSize = true, Text = text, Font = new Font("Segoe UI Semibold", 14F),
             Margin = new Padding(2, 6, 3, 8)
         };
     }
 
     private CheckBox Preference(string name, string text, Func<bool> get, Action<bool> set, Action changed)
     {
-        var option = new CheckBox
+        var option = new DeskCheck
         {
             Name = name, Text = text, Checked = get(), AutoSize = true, Margin = new Padding(3, 8, 3, 3)
         };
@@ -142,7 +149,7 @@ internal sealed class SettingsPanel : UserControl
     {
         var link = new LinkLabel
         {
-            Text = text, AutoSize = true, LinkColor = Color.FromArgb(15, 91, 147), Margin = new Padding(5, 10, 5, 5)
+            Text = text, AutoSize = true, LinkColor = DeskTheme.Accent, Margin = new Padding(5, 10, 5, 5)
         };
         link.LinkClicked += delegate
         {
@@ -183,7 +190,7 @@ internal sealed class SettingsPanel : UserControl
             if (newer != null && newer <= ReleaseChecker.CurrentVersion) newer = null;
             result = newer == null ? "You're up to date. Checked " + DateTime.Now.ToString("g") + "." :
                 "Version " + newer + " is available.";
-            if (newer != null) status.ForeColor = Color.FromArgb(10, 112, 84);
+            if (newer != null) status.ForeColor = DeskTheme.Mint;
             if (available != newer)
             {
                 available = newer;
@@ -208,7 +215,7 @@ internal sealed class SettingsPanel : UserControl
     {
         checkNow.Enabled = !installing && pending == null;
         updateNow.Enabled = checkNow.Enabled && available != null && download != null && install != null;
-        updateNow.BackColor = updateNow.Enabled ? Color.FromArgb(10, 112, 84) : Color.FromArgb(227, 232, 239);
+        checkNow.Primary = !updateNow.Enabled;
     }
 
     internal async Task UpdateAsync()

@@ -21,21 +21,21 @@ $frames = foreach ($size in 16, 20, 24, 32, 48, 64, 256) {
         $canvas.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
         $canvas.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::Half
         $canvas.ScaleTransform($size / 64, $size / 64)
-        $ink = '#101C2D'
+        $ink = '#170E24'
 
-        # The upper diamonds overlap the lower ones, leaving two teal chevrons.
+        # The upper diamonds overlap the lower ones, leaving two violet chevrons.
         Add-OverlayFacet $canvas $ink      (32, 26, 64, 44, 32, 63, 0, 44)
-        Add-OverlayFacet $canvas '#29C6C0' (32, 31, 56, 44, 32, 58, 8, 44)
-        Add-OverlayFacet $canvas '#108294' (32, 31, 56, 44, 32, 58)
+        Add-OverlayFacet $canvas '#9055DC' (32, 31, 56, 44, 32, 58, 8, 44)
+        Add-OverlayFacet $canvas '#6239A7' (32, 31, 56, 44, 32, 58)
         Add-OverlayFacet $canvas $ink      (32, 13, 64, 31, 32, 50, 0, 31)
-        Add-OverlayFacet $canvas '#77F4D8' (32, 18, 56, 31, 32, 45, 8, 31)
-        Add-OverlayFacet $canvas '#1CC1BB' (32, 18, 56, 31, 32, 45)
+        Add-OverlayFacet $canvas '#C49AFF' (32, 18, 56, 31, 32, 45, 8, 31)
+        Add-OverlayFacet $canvas '#9D66EA' (32, 18, 56, 31, 32, 45)
 
         Add-OverlayFacet $canvas $ink      (32, 0, 64, 18, 32, 37, 0, 18)
-        Add-OverlayFacet $canvas '#FFB329' (32, 5, 56, 18, 32, 32, 8, 18)
-        Add-OverlayFacet $canvas '#FFE697' (32, 5, 32, 18, 8, 18)
-        Add-OverlayFacet $canvas '#EE741B' (32, 18, 56, 18, 32, 32)
-        Add-OverlayFacet $canvas '#FFD25B' (32, 11, 45, 18, 32, 25, 19, 18)
+        Add-OverlayFacet $canvas '#D8BFFF' (32, 5, 56, 18, 32, 32, 8, 18)
+        Add-OverlayFacet $canvas '#F8EDFF' (32, 5, 32, 18, 8, 18)
+        Add-OverlayFacet $canvas '#AA77F1' (32, 18, 56, 18, 32, 32)
+        Add-OverlayFacet $canvas '#F1E3FF' (32, 11, 45, 18, 32, 25, 19, 18)
 
         $image.Save($png, [Drawing.Imaging.ImageFormat]::Png)
         [pscustomobject]@{ Size = $size; Bytes = $png.ToArray() }

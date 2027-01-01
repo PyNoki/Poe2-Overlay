@@ -19,7 +19,7 @@ internal static class SettingsTest
         Check(fresh.CheckForUpdates && fresh.CloseToTray && fresh.Presets.Count > 0, "First run");
         Check(fresh.ScanKey == "F6" && fresh.VerifyKey == "Ctrl+C" && fresh.VendorKey == "F5" && fresh.SellerKey == "Space" &&
             fresh.SellerPauseKey == "Ctrl+Space" && OverlayShortcuts.ScanLabel(fresh) == "F6 or Ctrl+Alt+F6", "Default game shortcuts");
-        const string xml = "<ShopSettings><League>Example</League><ShowGameButton>true</ShowGameButton>" +
+        const string xml = "<ShopSettings><League>Example</League><ShowGameButton>true</ShowGameButton><ShowPurpleMatches>true</ShowPurpleMatches>" +
             "<ExpeditionF6>false</ExpeditionF6></ShopSettings>";
         File.WriteAllText(legacy, xml);
         var migrated = ShopSettings.LoadProfile(path, root);
@@ -37,6 +37,7 @@ internal static class SettingsTest
         migrated.SellerPauseKey = "Ctrl+Alt+L";
         migrated.VerifyKey = "F1";
         migrated.Save(path);
+        Check(!File.ReadAllText(path).Contains("ShowPurpleMatches"), "Obsolete vendor setting retained");
         var saved = ShopSettings.LoadProfile(path, root);
         Check(!saved.CheckForUpdates && !saved.CloseToTray && saved.League == "New" &&
             File.ReadAllText(legacy) == xml, "New settings take priority and preserve original");
@@ -95,11 +96,26 @@ internal static class SettingsTest
         var settings = ShopSettings.CreateDefault();
         using (var desk = new DeskWindow(settings, () => true))
         {
-            var hotkeyPage = (TabPage)desk.Hotkeys.Parent;
-            var tabs = (TabControl)hotkeyPage.Parent;
-            Check(tabs.TabPages[(int)DeskTab.Hotkeys] == hotkeyPage && hotkeyPage.Text == "Hotkeys" &&
-                tabs.TabPages[(int)DeskTab.Settings] == desk.Settings.Parent &&
-                tabs.TabPages[(int)DeskTab.Diagnostics].Text == "Debug Log", "Hotkeys tab changed navigation");
+            using (var editor = new TextBox())
+            using (var combo = new DeskCombo())
+            using (var number = new DeskNumber())
+            {
+                Check(!DeskWindow.ItemPasteAllowed(editor) && !DeskWindow.ItemPasteAllowed(combo)
+                    && !DeskWindow.ItemPasteAllowed(number), "Editable controls must retain native paste");
+                editor.ReadOnly = true;
+                Check(DeskWindow.ItemPasteAllowed(editor) && DeskWindow.ItemPasteAllowed(desk.Presets),
+                    "Item paste must be available outside editable controls");
+            }
+            Check(desk.SelectedPage == DeskTab.Vendor, "Expected vendor filters on launch");
+            foreach (DeskTab page in Enum.GetValues(typeof(DeskTab)))
+            {
+                desk.SelectTab(page);
+                var button = desk.Controls.Find("NavigateTo" + page, true);
+                Check(button.Length == 1 && ((DeskNav)button[0]).Selected && desk.SelectedPage == page,
+                    "Missing sidebar destination " + page);
+            }
+            Check(desk.Controls.Find("OpenLootFilter", true).Length == 1 &&
+                desk.Controls.Find("PasteItem", true).Length == 1, "Quick actions missing");
             Check(desk.Settings.Controls.Find("OpenHotkeys", true).Length == 1 &&
                 desk.Seller.Controls.Find("SellerHotkeys", true).Length == 1, "Links to Hotkeys missing");
         }
@@ -357,12 +373,18 @@ internal static class SettingsTest
     }
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         string root = Path.Combine(Path.GetTempPath(), "Poe2Overlay-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
+            if (args.Length == 1 && (args[0] == "--preview" || args[0] == "--render-test"))
+            {
+                Preview(args[0] == "--preview");
+                return 0;
+            }
             Profile(root);
             DebugLogTest.Run();
             ScanShortcutTest.Run();
@@ -386,5 +408,71 @@ internal static class SettingsTest
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void Preview(bool saveImages)
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        var settings = ShopSettings.CreateDefault();
+        if (saveImages) Directory.CreateDirectory(".build/Preview");
+        foreach (string resource in typeof(DeskWindow).Assembly.GetManifestResourceNames())
+            Check(!resource.EndsWith(".js") && resource != "planner.html" && resource != "CraftData.json", "Unexpected calculator resource");
+        using (var desk = new DeskWindow(settings, () => true))
+        {
+            desk.Opacity = 0;
+            desk.ShowInTaskbar = false;
+            desk.StartPosition = FormStartPosition.Manual;
+            desk.Location = new System.Drawing.Point(-10000, -10000);
+            desk.Show();
+            foreach (var size in new[] { new System.Drawing.Size(1160,742), new System.Drawing.Size(740,516) })
+            {
+                desk.ClientSize = size;
+                foreach (DeskTab tab in Enum.GetValues(typeof(DeskTab)))
+                {
+                    var nav = (DeskNav)desk.Controls.Find("NavigateTo" + tab, true)[0];
+                    nav.PerformClick();
+                    Application.DoEvents();
+                    Check(desk.SelectedPage == tab && nav.Selected && nav.Visible, "Navigation failed on " + tab);
+                    Check(desk.Presets.Visible == (tab == DeskTab.Vendor), "Vendor pane visibility on " + tab);
+                    if (tab == DeskTab.Favorites)
+                        Check(desk.Favorites.Visible && desk.Favorites.Width > 600, "Favorites not visible");
+                    using (var frame = new System.Drawing.Bitmap(desk.Width, desk.Height))
+                    {
+                        desk.DrawToBitmap(frame, new System.Drawing.Rectangle(0, 0, frame.Width, frame.Height));
+                        if (!saveImages) continue;
+                        using (var image = frame.Clone(new System.Drawing.Rectangle(
+                            desk.PointToScreen(System.Drawing.Point.Empty).X - desk.Left,
+                            desk.PointToScreen(System.Drawing.Point.Empty).Y - desk.Top,
+                            desk.ClientSize.Width, desk.ClientSize.Height), frame.PixelFormat))
+                            image.Save(".build/Preview/" + tab + size.Width + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                }
+            }
+            desk.SelectTab(DeskTab.Vendor);
+            var vendor = desk.Presets;
+            var pattern = vendor.Controls.Find("SearchPattern", true)[0];
+            var name = vendor.Controls.Find("PresetName", true)[0];
+            var save = (Button)vendor.Controls.Find("SavePreset", true)[0];
+            var copy = (Button)vendor.Controls.Find("CopyFilter", true)[0];
+            string copied = null;
+            vendor.CopyRequested += text => copied = text;
+            copy.PerformClick();
+            Check(copied == ShopSettings.StarterPattern, "Starter preset cannot be copied");
+            ((Button)vendor.Controls.Find("NewPreset", true)[0]).PerformClick();
+            Check(!copy.Enabled && name.Text == "" && pattern.Text == "", "New preset must be blank");
+            name.Text = "Example";
+            pattern.Text = new string('x', ShopSettings.SearchLimit + 1);
+            save.PerformClick();
+            copy.PerformClick();
+            Check(copied == ShopSettings.StarterPattern && settings.Presets.Count == 1, "Overlong preset accepted");
+            pattern.Text = "movement";
+            save.PerformClick();
+            copy.PerformClick();
+            Check(copied == pattern.Text && copied == "movement" && settings.Presets.Count == 2, "Preset edit lost");
+            ((CheckBox)vendor.Controls.Find("ShowPresets", true)[0]).Checked = true;
+            Check(settings.ShowGameButton, "In-game button preference lost");
+        }
+        Console.WriteLine("PASS  Rendered all sidebar pages in normal and compact windows.");
     }
 }

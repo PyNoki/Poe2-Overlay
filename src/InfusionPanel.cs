@@ -7,18 +7,18 @@ using System.Windows.Forms;
 
 internal sealed class InfusionPanel : UserControl
 {
-    private static readonly Color Surface = Color.FromArgb(21, 25, 34);
-    private static readonly Color Muted = Color.FromArgb(166, 181, 199);
+    private static readonly Color Surface = DeskTheme.Surface;
+    private static readonly Color Muted = DeskTheme.Muted;
     private readonly ShopSettings shop;
     private readonly Func<bool> save;
-    private readonly CheckBox enabled = new CheckBox { Text = "Show buff rings in PoE2" };
+    private readonly CheckBox enabled = new DeskCheck { Text = "Show buff rings in PoE2" };
     private readonly CheckBox trackIce = Tracker("Ice", InfusionRings.Ice);
     private readonly CheckBox trackLightning = Tracker("Lightning", InfusionRings.Lightning);
     private readonly CheckBox trackFire = Tracker("Fire", InfusionRings.Fire);
     private readonly CheckBox trackFrenzy = Tracker("Frenzy Charges", InfusionRings.Frenzy);
     private readonly CheckBox trackSand = Tracker("Sand timer", InfusionRings.Sand);
-    private readonly CheckBox split = new CheckBox { Text = "Split rings across both sides" };
-    private readonly CheckBox hideEmpty = new CheckBox { Text = "Hide individual empty rings" };
+    private readonly CheckBox split = new DeskCheck { Text = "Split rings across both sides" };
+    private readonly CheckBox hideEmpty = new DeskCheck { Text = "Hide individual empty rings" };
     private readonly NumericUpDown ice = Picker("Ice stack limit", 1, 9, 1);
     private readonly NumericUpDown lightning = Picker("Lightning stack limit", 1, 9, 1);
     private readonly NumericUpDown fire = Picker("Fire stack limit", 1, 9, 1);
@@ -53,7 +53,7 @@ internal sealed class InfusionPanel : UserControl
         shop.Infusions.Normalize();
         Dock = DockStyle.Fill;
         BackColor = Surface;
-        ForeColor = Color.FromArgb(240, 244, 252);
+        ForeColor = DeskTheme.Ink;
         AutoScroll = true;
 
         var main = new TableLayoutPanel
@@ -163,7 +163,7 @@ internal sealed class InfusionPanel : UserControl
 
     private static CheckBox Tracker(string name, Color color)
     {
-        return new CheckBox {
+        return new DeskCheck {
             Text = name, AccessibleName = "Track " + name, ForeColor = color,
             AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 1, 3, 1)
         };
@@ -171,12 +171,12 @@ internal sealed class InfusionPanel : UserControl
 
     private static NumericUpDown Picker(string name, int minimum, int maximum, int step)
     {
-        return new NumericUpDown
+        return new DeskNumber
         {
             AccessibleName = name, Minimum = minimum, Maximum = maximum, Increment = step,
             Margin = new Padding(3, 1, 3, 1),
             Anchor = AnchorStyles.Left | AnchorStyles.Right, TextAlign = HorizontalAlignment.Center,
-            BackColor = Color.FromArgb(12, 16, 24), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle
+            BackColor = DeskTheme.Canvas, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle
         };
     }
 
@@ -191,12 +191,12 @@ internal sealed class InfusionPanel : UserControl
 
     private static Button ActionButton(string text, Action click)
     {
-        var button = new Button
+        var button = new DeskButton
         {
-            Text = text, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, AutoSize = true,
-            Padding = new Padding(7, 0, 7, 0), BackColor = Color.FromArgb(33, 44, 63)
+            Primary = text == "Resources…", Text = text, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, AutoSize = true,
+            Padding = new Padding(7, 0, 7, 0), BackColor = DeskTheme.Raised
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(73, 94, 123);
+        button.FlatAppearance.BorderColor = DeskTheme.Stroke;
         button.Click += delegate { click(); };
         return button;
     }
@@ -322,23 +322,23 @@ internal sealed class InfusionPanel : UserControl
 
     internal sealed class ResourceOptionsDialog : Form
     {
-        private readonly CheckBox rage = new CheckBox { AutoSize = true, Text = "Track Rage" };
+        private readonly CheckBox rage = new DeskCheck { AutoSize = true, Text = "Track Rage" };
         private readonly NumericUpDown maximum = Picker("Maximum Rage", 1, 200, 1);
-        private readonly CheckBox shroud = new CheckBox { AutoSize = true, Text = "Track Shroud readiness" };
+        private readonly CheckBox shroud = new DeskCheck { AutoSize = true, Text = "Track Shroud readiness" };
         private readonly ComboBox shroudSlot = SkillSlot("Shroud skill position");
-        private readonly CheckBox tear = new CheckBox { AutoSize = true, Text = "Track Tear Through Reality charges" };
+        private readonly CheckBox tear = new DeskCheck { AutoSize = true, Text = "Track Tear Through Reality charges" };
         private readonly ComboBox tearSlot = SkillSlot("Tear skill position");
-        private readonly CheckBox glory = new CheckBox { AutoSize = true, Text = "Track Glory readiness" };
+        private readonly CheckBox glory = new DeskCheck { AutoSize = true, Text = "Track Glory readiness" };
         private readonly ComboBox glorySlot = SkillSlot("Glory skill position");
         public bool LearnRequested { get; private set; }
 
         private static ComboBox SkillSlot(string name)
         {
-            var slot = new ComboBox
+            var slot = new DeskCombo
             {
                 AccessibleName = name, DropDownStyle = ComboBoxStyle.DropDownList,
                 Anchor = AnchorStyles.Left | AnchorStyles.Right, FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(12, 16, 24), ForeColor = Color.White
+                BackColor = DeskTheme.Canvas, ForeColor = Color.White
             };
             slot.Items.AddRange(new object[]
             {
@@ -353,8 +353,9 @@ internal sealed class InfusionPanel : UserControl
         {
             Text = "Resources";
             BackColor = Surface;
-            ForeColor = Color.FromArgb(240, 244, 252);
+            ForeColor = DeskTheme.Ink;
             Font = new Font("Segoe UI", 10F);
+            DeskTheme.Dark(this);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = MinimizeBox = ShowInTaskbar = false;
@@ -534,14 +535,14 @@ internal sealed class InfusionPanel : UserControl
             Graphics g = e.Graphics;
             int cx = (int)(Width * (Options.Split ? .5 : .32));
             int cy = Height / 2;
-            using (var field = new LinearGradientBrush(ClientRectangle, Color.FromArgb(26, 43, 63),
-                Color.FromArgb(7, 10, 19), 58f))
+            using (var field = new LinearGradientBrush(ClientRectangle, Color.FromArgb(45, 32, 69),
+                DeskTheme.Canvas, 58f))
                 g.FillRectangle(field, ClientRectangle);
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var grid = new Pen(Color.FromArgb(18, 144, 191, 238)))
-            using (var border = new Pen(Color.FromArgb(46, 63, 84)))
-            using (var mark = new Pen(Color.FromArgb(145, 173, 205), 1.5f))
+            using (var grid = new Pen(Color.FromArgb(18, 199, 180, 241)))
+            using (var border = new Pen(DeskTheme.Stroke))
+            using (var mark = new Pen(DeskTheme.Muted, 1.5f))
             {
                 g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
                 for (int i = cx % 32; i < Width; i += 32)

@@ -6,26 +6,8 @@ import { Script } from 'node:vm';
 const here = file => new URL(file, import.meta.url);
 const read = async file => (await readFile(here(file), 'utf8')).replace(/\r\n/g, '\n');
 const output = here('../../Userscripts/PoE2-Trade-Tiers.user.js');
-const data = JSON.parse(await read('../../src/Resources/CraftData.json'));
-
-// A mod ID can have a different tier on a different base. Deduplicate the
-// entire record, preserving pool-specific ranks, hybrid lines and sources.
-const rows = [], seen = new Map();
-function record(m, source = 'Explicit') {
-  assert(m && m.text && m.family && m.tier > 0 && ['prefix','suffix'].includes(m.side));
-  const entry = [m.family, m.tier, m.text, m.name, m.level, m.groups, m.side, source];
-  const key = JSON.stringify(entry);
-  if (!seen.has(key)) seen.set(key, rows.push(entry) - 1);
-  return seen.get(key);
-}
-const pools = data.pools.map(p => {
-  const ids = new Set(p.mods.map(m => record(m)));
-  for (const m of p.desecrated) ids.add(record(m, 'Desecrated'));
-  for (const {mod} of p.replacements) ids.add(record(mod, 'Essence'));
-  for (const {id} of p.essences) ids.add(record(p.mods.find(m => m.id === id), 'Essence'));
-  for (const a of p.augments) for (const m of a.mods) ids.add(record(m, 'Augment: ' + a.name));
-  return [p.name, p.bases, [...ids]];
-});
+const data = JSON.parse(await read('tiers.json'));
+const { rows, pools } = data;
 const lookup = (await read('lookup.js')).replace(/^if\s*\(typeof module\b.*$/m,'').trim();
 assert(!lookup.includes('module.exports'));
 const picker = (await read('picker.js')).trim();

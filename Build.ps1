@@ -6,8 +6,7 @@ param(
     [switch]$RitualTest,
     [switch]$FilterTest,
     [switch]$ReleaseCheckerTest,
-    [switch]$SettingsTest,
-    [switch]$CraftTest
+    [switch]$SettingsTest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +36,6 @@ try {
         if (!$SellerKeyboardTest) { $target = 'exe' }
         $options += "/main:$test"
         $sources += "Tests\$test.cs"
-        if ($CraftTest) { $sources += 'Tests\CraftMarketCases.cs' }
         if ($ExpeditionTest) { $sources += 'Tests\TradeLimitsTest.cs', 'Tests\RuneshapeMarketTest.cs' }
         if ($RitualTest) {
             $sources += 'Tests\RitualGroupingTest.cs', 'Tests\RitualVisibilityTest.cs', 'Tests\RitualCopyTest.cs',
@@ -65,16 +63,15 @@ try {
         }
     } else {
         if (!$Output) { $Output = 'Poe2Overlay.exe' }
+    }
+    if (!$tests.Count -or $SettingsTest) {
         $icon = Join-Path $PSScriptRoot '.build\Poe2Overlay.ico'
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($icon)) | Out-Null
         & .\Tools\NewOverlayIcon.ps1 -OutputPath $icon
         $options += "/win32icon:$icon"
     }
-    foreach ($resource in @('Ritual.idx', 'FilterBases.tsv', 'GroundItems.tsv', 'CraftData.json')) {
+    foreach ($resource in @('Ritual.idx', 'FilterBases.tsv', 'GroundItems.tsv', 'GearFamilies.tsv', 'Moonrise.png', 'Relics.png')) {
         $options += "/resource:src\Resources\$resource,$resource"
-    }
-    foreach ($resource in @('planner.html', 'style.css', 'engine.js', 'import.js', 'guide.js', 'blockers.js', 'double.js', 'starters.js', 'recovery.js', 'currencyIcons.js', 'art.js', 'progress.js', 'dashboard.js', 'search.js', 'search.css', 'timeline.js', 'timeline.css', 'handoff.js', 'workshop.js', 'amulet.js', 'cycles.js')) {
-        $options += "/resource:src\Crafting\$resource,$resource"
     }
     & (Join-Path $framework 'csc.exe') /nologo "/target:$target" /platform:x64 /optimize+ /warnaserror+ /codepage:65001 "/out:$Output" @referenceArgs @options @sources
     if ($LASTEXITCODE -ne 0) { throw "Poe2 Overlay build failed with exit code $LASTEXITCODE" }

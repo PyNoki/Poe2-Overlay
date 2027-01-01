@@ -37,6 +37,7 @@ internal sealed partial class LootEditor
                 BackColor = LootTheme.Panel, ForeColor = LootTheme.Text, BorderStyle = BorderStyle.None,
                 HorizontalScrollbar = true, UseTabStops = false
             };
+            DeskTheme.Dark(list);
             list.SetBounds(Px(16), Px(86), Px(420), Px(130));
             for (int i = 0; i < presets.Length; i++)
             {
@@ -53,12 +54,12 @@ internal sealed partial class LootEditor
             summary.Location = new Point(Px(16), Px(227));
             var label = LootTheme.Label("Default ilvl");
             label.Location = new Point(Px(16), Px(263));
-            var level = new NumericUpDown {
+            var level = new DeskNumber {
                 AccessibleName = "Linked gear minimum item level", Minimum = 1, Maximum = 100, Value = 81,
-                BackColor = LootTheme.Panel, ForeColor = LootTheme.Text, TextAlign = HorizontalAlignment.Center
+                TextAlign = HorizontalAlignment.Center
             };
             level.SetBounds(Px(90), Px(259), Px(65), level.PreferredHeight);
-            var require = new CheckBox {
+            var require = new DeskCheck {
                 Text = "Require this ilvl for OR show tiers too", Checked = false,
                 AutoSize = true, Location = new Point(Px(174), Px(262))
             };
@@ -72,9 +73,8 @@ internal sealed partial class LootEditor
             var select = LootTheme.Button("Select linked");
             select.DialogResult = DialogResult.Yes;
             select.SetBounds(Px(146), Px(366), Px(136), Px(34));
-            var set = LootTheme.Button("");
+            var set = LootTheme.Button("", true);
             set.DialogResult = DialogResult.OK;
-            LootTheme.Emphasize(set, LootTheme.Mint);
             set.SetBounds(Px(290), Px(366), Px(146), Px(34));
             dialog.Controls.AddRange(new Control[] { scope, all, clear, list, summary, label, level, require, note,
                 cancel, select, set });

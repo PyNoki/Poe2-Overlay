@@ -24,7 +24,7 @@ internal sealed class LootInspector : UserControl
     private readonly Button editPreset = LootTheme.Button("");
     private readonly Button browse = LootTheme.Button("Browse all…"), savePreset = LootTheme.Button("+ Save preset");
     private readonly Button[] presets = new Button[4], swatches = new Button[3];
-    private readonly Button[] currencies = { LootTheme.Button("Divine"), LootTheme.Button("Exalted"), LootTheme.Button("Chaos") };
+    private readonly Button[] currencies = { LootTheme.Sample("Divine"), LootTheme.Sample("Exalted"), LootTheme.Sample("Chaos") };
     private readonly Label sizeLabel = LootTheme.Label("Size");
     private readonly NumericUpDown fontSize = Number("Label size", 1, 45);
     private readonly Label beamLabel = LootTheme.Label("Beam");
@@ -32,7 +32,7 @@ internal sealed class LootInspector : UserControl
     private readonly Label colorLabel = LootTheme.Label("Icon color");
     private readonly ComboBox beam = LootTheme.Picker(), icon = LootTheme.Picker(), iconColor = LootTheme.Picker();
     private readonly Label audio = LootTheme.Label("Alert", 10, true);
-    private readonly CheckBox mute = new CheckBox { Text = "Mute drop sound", AutoSize = true };
+    private readonly CheckBox mute = new DeskCheck { Text = "Mute drop sound", AutoSize = true };
     private readonly ComboBox sound = LootTheme.Picker();
     private readonly Button replay = LootTheme.Button("Play");
     private readonly Button import = LootTheme.Button("Import MP3…");
@@ -51,7 +51,7 @@ internal sealed class LootInspector : UserControl
     private readonly Label exceptionLabel = LootTheme.Label("OR show", 9, true);
     private readonly ComboBox exceptionTier = LootTheme.Picker();
     private readonly ComboBox exceptionLevel = LootTheme.Picker();
-    private readonly CheckBox protectUniques = new CheckBox { Text = "Protect uniques",
+    private readonly CheckBox protectUniques = new DeskCheck { Text = "Protect uniques",
         AccessibleName = "Protect uniques", Checked = true, AutoSize = true, Cursor = Cursors.Hand };
     private readonly ComboBox threshold = LootTheme.Picker();
     private readonly Label minimumLabel = LootTheme.Label("");
@@ -75,6 +75,7 @@ internal sealed class LootInspector : UserControl
         root = filterRoot;
         AutoScaleMode = AutoScaleMode.None;
         AutoScroll = true;
+        DeskTheme.Dark(this);
         Font = new Font("Segoe UI", 9f);
         BackColor = LootTheme.Panel;
         ForeColor = LootTheme.Text;
@@ -92,7 +93,7 @@ internal sealed class LootInspector : UserControl
             label.ForeColor = label.Font.SizeInPoints >= 10 ? LootTheme.Text : LootTheme.Muted;
         }
         browse.ForeColor = LootTheme.Accent;
-        savePreset.ForeColor = LootTheme.Mint;
+        savePreset.ForeColor = LootTheme.Accent;
         editPreset.AutoEllipsis = true;
         editPreset.ForeColor = LootTheme.Mint;
         editPreset.Click += delegate {
@@ -131,9 +132,9 @@ internal sealed class LootInspector : UserControl
         sound.Items.Add("Import MP3 or WAV…");
         sound.SelectedIndexChanged += ChangeSound;
         replay.Name = "ReplayAlert";
-        replay.ForeColor = LootTheme.Mint;
+        replay.ForeColor = LootTheme.Accent;
         replay.Click += delegate { PreviewSound(); };
-        import.ForeColor = LootTheme.Mint;
+        import.ForeColor = LootTheme.Accent;
         import.AccessibleName = "Import MP3 or WAV";
         import.Click += delegate { sound.SelectedIndex = 17; };
         tips.SetToolTip(import, "Copy a local MP3 or WAV into the PoE2 filter folder and preview it.");
@@ -155,7 +156,7 @@ internal sealed class LootInspector : UserControl
         for (int i = 0; i < variants.Length; i++)
         {
             string name = ((LootVariant)(1 << i)).ToString();
-            var check = variants[i] = new CheckBox {
+            var check = variants[i] = new DeskCheck {
                 Text = name, AccessibleName = name + " variant", TabIndex = order++,
                 Cursor = Cursors.Hand, AutoSize = false, Height = 20,
                 ForeColor = i == 0 ? LootTheme.Text : i == 1 ? LootTheme.Mint : LootTheme.Gold
@@ -243,15 +244,14 @@ internal sealed class LootInspector : UserControl
 
     private static NumericUpDown Number(string name, int min, int max)
     {
-        return new NumericUpDown { AccessibleName = name, Minimum = min, Maximum = max, Value = min,
-            BorderStyle = BorderStyle.FixedSingle, BackColor = LootTheme.Bg, ForeColor = LootTheme.Text,
+        return new DeskNumber { AccessibleName = name, Minimum = min, Maximum = max, Value = min,
             TextAlign = HorizontalAlignment.Center };
     }
 
     private void AddRarity(int index, int order)
     {
         string name = LootRule.GearRarities[index];
-        var check = rarities[index] = new CheckBox {
+        var check = rarities[index] = new DeskCheck {
             Text = name, AccessibleName = "Include " + name, TabIndex = order * 4,
             Cursor = Cursors.Hand, AutoSize = false, Height = 19,
             ForeColor = index == 0 ? LootTheme.Text : index == 1 ? Color.FromArgb(158, 179, 255) : LootTheme.Gold
@@ -426,7 +426,7 @@ internal sealed class LootInspector : UserControl
 
     private void Preset(int index, LootPreset preset)
     {
-        var button = presets[index] = LootTheme.Button(preset.Name);
+        var button = presets[index] = LootTheme.Sample(preset.Name);
         button.TabIndex = index + currencies.Length;
         LootTheme.StyleButton(button, preset.Style);
         tips.SetToolTip(button, "Change the label colors and size only.");
@@ -441,7 +441,7 @@ internal sealed class LootInspector : UserControl
         var colors = new int[Math.Min(16, LootPreset.Colors.Length - presets.Length)];
         for (int i = 0; i < colors.Length; i++)
             colors[i] = ColorTranslator.ToWin32(ColorTranslator.FromHtml(get(LootPreset.Colors[i + presets.Length].Style)));
-        var button = swatches[index] = LootTheme.Button(name);
+        var button = swatches[index] = LootTheme.Sample(name);
         button.TabIndex = index + currencies.Length + presets.Length;
         button.AccessibleName = name + " color";
         button.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -1018,7 +1018,12 @@ internal sealed class LootInspector : UserControl
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.DrawImage(ground, ClientRectangle);
+            g.Clear(LootTheme.Panel);
+            using (var frame = DeskTheme.Round(ClientRectangle, Math.Max(3, Height / 15)))
+            {
+                g.SetClip(frame, CombineMode.Intersect);
+                g.DrawImage(ground, ClientRectangle);
+            }
             float heightUnits = compact ? 99 : 124;
             float dpi = Height / heightUnits, w = Width / dpi;
             g.ScaleTransform(dpi, dpi);

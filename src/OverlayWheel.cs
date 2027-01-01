@@ -210,11 +210,11 @@ internal sealed class OverlayWheel : InteractiveHud
 
             bool over = hover == Hit.Hub;
             var circle = new Rectangle(-Radius, -Radius, 2 * Radius, 2 * Radius);
-            Color top = over ? Color.FromArgb(98, 70, 128) : Color.FromArgb(52, 42, 67);
-            Color gold = over ? Color.FromArgb(255, 229, 161) : Color.FromArgb(213, 168, 98);
-            using (var fill = new LinearGradientBrush(circle, top, Color.FromArgb(16, 14, 25), 90f))
-            using (var rim = new Pen(gold, 1.5f))
-            using (var inset = new Pen(Color.FromArgb(96, 214, 186, 153)))
+            Color top = over ? Color.FromArgb(95, 66, 138) : Color.FromArgb(56, 39, 77);
+            Color ink = over ? Color.White : LootTheme.Accent;
+            using (var fill = new LinearGradientBrush(circle, top, LootTheme.Bg, 90f))
+            using (var rim = new Pen(ink, 1.4f))
+            using (var inset = new Pen(Color.FromArgb(75, LootTheme.Accent)))
             {
                 g.FillEllipse(fill, circle);
                 g.DrawEllipse(rim, circle);
@@ -240,28 +240,32 @@ internal sealed class OverlayWheel : InteractiveHud
     private static void DrawOption(Graphics g, Hit hit, WheelState state, Hit hover, Hit pressed)
     {
         bool trade = hit == Hit.Trade, over = hover == hit;
-        Color top = over && pressed != hit ? Color.FromArgb(98, 70, 135) : Color.FromArgb(51, 40, 69);
-        Color gold = over ? Color.FromArgb(255, 229, 161) : Color.FromArgb(213, 168, 98);
+        bool highlighted = over && pressed != hit;
+        Color top = highlighted ? Color.FromArgb(231, 215, 255) : LootTheme.Selected;
+        Color bottom = highlighted ? LootTheme.Accent : LootTheme.Bg;
+        Color glyph = highlighted ? LootTheme.Raised : LootTheme.Accent;
         using (var path = Sector(hit))
-        using (var fill = new LinearGradientBrush(path.GetBounds(), top, Color.FromArgb(20, 16, 30), 90f))
-        using (var rim = new Pen(gold, 1.4f) { LineJoin = LineJoin.Round })
-        using (var font = new Font("Segoe UI", 13, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var fill = new LinearGradientBrush(path.GetBounds(), top, bottom, 90f))
+        using (var rim = new Pen(over ? LootTheme.Text : Color.FromArgb(140, 112, 185), 1.15f) { LineJoin = LineJoin.Round })
+        using (var font = new Font("Segoe UI Semibold", 13, GraphicsUnit.Pixel))
+        using (var text = new SolidBrush(highlighted ? LootTheme.Bg : LootTheme.Text))
         using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         {
             g.FillPath(fill, path);
             g.DrawPath(rim, path);
+            rim.Color = glyph;
+            rim.Width = 1.8f;
+            rim.StartCap = rim.EndCap = LineCap.Round;
             int x = trade ? 74 : hit == Hit.LootFilter ? -27 : 27;
             int y = trade ? -39 : -84;
             if (hit == Hit.LootFilter)
             {
-                rim.Width = 1.8f;
                 g.DrawPolygon(rim, new[] { new Point(x - 9, y - 7), new Point(x + 9, y - 7),
                     new Point(x + 2, y + 1), new Point(x + 2, y + 6),
                     new Point(x - 2, y + 8), new Point(x - 2, y + 1) });
             }
             else if (hit == Hit.PickLoot)
             {
-                rim.Width = 1.8f;
                 g.DrawEllipse(rim, x - 7, y - 7, 14, 14);
                 for (int sign = -1; sign <= 1; sign += 2)
                 {
@@ -269,10 +273,10 @@ internal sealed class OverlayWheel : InteractiveHud
                     g.DrawLine(rim, x, y + 4 * sign, x, y + 10 * sign);
                 }
             }
-            else DrawEye(g, x, y, gold, state == WheelState.HideTrade);
+            else DrawEye(g, x, y, glyph, state == WheelState.HideTrade);
             string label = hit == Hit.LootFilter ? "Loot\nfilter" : hit == Hit.PickLoot ? "Pick\nloot" :
                 state == WheelState.ShowTrade ? "Show\nTrade" : "Hide\nTrade";
-            g.DrawString(label, font, Brushes.White, new PointF(x, y + 25), format);
+            g.DrawString(label, font, text, new PointF(x, y + 25), format);
         }
     }
 }

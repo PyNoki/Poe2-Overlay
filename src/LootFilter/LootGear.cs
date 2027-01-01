@@ -1,31 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Web.Script.Serialization;
 
-// Use the same named equipment families as the offline crafting planner.
+// Only the base and equipment family are needed for browsing and socket rules.
 internal static class LootGear
 {
-    private sealed class Data { public Pool[] pools { get; set; } }
-    private sealed class Pool { public string name { get; set; } public string[] bases { get; set; } }
-    internal static readonly Dictionary<string, string> Types = ReadTypes();
-
-    private static Dictionary<string, string> ReadTypes()
-    {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
-        using (var stream = typeof(LootGear).Assembly.GetManifestResourceStream("CraftData.json"))
-        using (var reader = new StreamReader(stream))
-        {
-            foreach (var pool in json.Deserialize<Data>(reader.ReadToEnd()).pools)
-            {
-                string family = pool.name.Split('(')[0].Trim();
-                foreach (var name in pool.bases) result[name] = family;
-            }
-        }
-        return result;
-    }
+    internal static readonly Dictionary<string, string> Types = ItemCatalog.Read("GearFamilies.tsv")
+        .ToDictionary(row => row[0], row => row[1], StringComparer.OrdinalIgnoreCase);
 
     internal static string Family(FilterEntry entry)
     {

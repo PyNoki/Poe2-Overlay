@@ -4,6 +4,10 @@
 
 Poe2 Overlay is a Windows companion for Path of Exile 2. Compare visible loot, stash stacks and rewards, check prices, save vendor searches and track infusions and Frenzy Charges while playing.
 
+![Poe2 Overlay with the starter vendor search and in-game shortcuts](docs/Overlay.png)
+
+Choose a tool from the sidebar or press **Ctrl+Tab** to switch pages. In a narrow window, hover over an icon to see its name. **Paste item** opens Price check with the copied item. **Loot filter** opens the separate in-game editor.
+
 ## Get started
 
 1. Download and run **Poe2Overlay-Setup.exe**. Choose **Launch Poe2 Overlay** when setup finishes or open it from the Start menu. Setup installs for your Windows account.
@@ -36,12 +40,6 @@ The editor shows both the file it saves and the filter selected in PoE2. If they
 
 Use 64-bit Windows 10 or 11 with .NET Framework 4.8 or later. Text scans need Windows English OCR. If text recognition is unavailable, add the English (United States) language features in Windows Settings. Market prices and update checks need internet access.
 
-Open **[Master Crafter](docs/Guide.md#master-crafter)** from the overlay or tray. Copy a finished item in game with **Ctrl+C**, press **Ctrl+V** in the overlay, then choose **Plan a copy**. Adjust the target tiers and start with a blank white base or a blue starter. Choose **Custom craft** to enter your own modifiers. Set your league in **Price check** for current currency quotes. Costs default to Divine Orbs when a rate is available.
-
-**Starting base** compares the blank base with Magic items you could buy. Confirm only the rolls your item already has. Follow **Progression** one action at a time. Copy the updated item in game and press **Ctrl+V** in the dashboard or overlay after each roll. Exact matches record the displayed action. Type a modifier or tier to select it manually. Check the targets and currency timeline or use **Continue craft** to pick up the last attempt.
-
-If you only need one more prefix or suffix, [check whether you can cycle that modifier](docs/Guide.md#cycling-one-prefix-or-suffix). Open **Custom craft → Worked examples** to try a [+3 Projectile Skills amulet with 45+ Spirit](docs/CraftingFieldNotes.md#spirit-amulet) or [+2 Projectile Skills gloves](docs/CraftingFieldNotes.md#projectile-gloves). The [field notes](docs/CraftingFieldNotes.md) cover the sword walkthrough and twelve crafting cases.
-
 The installer is unsigned, so Windows may show an unknown publisher warning. Each [release](https://github.com/PyNoki/Poe2-Overlay/releases) includes a SHA-256 checksum for its installer.
 
 | Shortcut | Action |
@@ -54,7 +52,7 @@ The installer is unsigned, so Windows may show an unknown publisher warning. Eac
 | **Ctrl+Space** with a linked trade tab | Arm or disarm the [trade panel](docs/Guide.md#trade-browser). Chat Seller has priority during a rotation. |
 | **Ctrl+Alt+V** | Open vendor presets directly |
 | **Ctrl+C**, then **Ctrl+Alt+P** | [Check the price](docs/Guide.md#price-checks) of the hovered item |
-| **Ctrl+V** in the overlay | Paste into **Master Crafter** or the active **Price check** tab. Editable fields retain ordinary paste. |
+| **Ctrl+V** in the overlay | Open **Price check** with the copied item. Editable fields retain ordinary paste. |
 
 Open **[Hotkeys](docs/Guide.md#game-shortcuts)** to change the default keys for vendor filters, Chat Seller, stash and reward scans, or slot verification. **Pause / resume** has its own binding. To troubleshoot, repeat the issue with PoE2 focused, then open **[Debug Log](docs/Guide.md#debug-log) → Copy log** before exiting.
 
@@ -106,9 +104,6 @@ Exit the previous version from the tray. On first launch, Poe2 Overlay imports `
 - While PoE2 has focus, the overlay can intercept the selected function keys and Chat Seller shortcuts. Pausing a rotation releases the paste and send key while keeping the resume shortcut available. The scan backup checks the selected scan key, modifiers and, during Ritual verification, Ctrl+C. The overlay never records typed text. It compares Windows elevation for the verified game and overlay to diagnose input failures.
 - Item checks use copied item text. If Windows reports neither a shortcut nor a clipboard owner, the overlay can check a fresh change while PoE2 has focus and the pointer stays over a known uncertain stash stack or a highlighted, uncertain Ritual reward. Vendor presets and Chat Seller can replace clipboard contents.
 - Price lookups send league and item queries to market providers. Expedition can request trade listings for missing gem prices. The [guide](docs/Guide.md#reward-controls-and-prices) covers providers, timing and controls.
-- Master Crafter writes its local dashboard and price snapshot to `%LOCALAPPDATA%\Poe2Overlay\MasterCrafter.html`. **Plan a copy** includes item text up to any trade note in that local file. Opening **Custom craft** from the overlay replaces the file without an item. Craft planning does not send pasted text to pricing services. Saved comparisons use browser storage. The official trade link opens a base search for the selected league. Modifier odds use [Craft of Exile](https://beta.craftofexile.com/?game=poe2) data, [PoE2DB socket effects](https://poe2db.tw/Socket-bound_Augments) and [community weight estimates](https://poe2db.tw/us/weightings).
-- The dashboard loads currency icons © Grinding Gear Games from `web.poecdn.com` using fixed PoE2 image paths from [POE2 Scout](https://api.poe2scout.com/swagger/index.html). The CDN can see which images are requested. Requests omit the referring page and pasted text. The installer contains the image paths and original offline illustrations.
-- After opening the planner, each explicit roll paste into Master Crafter replaces the last message in the adjacent `MasterCrafter.Roll.html`. The latest dashboard checks this local file while visible. It ignores messages older than ten minutes. Closing the overlay normally, clearing the item or starting a new session clears the message. **Continue craft** uses local browser storage for the latest parsed selections, values and roll history per league and dataset. Use **Forget** on the resume banner to remove it.
 - **Debug Log** keeps the latest 400 events in memory. You choose whether to copy or save the text. It excludes screenshots, clipboard contents, chat messages, file paths and account names.
 - Chat Seller only starts when you start a rotation. It can send keyboard input to the focused game. Optional whisper alerts read the game’s local `Client.txt`. Keep your settings file private since it can contain a sale message and local file paths.
 - The optional trade link listens on `127.0.0.1:47831` only while enabled. One compatible local tab reports its armed state, live status and timer. The overlay can request arm, disarm, start and stop. No listing details, search text, browser credentials or game input are needed by the link.
@@ -118,7 +113,7 @@ This is an unofficial community project. Review [Grinding Gear Games’ develope
 
 ## Build and release
 
-On Windows x64, run these commands from the repository root in PowerShell. The build uses the .NET Framework compiler and Windows metadata. The offline tests and crafting data generator use Node.js 18 or newer. Only the packaging step requires [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads).
+On Windows x64, run these commands from the repository root in PowerShell. The build uses the .NET Framework compiler and Windows metadata. Packaging requires [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads).
 
 ```powershell
 .\Build.ps1
@@ -129,5 +124,7 @@ On Windows x64, run these commands from the repository root in PowerShell. The b
 The outputs are `Poe2Overlay.exe` and `dist\Poe2Overlay-Setup.exe`. See [testing notes](docs/Testing.md) for optional screenshot and keyboard tests.
 
 To publish a release, update `AppInfo.Version` in [src/AppInfo.cs](src/AppInfo.cs) and optionally add release notes in `docs/Release-vX.Y.Z.md`. Commit the changes, push `main` and push the matching tag, for example `v1.1.0`. The [Windows workflow](.github/workflows/windows.yml) verifies the version, runs the tests, checks installation and removal, then publishes the tested installer and checksum. Regular commits do not trigger update notices.
+
+The header artwork comes from [PoeNoki’s original Moonrise and Relics paintings](https://github.com/PyNoki/PoeNoki/tree/main/assets). The overlay embeds both images for offline use.
 
 Released under the [GNU General Public License v3](LICENSE).

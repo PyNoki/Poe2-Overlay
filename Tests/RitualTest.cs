@@ -731,8 +731,8 @@ internal static class RitualTest
                 rows.Last().Ritual.Slot == "C11", "Zen recognition at " + test);
             if (test.X == 0 && test.Y == 0)
             {
-                var panel = VendorSearchDetector.FindAsync(screen).Result;
-                Check(panel != null && panel.GridRows==11 && panel.SearchField.Contains(650,1025),
+                var field = VendorSearchDetector.FindAsync(screen).Result;
+                Check(board.RowCount == 11 && field.HasValue && field.Value.Contains(650,1025),
                     "Vendor search field near the Zen shop");
             }
             var pending = rows.Select(ExpeditionPricing.Parse).ToArray();

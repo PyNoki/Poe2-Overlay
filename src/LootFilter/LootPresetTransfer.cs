@@ -80,6 +80,7 @@ internal sealed partial class LootEditor
                 BackColor = LootTheme.Panel, ForeColor = LootTheme.Text, BorderStyle = BorderStyle.None,
                 IntegralHeight = false, HorizontalScrollbar = true, CheckOnClick = true, UseTabStops = false
             };
+            DeskTheme.Dark(list);
             list.SetBounds(Px(16), Px(86), Px(420), Px(180));
             var names = book.Presets.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
             var matches = new bool[entries.Length];
@@ -96,7 +97,7 @@ internal sealed partial class LootEditor
                 list.Items.Add(p.Name + (matches[i] ? "  ·  Same name" : "") + "  ·  " +
                     (p.Effects ? EffectsText(p.Style) : "Label only"), true);
             }
-            var option = new CheckBox {
+            var option = new DeskCheck {
                 AutoSize = true, Checked = !load,
                 Text = load ? "Update same-name presets and their linked items" : "Include custom MP3 and WAV files",
                 Location = new Point(Px(16), Px(276))
@@ -107,8 +108,7 @@ internal sealed partial class LootEditor
             var cancel = LootTheme.Button("Cancel");
             cancel.SetBounds(Px(200), Px(364), Px(90), Px(32));
             cancel.DialogResult = DialogResult.Cancel;
-            var commit = LootTheme.Button(load ? "Load presets" : "Save file…");
-            LootTheme.Emphasize(commit, LootTheme.Mint);
+            var commit = LootTheme.Button(load ? "Load presets" : "Save file…", true);
             commit.SetBounds(Px(298), Px(364), Px(138), Px(32));
             dialog.Controls.AddRange(new Control[] { summary, all, none, list, option, note, cancel, commit });
             Action refreshState = delegate {

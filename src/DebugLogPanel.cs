@@ -12,7 +12,7 @@ internal sealed class DebugLogPanel : UserControl
         Name = "LogEntries", AccessibleName = "Session log", Dock = DockStyle.Fill,
         ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
         BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10),
-        BackColor = Color.FromArgb(25, 37, 51), ForeColor = Color.FromArgb(228, 239, 248)
+        BackColor = DeskTheme.Canvas, ForeColor = DeskTheme.Ink
     };
     private readonly Label hint = new Label { AutoSize = true };
     private readonly Label status = new Label { AutoSize = true, Margin = new Padding(9, 10, 0, 0) };
@@ -26,8 +26,8 @@ internal sealed class DebugLogPanel : UserControl
     {
         this.settings = settings;
         Dock = DockStyle.Fill;
-        BackColor = Color.FromArgb(247, 248, 251);
-        ForeColor = Color.FromArgb(35, 49, 65);
+        BackColor = DeskTheme.Surface;
+        ForeColor = DeskTheme.Ink;
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Padding = new Padding(16, 14, 16, 12)
@@ -40,7 +40,7 @@ internal sealed class DebugLogPanel : UserControl
         {
             Text = "Session log", AutoSize = true, Font = new Font("Segoe UI", 13, FontStyle.Bold)
         }, 0, 0);
-        count.ForeColor = status.ForeColor = Color.FromArgb(0, 105, 116);
+        count.ForeColor = status.ForeColor = DeskTheme.Mint;
         layout.Controls.Add(count, 1, 0);
         hint.Margin = new Padding(3, 5, 3, 12);
         layout.Controls.Add(hint, 0, 1);
@@ -51,10 +51,7 @@ internal sealed class DebugLogPanel : UserControl
         layout.Controls.Add(well, 0, 2);
         layout.SetColumnSpan(well, 2);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 7, 0, 4) };
-        copy.BackColor = Color.FromArgb(15, 91, 147);
-        copy.ForeColor = Color.White;
-        copy.FlatStyle = FlatStyle.Flat;
-        copy.FlatAppearance.BorderSize = 0;
+        DeskTheme.Dark(output);
         copy.Click += delegate
         {
             status.Text = OverlayApp.TrySetClipboardText(DebugLog.Export()) ? "Copied to clipboard." : "Clipboard busy. Try again.";
@@ -73,7 +70,7 @@ internal sealed class DebugLogPanel : UserControl
         var privacy = new Label
         {
             Text = "The last " + DebugLog.Capacity + " events stay in memory until you exit. Nothing is uploaded.",
-            AutoSize = true, ForeColor = Color.FromArgb(76, 93, 112)
+            AutoSize = true, ForeColor = DeskTheme.Muted
         };
         layout.Controls.Add(privacy, 0, 4);
         layout.SetColumnSpan(privacy, 2);
@@ -89,7 +86,7 @@ internal sealed class DebugLogPanel : UserControl
 
     private static Button ActionButton(string name, string text)
     {
-        return new Button { Name = name, Text = text, AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
+        return new DeskButton { Primary = name == "CopyLog", Name = name, Text = text, AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
     }
 
     internal void RefreshLog()

@@ -1,21 +1,31 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 internal static class LootTheme
 {
-    internal static readonly Color Bg = Color.FromArgb(22, 20, 31);
-    internal static readonly Color Panel = Color.FromArgb(33, 30, 44);
-    internal static readonly Color Raised = Color.FromArgb(49, 44, 66);
-    internal static readonly Color Edge = Color.FromArgb(73, 63, 91);
-    internal static readonly Color Text = Color.FromArgb(247, 244, 253);
-    internal static readonly Color Muted = Color.FromArgb(190, 181, 207);
-    internal static readonly Color Accent = Color.FromArgb(203, 165, 255);
-    internal static readonly Color Mint = Color.FromArgb(120, 227, 195);
+    internal static readonly Color Bg = DeskTheme.Canvas;
+    internal static readonly Color Panel = DeskTheme.Surface;
+    internal static readonly Color Raised = DeskTheme.Raised;
+    internal static readonly Color Edge = DeskTheme.Stroke;
+    internal static readonly Color Selected = DeskTheme.Selection;
+    internal static readonly Color Text = DeskTheme.Ink;
+    internal static readonly Color Muted = DeskTheme.Muted;
+    internal static readonly Color Accent = DeskTheme.Accent;
+    internal static readonly Color Mint = DeskTheme.Mint;
     internal static readonly Color Gold = Color.FromArgb(255, 206, 134);
-    internal static readonly Color Rose = Color.FromArgb(255, 155, 161);
+    internal static readonly Color Rose = DeskTheme.Rose;
 
-    internal static Button Button(string text)
+    internal static DeskButton Button(string text, bool primary = false, string glyph = null)
+    {
+        return new DeskButton { Text = text, Primary = primary, Glyph = glyph, UseMnemonic = false,
+            MinimumSize = Size.Empty, Font = new Font("Segoe UI Semibold", 9f) };
+    }
+
+    // These buttons display the actual game label or a selected color chip.
+    // Keep their colors, square borders and images independent of the app theme.
+    internal static Button Sample(string text)
     {
         var button = new DarkButton {
             Text = text, FlatStyle = FlatStyle.Flat, ForeColor = Text, BackColor = Raised,
@@ -34,22 +44,45 @@ internal static class LootTheme
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Enabled) { base.OnPaint(e); return; }
-            e.Graphics.Clear(Color.FromArgb(46, 41, 59));
+            e.Graphics.Clear(DeskTheme.Raised);
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Color.FromArgb(157, 147, 174),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    internal static Button Tab(string text)
+    {
+        var button = new TabButton { Text = text, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+            Font = new Font("Segoe UI Semibold", 9f), UseMnemonic = false, UseVisualStyleBackColor = false };
+        button.FlatAppearance.BorderSize = 0;
+        return button;
+    }
+
+    private sealed class TabButton : Button
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Color parent = Parent == null ? Panel : Parent.BackColor;
+            e.Graphics.Clear(parent);
+            Color fill = BackColor == Selected ? Selected :
+                ClientRectangle.Contains(PointToClient(Cursor.Position)) ? DeskTheme.Hover : parent;
+            DeskTheme.Box(e.Graphics, ClientRectangle, 6, fill, Focused && ShowFocusCues ? Accent : fill);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                DeskTheme.Line | TextFormatFlags.HorizontalCenter);
         }
     }
 
     internal static Label Label(string text, float points = 9f, bool bold = false)
     {
         return new Label { Text = text, ForeColor = Text, BackColor = Color.Transparent, AutoSize = true,
-            UseMnemonic = false, Font = new Font("Segoe UI", points, bold ? FontStyle.Bold : FontStyle.Regular) };
+            UseMnemonic = false, Font = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", points) };
     }
 
     internal static ComboBox Picker()
     {
-        var picker = new DarkPicker { BackColor = Raised, ForeColor = Text, DropDownStyle = ComboBoxStyle.DropDownList,
+        var picker = new DarkPicker { BackColor = Bg, ForeColor = Text, DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Flat, MaxDropDownItems = 16, IntegralHeight = true, Cursor = Cursors.Hand };
+        DeskTheme.Dark(picker);
         return picker;
     }
 
@@ -62,15 +95,16 @@ internal static class LootTheme
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(BackColor);
-            ControlPaint.DrawBorder(e.Graphics, ClientRectangle, Focused ? Accent : Edge, ButtonBorderStyle.Solid);
+            e.Graphics.Clear(Parent == null ? Panel : Parent.BackColor);
+            DeskTheme.Box(e.Graphics, ClientRectangle, 5, BackColor, Focused ? Accent : Edge);
             int pad = Math.Max(5, Font.Height / 3);
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(pad, 0, Math.Max(0, Width - pad * 6), Height),
-                Enabled ? ForeColor : Muted, TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(pad + 2, 0, Math.Max(0, Width - pad * 5 - 2), Height),
+                Enabled ? ForeColor : Muted, DeskTheme.Line);
             int x = Width - pad * 2, y = Height / 2;
-            using (var pen = new Pen(Muted, 1.5f))
-                e.Graphics.DrawLines(pen, new[] { new Point(x - 4, y - 2), new Point(x, y + 2), new Point(x + 4, y - 2) });
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(Focused ? Accent : Muted, 1.4f))
+                e.Graphics.DrawLines(pen, new[] { new Point(x - pad + 1, y - pad / 2), new Point(x, y + pad / 2),
+                    new Point(x + pad - 1, y - pad / 2) });
         }
 
         protected override void OnSelectedIndexChanged(EventArgs e)
@@ -88,13 +122,5 @@ internal static class LootTheme
         button.FlatAppearance.BorderColor = ColorTranslator.FromHtml(style.BorderColor);
         button.FlatAppearance.MouseOverBackColor = button.BackColor.GetBrightness() > .5f ?
             ControlPaint.Dark(button.BackColor, .04f) : ControlPaint.Light(button.BackColor, .15f);
-    }
-
-    internal static void Emphasize(Button button, Color color)
-    {
-        button.ForeColor = Bg;
-        button.BackColor = color;
-        button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(color, .25f);
-        button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(color, .08f);
     }
 }

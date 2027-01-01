@@ -167,22 +167,21 @@ internal sealed class Poe2ClipboardItem
 internal sealed class PriceCheckPanel : UserControl
 {
     private const string CurrentLeague = "Current trade league";
-    private static readonly Color Surface = Color.FromArgb(21, 25, 34);
-    private static readonly Color Well = Color.FromArgb(13, 16, 23);
-    private static readonly Color TextColor = Color.FromArgb(234, 240, 250);
-    private static readonly Color Muted = Color.FromArgb(169, 182, 202);
-    private static readonly Color Accent = Color.FromArgb(135, 214, 175);
+    private static readonly Color Surface = DeskTheme.Surface;
+    private static readonly Color Well = DeskTheme.Canvas;
+    private static readonly Color TextColor = DeskTheme.Ink;
+    private static readonly Color Muted = DeskTheme.Muted;
+    private static readonly Color Accent = DeskTheme.Mint;
     private readonly ScoutMarket market;
     private readonly ComboBox leaguePicker;
     private readonly Button openTrade;
     private readonly Button copyTerm;
-    private readonly Button craft;
-    internal event Action<Poe2ClipboardItem> CraftRequested;
     private readonly Label heading;
     private readonly Label summary;
     private readonly Label price;
     private readonly Label status;
     private readonly TextBox details;
+    private readonly Label empty;
     private string committedLeague = "";
     private MarketLeague[] knownLeagues = new MarketLeague[0];
     private string tradeLeague;
@@ -231,17 +230,20 @@ internal sealed class PriceCheckPanel : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
 
-        Label instruction = MakeLabel("Hover an item in PoE2 and press Ctrl+C, then press Ctrl+Alt+P or click Read copied item.", Muted);
+        Label instruction = MakeLabel("Hover an item in PoE2 and press Ctrl+C. Use Ctrl+Alt+P to check its price from the game.", Muted);
+        instruction.Margin = new Padding(0, 0, 0, 12);
         layout.Controls.Add(instruction, 0, 0);
 
         FlowLayoutPanel actions = MakeRow();
         var read = MakeButton("Read copied item");
         read.Click += delegate { ReadClipboardItem(); };
+        read.Primary = true;
+        read.Glyph = "\uE77F";
         actions.Controls.Add(read);
         Label leagueLabel = MakeLabel("League", Muted);
         leagueLabel.Margin = new Padding(8, 9, 5, 0);
         actions.Controls.Add(leagueLabel);
-        leaguePicker = new ComboBox
+        leaguePicker = new DeskCombo
         {
             DropDownStyle = ComboBoxStyle.DropDown,
             BackColor = Well,
@@ -265,12 +267,13 @@ internal sealed class PriceCheckPanel : UserControl
         actions.Controls.Add(leaguePicker);
         layout.Controls.Add(actions, 0, 1);
 
-        heading = MakeLabel("No item loaded", TextColor);
-        heading.Font = new Font(Font.FontFamily, 14F, FontStyle.Bold);
+        heading = MakeLabel("", TextColor);
+        heading.Margin = new Padding(0, 8, 0, 4);
+        heading.Font = new Font("Segoe UI Semibold", 15F);
         layout.Controls.Add(heading, 0, 2);
         summary = MakeLabel("", Muted);
         layout.Controls.Add(summary, 0, 3);
-        price = MakeLabel("Market estimate", Accent);
+        price = MakeLabel("", Accent);
         price.Font = new Font(Font.FontFamily, 12F, FontStyle.Bold);
         layout.Controls.Add(price, 0, 4);
         details = new TextBox
@@ -282,11 +285,18 @@ internal sealed class PriceCheckPanel : UserControl
             ScrollBars = ScrollBars.Vertical,
             BackColor = Well,
             ForeColor = TextColor,
-            BorderStyle = BorderStyle.FixedSingle,
+            BorderStyle = BorderStyle.None,
             TabStop = true,
             Margin = new Padding(0, 2, 0, 6)
         };
-        layout.Controls.Add(details, 0, 5);
+        DeskTheme.Dark(details);
+        var frame = new DeskCard(true) { Dock = DockStyle.Fill, Margin = new Padding(0, 7, 0, 12) };
+        empty = new Label { Text = "No item loaded", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Muted, Font = new Font("Segoe UI Semibold", 13) };
+        frame.Controls.Add(details);
+        frame.Controls.Add(empty);
+        DisplayItem(false);
+        layout.Controls.Add(frame, 0, 5);
 
         var footer = new TableLayoutPanel { ColumnCount = 1, RowCount = 2, Dock = DockStyle.Fill, AutoSize = true };
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -301,10 +311,6 @@ internal sealed class PriceCheckPanel : UserControl
         copyTerm.Enabled = false;
         copyTerm.Click += delegate { CopySearchTerm(); };
         tradeActions.Controls.Add(copyTerm);
-        craft = MakeButton("Master Crafter");
-        craft.Enabled = false;
-        craft.Click += delegate { if (item != null && CraftRequested != null) CraftRequested(item); };
-        tradeActions.Controls.Add(craft);
         footer.Controls.Add(tradeActions, 0, 0);
         status = MakeLabel("For rare gear, compare matching modifiers in PoE2's Market.", Muted);
         footer.Controls.Add(status, 0, 1);
@@ -337,7 +343,7 @@ internal sealed class PriceCheckPanel : UserControl
     internal void ShowItem(Poe2ClipboardItem parsed)
     {
         item = parsed;
-        craft.Enabled = true;
+        DisplayItem(true);
         DebugLog.Write("Price check", item.HasMarketEstimate
             ? "Copied item recognized. Checking league and price."
             : "Copied item recognized. This item requires manual trade comparison.");
@@ -396,20 +402,26 @@ internal sealed class PriceCheckPanel : UserControl
         };
     }
 
-    private static Button MakeButton(string text)
+    private static DeskButton MakeButton(string text)
     {
-        var button = new Button
+        var button = new DeskButton
         {
             Text = text,
             AutoSize = true,
             MinimumSize = new Size(0, 31),
             ForeColor = TextColor,
-            BackColor = Color.FromArgb(38, 49, 67),
+            BackColor = DeskTheme.Raised,
             FlatStyle = FlatStyle.Flat,
             Margin = new Padding(0, 0, 7, 0)
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(81, 98, 124);
+        button.FlatAppearance.BorderColor = DeskTheme.Stroke;
         return button;
+    }
+
+    private void DisplayItem(bool loaded)
+    {
+        empty.Visible = !loaded;
+        heading.Visible = summary.Visible = price.Visible = details.Visible = loaded;
     }
 
     private void ClearItem(string message)
@@ -417,13 +429,10 @@ internal sealed class PriceCheckPanel : UserControl
         CancelLookup();
         item = null;
         tradeLeague = null;
-        heading.Text = "No item loaded";
-        summary.Text = "";
-        price.Text = "Market estimate";
+        DisplayItem(false);
         details.Clear();
         openTrade.Enabled = false;
         copyTerm.Enabled = false;
-        craft.Enabled = false;
         status.Text = message;
     }
 

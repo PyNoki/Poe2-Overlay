@@ -13,11 +13,11 @@ using System.Windows.Forms;
 internal sealed class PriceFavoritesPanel : UserControl
 {
     private const string CurrentLeague = "Current trade league";
-    private static readonly Color Surface = Color.FromArgb(21, 25, 34);
-    private static readonly Color Well = Color.FromArgb(13, 16, 23);
-    private static readonly Color TextColor = Color.FromArgb(234, 240, 250);
-    private static readonly Color Muted = Color.FromArgb(169, 182, 202);
-    private static readonly Color Accent = Color.FromArgb(135, 214, 175);
+    private static readonly Color Surface = DeskTheme.Surface;
+    private static readonly Color Well = DeskTheme.Canvas;
+    private static readonly Color TextColor = DeskTheme.Ink;
+    private static readonly Color Muted = DeskTheme.Muted;
+    private static readonly Color Accent = DeskTheme.Mint;
 
     private readonly ShopSettings settings;
     private readonly Func<bool> saveSettings;
@@ -28,9 +28,9 @@ internal sealed class PriceFavoritesPanel : UserControl
     private CancellationTokenSource lookup;
     private readonly Dictionary<PriceFavorite, PriceDisplay> prices = new Dictionary<PriceFavorite, PriceDisplay>();
     private readonly Dictionary<PriceFavorite, string> issues = new Dictionary<PriceFavorite, string>();
-    private readonly ComboBox leaguePicker = new ComboBox();
-    private readonly ComboBox kindPicker = new ComboBox();
-    private readonly ComboBox itemPicker = new ComboBox();
+    private readonly ComboBox leaguePicker = new DeskCombo();
+    private readonly ComboBox kindPicker = new DeskCombo();
+    private readonly ComboBox itemPicker = new DeskCombo();
     private readonly DataGridView grid = new DataGridView();
     private readonly Button check;
     private readonly Button refreshAll;
@@ -98,6 +98,7 @@ internal sealed class PriceFavoritesPanel : UserControl
         leagueRow.Controls.Add(leaguePicker);
         refreshAll = CreateButton("Refresh all", delegate { RefreshPrices(null); });
         loadNames = CreateButton("Load item list", delegate { RefreshPrices(null, true); });
+        ((DeskButton)refreshAll).Primary = true;
         leagueRow.Controls.Add(refreshAll);
         leagueRow.Controls.Add(loadNames);
         layout.Controls.Add(leagueRow, 0, 0);
@@ -181,17 +182,24 @@ internal sealed class PriceFavoritesPanel : UserControl
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         grid.BackgroundColor = Well;
-        grid.GridColor = Color.FromArgb(45, 55, 72);
-        grid.BorderStyle = BorderStyle.FixedSingle;
+        grid.GridColor = DeskTheme.Stroke;
+        grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(5, 0, 0, 0);
+        grid.DefaultCellStyle.Padding = new Padding(5, 0, 0, 0);
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(20, 16, 28);
+        DeskTheme.Dark(grid);
+        grid.BorderStyle = BorderStyle.None;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        grid.ColumnHeadersHeight = 35;
         grid.EnableHeadersVisualStyles = false;
-        grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(37, 48, 64);
+        grid.ColumnHeadersDefaultCellStyle.BackColor = DeskTheme.Raised;
         grid.ColumnHeadersDefaultCellStyle.ForeColor = TextColor;
-        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(37, 48, 64);
+        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = DeskTheme.Raised;
         grid.DefaultCellStyle.BackColor = Well;
         grid.DefaultCellStyle.ForeColor = TextColor;
-        grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(48, 70, 98);
+        grid.DefaultCellStyle.SelectionBackColor = DeskTheme.Selection;
         grid.DefaultCellStyle.SelectionForeColor = TextColor;
-        grid.RowTemplate.Height = 29;
+        grid.RowTemplate.Height = 36;
         grid.AccessibleName = "Price favorites";
         grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Favorite", FillWeight = 35 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Price per item", FillWeight = 25 });
@@ -219,12 +227,12 @@ internal sealed class PriceFavoritesPanel : UserControl
 
     private static Button CreateButton(string text, Action action)
     {
-        var button = new Button
+        var button = new DeskButton
         {
             Text = text, AutoSize = true, MinimumSize = new Size(0, 29), FlatStyle = FlatStyle.Flat,
-            ForeColor = TextColor, BackColor = Color.FromArgb(38, 49, 67), Margin = new Padding(3, 2, 5, 2)
+            ForeColor = TextColor, BackColor = DeskTheme.Raised, Margin = new Padding(3, 2, 5, 2)
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(81, 98, 124);
+        button.FlatAppearance.BorderColor = DeskTheme.Stroke;
         button.Click += delegate { action(); };
         return button;
     }

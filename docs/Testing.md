@@ -1,8 +1,12 @@
 # Additional tests and reference data
 
+## Desktop layout
+
+The offline suite renders every sidebar page at two sizes and exercises creating, editing and copying a vendor filter with an in-memory profile. To save previews locally, build with `.\Build.ps1 -SettingsTest` and run `.\Tests\SettingsTest.exe --preview`. Images go into `.build\Preview`. The test uses the starter settings and does not read your clipboard, start a scan or register game shortcuts.
+
 ## PoE2 Trade Tiers
 
-The standalone Tampermonkey script uses the equipment, bases, English modifier lines and tier ranks from the same pinned `src/Resources/CraftData.json` as Master Crafter. Edit `Tools/TradeTiers` and increment the userscript version in `build.mjs` when publishing changes. Run the following from the repository root with Node 18 or newer.
+The standalone Tampermonkey script uses equipment names, bases, English modifier lines and tier ranks from `Tools/TradeTiers/tiers.json`. Edit `Tools/TradeTiers` and increment the userscript version in `build.mjs` when publishing changes. Run the following from the repository root with Node 18 or newer.
 
 ```powershell
 node Tools/TradeTiers/lookup.test.cjs
@@ -16,52 +20,9 @@ On an English PoE2 trade page, choose One-Handed Sword and add **#% increased At
 
 Add Fire, Cold and Lightning damage to a Count group with a minimum of 1. **Make all T1** should default to **Tier or better** and set only the minimums to 110.5, 91 and 101.5. Choose **Exact tier** in the bulk controls and repeat to set 110.5–127.5, 91–102 and 101.5–123 respectively, keeping Count at 1. Select T2 in **Other tier**, manually edit Cold, then **Undo bulk**. Only Fire and Lightning should revert. Switch to **All groups** and **Tier or better** and verify local speed also updates. Check that manual edits persist and that the script never submits a search.
 
-## Master Crafter
+The [data generator](../Tools/TradeTiers/build-data.mjs) reads pinned Craft of Exile sources and checks their hashes. It writes the tier records to `Tools/TradeTiers/tiers.json` and a separate base-to-family map for the loot filter to `src/Resources/GearFamilies.tsv`. The desktop app embeds only the map.
 
-To update the PoE2 currency image paths, save a current [POE2 Scout](https://api.poe2scout.com/swagger/index.html) response from `/poe2/Leagues/{league}/Items` outside the tracked files. Run `node Tools/BuildCraftIcons.mjs .build/scoutArt.json --check` against that file. Omit `--check` to regenerate the catalogue. Only exact planner currencies with valid PoE2 currency image paths are accepted. The generator stores no prices or image files.
-
-Filter **Currency prices** for Orb of Transmutation. Check the game icon on all three rows, II for Greater and III for Perfect. Check both icons on an omen and orb step in **Progression** and the **Currency timeline**. In a fresh browser profile with the CDN blocked, confirm illustrations and prices remain usable.
-
-Normal builds embed the pinned JSON, scripts and styles. Node.js 18+ is needed for development checks. The Node tests exercise table weights, conditional socket modifiers, asymmetric spell blocking, hit and follow-up probabilities, economic stopping, target imports, tier controls, and Divine Orb conversions as quotes expire. The C# tests verify feed freshness, conversion, snapshot escaping and packaging.
-
-```powershell
-.\Build.ps1 -CraftTest
-.\Tests\CraftTest.exe --preview
-node Tests/CraftImport.js
-node Tests/CraftTest.js
-node Tests/CraftVerification.js
-node Tests/CraftPrices.js
-node Tests/CraftStrategy.js
-node Tests/CraftBlockers.js
-node Tests/CraftDouble.js
-node Tests/CraftStarters.js
-node Tests/CraftRecovery.js
-node Tests/CraftProgress.js
-node Tests/CraftWorkshop.js
-node Tests/CraftProjectiles.js
-node Tests/CraftAmulet.js
-node Tests/CraftCycles.js
-```
-
-Open `dist\MasterCrafter.html` in a recent desktop browser. Use `.\Tests\CraftTest.exe --market` for a preview with current trade league prices. Choose the last-prefix worked example, record a success and undo it. Verify the rescue example changes when the weak hybrid is marked fractured. Test the overlay toolbar at minimum width and reopen with an offline connection.
-
-Open **Crafting guide** and expand the side omen table. In the early Battle example, turn off **Protect target tiers** and compare the undirected essence’s 2/3 loss risk with Dextral Crystallisation under **Analysis**. In the robe example check the immediate and full-route odds, then plan the last stat at the Well. **Paste current item** must reject an unrelated base and retain the targets on a valid paste. Check that manual protection follows a tier edit and clears on a restart. The two-suffix example should show both single and paired costs, including unpriced and capped cases.
-
-For Wrapped Sandals compare white, single and paired starts. Check that switching to Magic leaves the starter empty. With a white base, use **Paste rolled item** to review a wrong-level roll, then a matching T1 movement roll. Only confirmation should advance this manual flow. Undo it, choose a blue pair and check both affixes. For the blocked Imperial Sword, check that Whittling wins an equal-odds tie with a mark when protection is on. Record a bad permanent mark under Analysis. Confirm that another base clears the history only after confirmation and retains the targets.
-
-Type part of a base, affix name and tier in the corresponding selectors. Check arrow keys, Enter and Escape. Start the six-target boots example on white. Press **Ctrl+V** with a matching movement roll, then repeat the paste. Expect one charge. Send the next roll via the overlay with **Profit** open in the visible dashboard. Verify the same six goals, two recorded steps and a revised estimate. Reload, select **Continue craft**, then undo just the second roll.
-
-In the six-modifier Altar Robe fixture in `Tests/CraftTest.js`, confirm +44 Spirit imports as T5 Marchioness’ and the crafted and fractured flags stay separate. Select Spirit under **Well of Souls finish**. Check that the example reserves a prefix and skips the directional omen with three suffixes. Try a miss and reset, a hit, then undo. Check that Well-only modifiers never appear in an ordinary orb’s roll table.
-
-Check the three **amulet** examples under **Worked examples**. The Magic +3 starter should offer guidance on adding life and filling two suffixes. On the unmarked Rare, verify that the two Auric Gold marks are placed before reforging. The prepared example should use Sinistral Necromancy and a Preserved Collarbone. With **45+ Spirit** enabled, try T2 rolls of 44 and 45. Only 45 should complete the Spirit target. Undo and try T1. Check that an ordinary tier-only target still accepts 44.
-
-Compare the amulet prefix cycle with the glove suffix cycle. The gloves should use Dextral Necromancy and a Preserved Rib. Try a custom Rare in another supported pool from `Tests/CraftCycles.js`. Remove a fracture, protect the disposable affix or introduce a conflicting group. Each should prevent the cycle. Restore both fractures, record a miss and a compatible reset as separate steps, then undo the reset. The revealed miss and the cost of that reveal should remain.
-
-Use manual currency prices and change the number of cycles. Verify the budget equals the count times the sum of the omen, bone and reset costs. The timeline should include only actual recorded charges. Check the per-step limit and the comparison with **Finished** minus **Sell now**. A missing quote must never count as a free reset.
-
-Paste a copied English rare item in Master Crafter and choose **Plan a copy**. Check that the white base starts empty and its first roll is Transmutation. The copied tiers belong in **Target modifiers**. Switch to blue and paste a Magic starter of the same base. Verify the target stays intact. Change a tier and check the route. For a new custom craft, select level 75 Titan Mitts and search for projectile skills. Only Kolr’s Hunt should unlock the projectile skill tier. Check Divine costs with live and manual rates. Try the Price check handoff, invalid clipboard text and ordinary paste in a vendor editor.
-
-The [dataset generator](../Tools/BuildCraftData.mjs) reads versioned Craft of Exile data as JSON, validates pinned hashes, separates each socket-bound pool from natural affixes and maps deterministic essence operations. `node Tools/BuildCraftData.mjs --check` fetches and verifies the snapshot. For offline builds pass `--cache <folder>` with the original data.json and english.json files. Review changed patch, labels, item rules, weight origins and hashes before changing pins. Regenerate without `--check`, recheck example IDs and independent reference sums, and run the full suite before distributing.
+Run `node Tools/TradeTiers/build-data.mjs --check` to verify both files. For offline verification, add `--cache <folder>` with the original `data.json` and `english.json` files. Review the source changes before updating the pins. Omit `--check` to regenerate the data, then rebuild and test Trade Tiers and run the overlay tests.
 
 ## Overlay tests
 

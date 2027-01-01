@@ -22,7 +22,6 @@ public sealed class ShopSettings
     public bool ShowGameButton { get; set; }
     public bool CloseToTray { get; set; }
     public bool CheckForUpdates { get; set; }
-    public bool ShowPurpleMatches { get; set; }
     public string League { get; set; }
     public List<PriceFavorite> PriceFavorites { get; set; }
     public bool PriceFavoritesInitialized { get; set; }
@@ -130,8 +129,21 @@ internal sealed class VendorPresetsPanel : UserControl
     private readonly TextBox pattern = new TextBox();
     private readonly Label length = new Label();
     private readonly Label status = new Label();
-    private readonly Button copy = new Button();
+    private readonly DeskButton copy = new DeskButton { Text = "Copy filter", Primary = true, Glyph = "\uE8C8" };
+    private readonly DeskButton save = new DeskButton { Text = "Save preset", Glyph = "\uE74E" };
+    private readonly DeskButton remove = new DeskButton { Text = "Delete", Glyph = "\uE74D", Quiet = true, Danger = true };
+    private readonly DeskButton create = new DeskButton { Text = "New", Glyph = "\uE710", Quiet = true, AccessibleName = "New preset" };
+    private readonly DeskCard list = new DeskCard(), editor = new DeskCard();
+    private readonly DeskCard nameBox = new DeskCard(true), patternBox = new DeskCard(true);
+    private readonly Label savedTitle = Heading("Saved filters"), editTitle = Heading("Edit preset");
+    private readonly Label nameLabel = Caption("Preset name"), patternLabel = Caption("Search pattern");
+    private readonly Label pickerKey = Caption(""), allKey = Caption("Ctrl+Alt+V");
+    private readonly Label pickerLabel = Caption("At vendor"), allLabel = Caption("Anywhere");
+    private readonly DeskCheck show = new DeskCheck { Text = "Show presets in game", AccessibleName = "Show presets in game" };
+    private readonly Font itemFont = new Font("Segoe UI Semibold", 10.3f);
+    private readonly Font smallFont = new Font("Segoe UI", 9);
     private VendorPreset editing;
+    private bool initialized;
 
     public event Action<string> CopyRequested;
 
@@ -139,117 +151,164 @@ internal sealed class VendorPresetsPanel : UserControl
     {
         this.settings = settings;
         this.saveSettings = saveSettings;
+        BackColor = DeskTheme.Canvas;
+        ForeColor = DeskTheme.Ink;
         Dock = DockStyle.Fill;
-        var layout = new TableLayoutPanel
-        {
-            ColumnCount = 2,
-            RowCount = 7,
-            Padding = new Padding(16),
-            Dock = DockStyle.Fill,
-            BackColor = Color.FromArgb(247, 248, 251)
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 232));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 33));
-
-        AddLabel(layout, "Saved filters", 0, 0);
-        AddLabel(layout, "Preset name", 1, 0);
-        presets.Dock = DockStyle.Fill;
-        presets.Margin = new Padding(3, 3, 14, 3);
+        DoubleBuffered = true;
+        Controls.AddRange(new Control[] { list, editor });
+        list.Controls.AddRange(new Control[] { savedTitle, create, presets, show, pickerKey, allKey, pickerLabel, allLabel });
+        editor.Controls.AddRange(new Control[] { editTitle, remove, nameLabel, nameBox, patternLabel, length, patternBox, save, copy, status });
+        nameBox.Controls.Add(name);
+        patternBox.Controls.Add(pattern);
         presets.DisplayMember = "Name";
+        presets.AccessibleName = "Saved filters";
+        presets.BackColor = DeskTheme.Surface;
+        presets.ForeColor = DeskTheme.Ink;
+        presets.BorderStyle = BorderStyle.None;
+        presets.IntegralHeight = false;
+        presets.DrawMode = DrawMode.OwnerDrawFixed;
+        presets.ItemHeight = 65;
+        presets.DrawItem += DrawPreset;
         presets.SelectedIndexChanged += delegate { Edit(presets.SelectedItem as VendorPreset); };
-        layout.Controls.Add(presets, 0, 1);
-        layout.SetRowSpan(presets, 3);
-        name.Dock = DockStyle.Fill;
+        DeskTheme.Dark(presets);
         name.MaxLength = 80;
-        layout.Controls.Add(name, 1, 1);
-        pattern.Dock = DockStyle.Fill;
+        name.Name = "PresetName";
+        name.AccessibleName = "Preset name";
+        pattern.Name = "SearchPattern";
+        copy.Name = "CopyFilter";
+        save.Name = "SavePreset";
+        create.Name = "NewPreset";
+        show.Name = "ShowPresets";
         pattern.Multiline = true;
+        pattern.AcceptsReturn = false;
+        pattern.Font = new Font("Consolas", 11.5F);
         pattern.ScrollBars = ScrollBars.Vertical;
-        pattern.Font = new Font("Consolas", 11F);
         pattern.AccessibleName = "Search pattern";
         pattern.TextChanged += delegate { UpdateLength(); };
-        layout.Controls.Add(pattern, 1, 2);
-        length.Dock = DockStyle.Fill;
-        length.TextAlign = ContentAlignment.MiddleLeft;
-        layout.Controls.Add(length, 1, 3);
-
-        var listActions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        AddButton(listActions, "New preset", delegate
+        foreach (var input in new[] { name, pattern })
         {
-            presets.ClearSelected();
-            Edit(null);
-            name.Focus();
-        });
-        AddButton(listActions, "Delete", delegate { DeletePreset(); });
-        layout.Controls.Add(listActions, 0, 4);
-        var editorActions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        AddButton(editorActions, "Save preset", delegate { SavePreset(); });
-        copy.Text = "Copy filter";
-        copy.AutoSize = true;
-        copy.Padding = new Padding(8, 0, 8, 0);
-        copy.Height = 31;
-        copy.Click += delegate
-        {
-            if (ValidatePattern() && CopyRequested != null)
-                CopyRequested(pattern.Text);
-        };
-        editorActions.Controls.Add(copy);
-        layout.Controls.Add(editorActions, 1, 4);
-        var options = new FlowLayoutPanel { Dock = DockStyle.Fill };
-        AddOption(options, "Bright purple match outlines", settings.ShowPurpleMatches,
-            value => settings.ShowPurpleMatches = value);
-        layout.Controls.Add(options, 0, 5);
-        layout.SetColumnSpan(options, 2);
-        status.Dock = DockStyle.Fill;
+            input.Dock = DockStyle.Fill;
+            input.BackColor = DeskTheme.Canvas;
+            input.ForeColor = DeskTheme.Ink;
+            input.BorderStyle = BorderStyle.None;
+            DeskTheme.Dark(input);
+        }
+        length.TextAlign = ContentAlignment.MiddleRight;
+        length.Font = smallFont;
         status.TextAlign = ContentAlignment.MiddleLeft;
-        layout.Controls.Add(status, 0, 6);
-        layout.SetColumnSpan(status, 2);
-        Controls.Add(layout);
-        SelectPreset(settings.Presets.FirstOrDefault());
-    }
-
-    private static void AddLabel(TableLayoutPanel parent, string text, int column, int row)
-    {
-        parent.Controls.Add(new Label
+        status.ForeColor = DeskTheme.Muted;
+        status.AutoEllipsis = true;
+        status.UseMnemonic = false;
+        pickerKey.TextAlign = allKey.TextAlign = ContentAlignment.MiddleRight;
+        pickerKey.ForeColor = allKey.ForeColor = DeskTheme.Accent;
+        pickerKey.Font = allKey.Font = itemFont;
+        pickerLabel.ForeColor = allLabel.ForeColor = DeskTheme.Muted;
+        show.Checked = settings.ShowGameButton;
+        show.CheckedChanged += delegate
         {
-            Text = text,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, column, row);
-    }
-
-    private static void AddButton(Control parent, string label, EventHandler action)
-    {
-        var button = new Button { Text = label, AutoSize = true, Padding = new Padding(8, 0, 8, 0), Height = 31 };
-        button.Click += action;
-        parent.Controls.Add(button);
-    }
-
-    private void AddOption(Control parent, string label, bool initial, Action<bool> set)
-    {
-        bool saved = initial;
-        var option = new CheckBox { Text = label, AutoSize = true, Checked = initial };
-        option.CheckedChanged += delegate
-        {
-            if (option.Checked == saved)
-                return;
-            set(option.Checked);
-            if (saveSettings())
-                saved = option.Checked;
-            else
+            if (settings.ShowGameButton == show.Checked) return;
+            bool before = settings.ShowGameButton;
+            settings.ShowGameButton = show.Checked;
+            if (!saveSettings())
             {
-                set(saved);
-                option.Checked = saved;
+                settings.ShowGameButton = before;
+                show.Checked = before;
             }
         };
-        parent.Controls.Add(option);
+        list.Paint += delegate(object sender, PaintEventArgs e) {
+            using (var line = new Pen(DeskTheme.Stroke))
+                e.Graphics.DrawLine(line, 18, pickerKey.Top - 10, list.Width - 18, pickerKey.Top - 10);
+        };
+        create.Click += delegate { presets.ClearSelected(); Edit(null); name.Focus(); };
+        remove.Click += delegate { DeletePreset(); };
+        save.Click += delegate { SavePreset(); };
+        copy.Click += delegate
+        {
+            if (ValidatePattern() && CopyRequested != null) CopyRequested(pattern.Text);
+        };
+        initialized = true;
+        SelectPreset(settings.Presets.FirstOrDefault());
+        Arrange();
+    }
+
+    private static Label Heading(string text)
+    {
+        return new Label { Text = text, Font = new Font("Segoe UI Semibold", 14), TextAlign = ContentAlignment.MiddleLeft };
+    }
+
+    private static Label Caption(string text)
+    {
+        return new Label { Text = text, TextAlign = ContentAlignment.MiddleLeft, ForeColor = DeskTheme.Ink };
+    }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (initialized) Arrange();
+    }
+
+    private void Arrange()
+    {
+        int w = ClientSize.Width, h = ClientSize.Height;
+        if (w < 400 || h < 280) return;
+        bool tight = w < 760 || h < 442;
+        int margin = tight ? 15 : 23;
+        int gap = tight ? 12 : 18;
+        int left = Math.Max(230, Math.Min(330, w/3));
+        int right = w - left - gap;
+        int inside = right - margin * 2;
+        list.SetBounds(0, 0, left, h);
+        editor.SetBounds(left + gap, 0, right, h);
+        int top = tight ? 9 : 16;
+        savedTitle.SetBounds(margin, top, left - margin - 83, 36);
+        create.SetBounds(left - 82, top, 71, 36);
+        presets.SetBounds(11, top + 49, left - 22, h - top - 181);
+        pickerLabel.SetBounds(margin, h - 109, 100, 25);
+        pickerKey.SetBounds(margin + 88, h - 109, left - 2 * margin - 88, 25);
+        allLabel.SetBounds(margin, h - 80, 100, 25);
+        allKey.SetBounds(margin + 88, h - 80, left - 2 * margin - 88, 25);
+        show.SetBounds(margin, h - 48, left - 2 * margin, 30);
+        editTitle.SetBounds(margin, top, right - 142, 36);
+        remove.SetBounds(right - margin - 84, top, 94, 36);
+        int y = tight ? 49 : 69;
+        nameLabel.SetBounds(margin, y, inside, 24);
+        nameBox.SetBounds(margin, y + 29, inside, tight ? 38 : 43);
+        nameBox.Padding = new Padding(13, (nameBox.Height - name.PreferredHeight)/2, 13, 4);
+        y = nameBox.Bottom + (tight ? 10 : 20);
+        patternLabel.SetBounds(margin, y, inside - 117, 25);
+        length.SetBounds(right - margin - 117, y, 117, 25);
+        int actions = h - margin - 39;
+        patternBox.SetBounds(margin, y + 30, inside, actions - y - 93);
+        patternBox.Padding = new Padding(13, 12, 8, 8);
+        status.SetBounds(margin, patternBox.Bottom + 5, inside, 48);
+        copy.SetBounds(right - margin - 132, actions, 132, 39);
+        save.SetBounds(copy.Left - 148, actions, 137, 39);
+        list.Invalidate();
+    }
+
+    private void DrawPreset(object sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= presets.Items.Count) return;
+        var preset = (VendorPreset)presets.Items[e.Index];
+        bool selected = (e.State & DrawItemState.Selected) != 0;
+        var r = e.Bounds;
+        using (var brush = new SolidBrush(DeskTheme.Surface)) e.Graphics.FillRectangle(brush, r);
+        r.Height -= 4;
+        if (selected)
+            DeskTheme.Box(e.Graphics, r, 8, DeskTheme.Selection, presets.Focused ? DeskTheme.Accent : DeskTheme.Selection);
+        var ink = selected ? DeskTheme.Accent : DeskTheme.Muted;
+        TextRenderer.DrawText(e.Graphics, "\uE8A4", DeskTheme.Symbols, new Rectangle(11, r.Top + 2, 23, r.Height - 4),
+            ink, DeskTheme.Line | TextFormatFlags.HorizontalCenter);
+        TextRenderer.DrawText(e.Graphics, preset.Name, itemFont, new Rectangle(42, r.Top + 8, r.Width - 53, 23),
+            DeskTheme.Ink, DeskTheme.Line);
+        TextRenderer.DrawText(e.Graphics, (preset.Pattern ?? "").Length + " characters", smallFont,
+            new Rectangle(42, r.Top + 31, r.Width - 53, 21), DeskTheme.Muted, DeskTheme.Line);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { itemFont.Dispose(); smallFont.Dispose(); }
+        base.Dispose(disposing);
     }
 
     private void SelectPreset(VendorPreset selected)
@@ -264,20 +323,24 @@ internal sealed class VendorPresetsPanel : UserControl
     private void Edit(VendorPreset preset)
     {
         editing = preset;
+        editTitle.Text = preset == null ? "New preset" : "Edit preset";
+        remove.Visible = preset != null;
         name.Text = preset == null ? "" : preset.Name;
         pattern.Text = preset == null ? "" : preset.Pattern;
+        UpdateLength();
+        ShowStatus("In the shop, press Ctrl+F and paste the filter with Ctrl+V.");
         RefreshHotkey();
     }
 
     internal void RefreshHotkey()
     {
-        ShowStatus("In PoE2, press " + settings.VendorKey + " in a vendor window or Ctrl+Alt+V to open presets directly.");
+        pickerKey.Text = settings.VendorKey;
     }
 
     private void UpdateLength()
     {
-        length.Text = pattern.TextLength + " / " + ShopSettings.SearchLimit + " characters";
-        length.ForeColor = pattern.TextLength > ShopSettings.SearchLimit ? Color.Firebrick : SystemColors.GrayText;
+        length.Text = pattern.TextLength + " / " + ShopSettings.SearchLimit;
+        length.ForeColor = pattern.TextLength > ShopSettings.SearchLimit ? DeskTheme.Rose : DeskTheme.Muted;
         copy.Enabled = pattern.TextLength != 0;
     }
 

@@ -18,7 +18,7 @@ internal sealed partial class LootEditor
         dialog.Location = new Point(Math.Max(bounds.Left, area.Left + (area.Width - dialog.Width) / 2),
             Math.Max(bounds.Top, Math.Min(bounds.Bottom - dialog.Height, area.Top + (area.Height - dialog.Height) / 2)));
         dialog.Paint += delegate(object sender, PaintEventArgs e) {
-            ControlPaint.DrawBorder(e.Graphics, dialog.ClientRectangle, LootTheme.Accent, ButtonBorderStyle.Solid);
+            ControlPaint.DrawBorder(e.Graphics, dialog.ClientRectangle, LootTheme.Edge, ButtonBorderStyle.Solid);
         };
         var heading = LootTheme.Label(title, 13, true);
         heading.Location = new Point(Px(15), Px(12));
@@ -44,13 +44,14 @@ internal sealed partial class LootEditor
         using (var dialog = PresetWindow("Loot presets", 452, 412))
         using (var help = new ToolTip())
         {
-            var tabs = new[] { LootTheme.Button("Colors"), LootTheme.Button("Full styles"), LootTheme.Button("") };
+            var tabs = new[] { LootTheme.Tab("Colors"), LootTheme.Tab("Full styles"), LootTheme.Tab("") };
             var hint = LootTheme.Label("");
             hint.ForeColor = LootTheme.Muted;
             hint.AutoSize = false;
             hint.AutoEllipsis = true;
             hint.SetBounds(Px(16), Px(90), Px(420), Px(22));
             var grid = new Panel { AutoScroll = true };
+            DeskTheme.Dark(grid);
             grid.SetBounds(Px(16), Px(119), Px(420), Px(232));
             var export = LootTheme.Button("Export presets…");
             var load = LootTheme.Button("Load presets…");
@@ -71,9 +72,8 @@ internal sealed partial class LootEditor
                 linked.Enabled = HasLinkedRules;
                 for (int i = 0; i < tabs.Length; i++)
                 {
-                    tabs[i].ForeColor = tab == i ? LootTheme.Bg : LootTheme.Text;
-                    tabs[i].BackColor = tab == i ? LootTheme.Accent : LootTheme.Raised;
-                    tabs[i].FlatAppearance.MouseOverBackColor = tab == i ? LootTheme.Accent : LootTheme.Edge;
+                    tabs[i].ForeColor = tab == i ? LootTheme.Text : LootTheme.Muted;
+                    tabs[i].BackColor = tab == i ? LootTheme.Selected : LootTheme.Bg;
                 }
                 hint.Text = colors ? "Change label colors and size. Keep the current effects and sounds." :
                     custom ? "Click a preset to link it. Edit changes all items using that preset." :
@@ -101,7 +101,7 @@ internal sealed partial class LootEditor
                     var preset = items[i];
                     int x = i % columns * step, y = i / columns * (colors ? 48 : 59);
                     int width = step - 8;
-                    var tile = LootTheme.Button(preset.Name);
+                    var tile = LootTheme.Sample(preset.Name);
                     tile.AutoEllipsis = true;
                     tile.AccessibleName = "Apply " + preset.Name;
                     tile.SetBounds(Px(x), Px(y), Px(width - (custom ? 50 : 0)), Px(colors ? 40 : 32));
@@ -175,11 +175,10 @@ internal sealed partial class LootEditor
             var hint = LootTheme.Label("");
             hint.AutoSize = false;
             hint.SetBounds(Px(16), Px(77), Px(420), Px(32));
-            var effects = new CheckBox { Text = "Include beam, map icon and sound",
+            var effects = new DeskCheck { Text = "Include beam, map icon and sound",
                 Checked = !editing || previous.Effects, AccessibleName = "Include effects",
                 AutoSize = true, Location = new Point(Px(16), Px(editing ? 112 : 162)) };
-            var save = LootTheme.Button("Save");
-            LootTheme.Emphasize(save, LootTheme.Mint);
+            var save = LootTheme.Button("Save", true);
             save.SetBounds(Px(302), Px(height - 49), Px(134), Px(32));
             var cancel = LootTheme.Button("Cancel");
             cancel.DialogResult = DialogResult.Cancel;

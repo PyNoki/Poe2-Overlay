@@ -6,20 +6,6 @@ using System.Drawing.Imaging;
 using System.Linq;
 using System.Threading.Tasks;
 
-internal sealed class VendorPanel
-{
-    public readonly Rectangle SearchField;
-    public readonly Rectangle ItemGrid;
-    public readonly int GridRows;
-
-    public VendorPanel(Rectangle searchField, Rectangle itemGrid, int gridRows)
-    {
-        SearchField = searchField;
-        ItemGrid = itemGrid;
-        GridRows = gridRows;
-    }
-}
-
 internal static class VendorSearchDetector
 {
     // At the reference UI size, the title is 115 px wide and the search field
@@ -29,15 +15,15 @@ internal static class VendorSearchDetector
     private const double SearchOffset = 675;
     private const double SearchHalfWidth = 141;
 
-    public static async Task<VendorPanel> FindAsync(Bitmap frame)
+    public static async Task<Rectangle?> FindAsync(Bitmap frame)
     {
         if (frame.Width < 480 || frame.Height < 360)
             return null;
 
         var headingArea = new Rectangle(0, 0, frame.Width * 3 / 5, frame.Height / 3);
         VendorOcrLine[] headings = await ReadRegionAsync(frame, headingArea).ConfigureAwait(false);
-        VendorPanel shop = await FindMerchantShopAsync(frame, headings).ConfigureAwait(false);
-        if (shop != null)
+        Rectangle? shop = await FindMerchantShopAsync(frame, headings).ConfigureAwait(false);
+        if (shop.HasValue)
             return shop;
 
         foreach (VendorOcrLine heading in headings)
@@ -61,7 +47,7 @@ internal static class VendorSearchDetector
 
             Rectangle? frameMatch = FindFrame(frame, searchArea, centerX, targetY, scale);
             if (frameMatch.HasValue)
-                return BuyOrSellPanel(frameMatch.Value);
+                return frameMatch;
             if (partial)
                 continue;
 
@@ -75,9 +61,8 @@ internal static class VendorSearchDetector
                     if (Math.Abs(lineCenterX - centerX) <= Scale(88, scale))
                     {
                         int y = line.Bounds.Top + line.Bounds.Height / 2 - Scale(23, scale);
-                        Rectangle field = Rectangle.Intersect(new Rectangle(0, 0, frame.Width, frame.Height),
+                        return Rectangle.Intersect(new Rectangle(0, 0, frame.Width, frame.Height),
                             new Rectangle(centerX - width / 2, y, width, Scale(46, scale)));
-                        return BuyOrSellPanel(field);
                     }
                 }
             }
@@ -93,24 +78,10 @@ internal static class VendorSearchDetector
         var fieldBounds = Rectangle.FromLTRB(cx - half, grid.Bottom + (int)Math.Round(.16 * pitch),
             cx + half, grid.Bottom + (int)Math.Round(.96 * pitch));
         if (!new Rectangle(Point.Empty, frame.Size).Contains(fieldBounds)) return null;
-        return new VendorPanel(fieldBounds, grid, vendor.RowCount);
+        return fieldBounds;
     }
 
-    private static VendorPanel BuyOrSellPanel(Rectangle searchField)
-    {
-        const int referenceSearchWidth = 282;
-        const int referenceGridWidth = 635;
-        const int referenceGridHeight = 582;
-        double scale = (double)searchField.Width / referenceSearchWidth;
-        int width = Scale(referenceGridWidth, scale);
-        int height = Scale(referenceGridHeight, scale);
-        int bottom = searchField.Top - Scale(6, scale);
-        Rectangle grid = searchField.Width < 80 ? Rectangle.Empty :
-            new Rectangle(searchField.Left + (searchField.Width - width) / 2, bottom - height, width, height);
-        return new VendorPanel(searchField, grid, 11);
-    }
-
-    private static async Task<VendorPanel> FindMerchantShopAsync(Bitmap frame, VendorOcrLine[] headings)
+    private static async Task<Rectangle?> FindMerchantShopAsync(Bitmap frame, VendorOcrLine[] headings)
     {
         MerchantTabs tabs = await FindMerchantTabsAsync(frame, headings).ConfigureAwait(false);
         if (tabs == null)
@@ -121,16 +92,16 @@ internal static class VendorSearchDetector
         var labelArea = Rectangle.Intersect(new Rectangle(Point.Empty, frame.Size),
             new Rectangle(shopTab.Left + Scale(45, tabScale), shopTab.Top + Scale(740, tabScale),
                 Scale(335, tabScale), Scale(530, tabScale)));
-        VendorPanel panel = await FindMerchantFooterAsync(frame, labelArea, tabs).ConfigureAwait(false);
-        if (panel != null)
-            return panel;
+        Rectangle? field = await FindMerchantFooterAsync(frame, labelArea, tabs).ConfigureAwait(false);
+        if (field.HasValue)
+            return field;
 
         int bottomBand = frame.Height * 3 / 5;
         var fallbackArea = new Rectangle(0, bottomBand, frame.Width * 3 / 5, frame.Height - bottomBand);
         return await FindMerchantFooterAsync(frame, fallbackArea, tabs).ConfigureAwait(false);
     }
 
-    private static async Task<VendorPanel> FindMerchantFooterAsync(Bitmap frame, Rectangle area, MerchantTabs tabs)
+    private static async Task<Rectangle?> FindMerchantFooterAsync(Bitmap frame, Rectangle area, MerchantTabs tabs)
     {
         if (area.Width <= 0 || area.Height <= 0)
             return null;
@@ -142,15 +113,8 @@ internal static class VendorSearchDetector
                 label.Left > tabs.Shop.Left + Scale(280, tabScale))
                 continue;
             Rectangle? search = FindMerchantSearchField(frame, label, tabs.IdentifiedRemoveOnly);
-            if (!search.HasValue)
-                continue;
-
-            Rectangle field = search.Value;
-            double scale = field.Width / 300.0;
-            int size = Scale(795, scale);
-            int bottom = field.Top - Scale(111, scale);
-            var grid = new Rectangle(field.Right - size, bottom - size, size, size);
-            return new VendorPanel(field, grid, 12);
+            if (search.HasValue)
+                return search;
         }
         return null;
     }

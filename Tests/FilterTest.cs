@@ -86,6 +86,11 @@ internal static class FilterTest
             !items.ContainsKey("Market Only Orb"),"New name without exact filter evidence");
         Check(items["Gear:"+Belt].Gear && !items["Gear:"+Belt].Stackable &&
             items["Gear:"+Belt].Conditions=="BaseType == \"Heavy Belt\"\nRarity <= Rare","Unsafe gear condition");
+        Check(LootGear.Types.Count >= 994 && LootGear.Family(items["Gear:"+Belt]) == "Belts" &&
+            LootGear.ExceptionalSockets(items["Gear:"+Belt]) == 0 &&
+            LootGear.ExceptionalSockets(items["Gear:Storm Dagger"]) == 2 &&
+            LootGear.ExceptionalSockets(items["Gear:Knight Armour"]) == 3,
+            "Equipment catalog must preserve base families and exceptional socket thresholds");
         Check(items[Shard].Stackable && items["Uncut Support Gem (Level 5)"].Conditions==
             "BaseType == \"Uncut Support Gem\"\nGemLevel 5" && !items.ContainsKey(Skill) &&
             !items.ContainsKey("Uncut Support Gem (Level 18)"),"Gem or stack catalog");

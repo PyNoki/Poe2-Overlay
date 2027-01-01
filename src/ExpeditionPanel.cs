@@ -8,11 +8,11 @@ using System.Windows.Forms;
 
 internal sealed class ExpeditionPanel : UserControl
 {
-    private static readonly Color Surface = Color.FromArgb(21, 25, 34);
-    private static readonly Color Well = Color.FromArgb(13, 16, 23);
-    private static readonly Color Ink = Color.FromArgb(234, 240, 250);
-    private static readonly Color Muted = Color.FromArgb(169, 182, 202);
-    private static readonly Color Accent = Color.FromArgb(135, 214, 175);
+    private static readonly Color Surface = DeskTheme.Surface;
+    private static readonly Color Well = DeskTheme.Canvas;
+    private static readonly Color Ink = DeskTheme.Ink;
+    private static readonly Color Muted = DeskTheme.Muted;
+    private static readonly Color Accent = DeskTheme.Mint;
     private static readonly Color Warning = Color.FromArgb(255, 193, 108);
 
     private readonly Label leagueLabel = Caption("", Accent);
@@ -22,7 +22,7 @@ internal sealed class ExpeditionPanel : UserControl
     private readonly Label reward = Caption("", Ink);
     private readonly Label status = Caption("", Muted);
     private readonly DataGridView grid = new DataGridView();
-    private readonly Button trade = new Button();
+    private readonly Button trade = new DeskButton { Primary = true };
     private string league;
     internal string League { get { return league; } }
     private ExpeditionResult[] lastScan;
@@ -53,11 +53,11 @@ internal sealed class ExpeditionPanel : UserControl
         layout.Controls.Add(leagueLabel, 0, 0);
         var keys = new LinkLabel
         {
-            Text = "Hotkeys", AutoSize = true, LinkColor = Accent, ActiveLinkColor = Ink,
+            Text = "Hotkeys", AutoSize = true, LinkColor = DeskTheme.Accent, ActiveLinkColor = Ink,
             Margin = new Padding(8, 5, 0, 0)
         };
         keys.LinkClicked += delegate { if (ShortcutSettingsRequested != null) ShortcutSettingsRequested(); };
-        var tradeGems = new CheckBox
+        var tradeGems = new DeskCheck
         {
             Text = "Use Trade for gems", AutoSize = true, Checked = settings.ExpeditionTradeGems,
             AccessibleDescription = "Allow official Trade lookups for gems missing prices in an Expedition scan."
@@ -95,15 +95,15 @@ internal sealed class ExpeditionPanel : UserControl
         layout.Controls.Add(reward, 0, 4);
         trade.Text = "Open trade";
         trade.FlatStyle = FlatStyle.Flat;
-        trade.BackColor = Color.FromArgb(33, 44, 63);
-        trade.FlatAppearance.BorderColor = Color.FromArgb(73, 94, 123);
+        trade.BackColor = DeskTheme.Raised;
+        trade.FlatAppearance.BorderColor = DeskTheme.Stroke;
         trade.Anchor = AnchorStyles.Right;
         trade.Size = new Size(116, 31);
         trade.Click += delegate { OpenTrade(); };
         layout.Controls.Add(trade, 1, 4);
         layout.Controls.Add(status, 0, 5);
         layout.SetColumnSpan(status, 2);
-        var minimum = new NumericUpDown { Width = 88, DecimalPlaces = 1, Minimum = 0, Maximum = 1000000,
+        var minimum = new DeskNumber { Width = 88, DecimalPlaces = 1, Minimum = 0, Maximum = 1000000,
             Value = Math.Max(0, Math.Min(1000000, settings.RitualHighlightEx)), ForeColor = Ink, BackColor = Well,
             AccessibleName = "Ritual and vendor highlight threshold in Exalted Orbs", Margin = new Padding(3, 6, 3, 0) };
         var options = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
@@ -150,10 +150,14 @@ internal sealed class ExpeditionPanel : UserControl
         grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
         grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
         grid.BackgroundColor = grid.DefaultCellStyle.BackColor = Well;
-        grid.GridColor = Color.FromArgb(45, 55, 72);
-        grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(48, 70, 98);
+        grid.GridColor = DeskTheme.Stroke;
+        grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(5, 0, 0, 0);
+        grid.DefaultCellStyle.Padding = new Padding(5, 0, 0, 0);
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(20, 16, 28);
+        DeskTheme.Dark(grid);
+        grid.DefaultCellStyle.SelectionBackColor = DeskTheme.Selection;
         grid.DefaultCellStyle.ForeColor = grid.DefaultCellStyle.SelectionForeColor = Ink;
-        grid.ColumnHeadersDefaultCellStyle.BackColor = grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(37, 48, 64);
+        grid.ColumnHeadersDefaultCellStyle.BackColor = grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = DeskTheme.Raised;
         grid.ColumnHeadersDefaultCellStyle.ForeColor = Ink;
         grid.ColumnHeadersHeight = 30;
         grid.RowTemplate.Height = 26;

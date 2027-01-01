@@ -22,10 +22,10 @@ internal sealed partial class LootEditor : Form
     private readonly LootBrowser browser = new LootBrowser();
     private readonly LootInspector inspector;
     private readonly ToolTip tips = new ToolTip { AutoPopDelay = 15000 };
-    private readonly Label title = LootTheme.Label("Loot filter", 16, true);
+    private readonly Label title = LootTheme.Label("Loot filter", 18, true);
     private readonly Label totals = LootTheme.Label("", 9, true);
-    private readonly Button undo = LootTheme.Button("Undo"), redo = LootTheme.Button("Redo");
-    private readonly Button pick = LootTheme.Button("Pick loot");
+    private readonly Button undo = LootTheme.Button("Undo", glyph: "\uE7A7"), redo = LootTheme.Button("Redo", glyph: "\uE7A6");
+    private readonly Button pick = LootTheme.Button("Pick loot", glyph: "\uE81D");
     private readonly Button close = LootTheme.Button("Esc    ×");
     private readonly Label profileLabel = LootTheme.Label("Profile", 9, true), sourceLabel = LootTheme.Label("Base filter", 9, true);
     private readonly ComboBox profiles = LootTheme.Picker(), sources = LootTheme.Picker();
@@ -39,7 +39,7 @@ internal sealed partial class LootEditor : Form
     private readonly Label gameFilter = LootTheme.Label("", 9, true);
     private readonly Label status = LootTheme.Label("");
     private readonly Label guidance = LootTheme.Label("");
-    private readonly Button apply = LootTheme.Button("Apply"), reload = LootTheme.Button("Apply & reload");
+    private readonly Button apply = LootTheme.Button("Apply", true, "\uE73E"), reload = LootTheme.Button("Apply & reload");
     private FilterEntry[] entries;
     private Dictionary<string, LootRule> samples;
     private LootSelection selection;
@@ -69,6 +69,7 @@ internal sealed partial class LootEditor : Form
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         DoubleBuffered = true;
+        DeskTheme.Dark(this);
         ClientSize = new Size(1000, 740);
         Controls.AddRange(new Control[] { title, totals, pick, undo, redo, close, profileLabel, profiles, manage, sourceLabel,
             sources, refresh, browser, inspector, destination, gameFilter, status, guidance, apply, reload });
@@ -91,10 +92,9 @@ internal sealed partial class LootEditor : Form
         apply.Name = "ApplyLoot";
         reload.Name = "ReloadLoot";
         pick.Name = "PickLoot";
-        pick.ForeColor = LootTheme.Mint;
+        pick.ForeColor = LootTheme.Accent;
         tips.SetToolTip(pick, "Choose a visible drop from PoE2. Available when opened from the game wheel.");
         pick.Click += delegate { if (PickRequested != null && SaveDraft()) PickRequested(); };
-        LootTheme.Emphasize(apply, LootTheme.Mint);
         tips.SetToolTip(apply, "Write Poe2 Overlay.filter and keep the editor open. Ctrl+S");
         tips.SetToolTip(refresh, "Check the available filters and the filter selected in PoE2.");
         tips.SetToolTip(close, "Save your draft and close. Does not apply changes.");
@@ -216,8 +216,8 @@ internal sealed partial class LootEditor : Form
         int pad = Px(16), gap = Px(8), right = w - pad;
         int divider = right - Px(w < Px(940) ? 370 : 416);
         SuspendLayout();
-        title.SetBounds(pad + Px(36), Px(4), Px(132), Px(46));
-        totals.SetBounds(title.Right, Px(6), w - Px(538), Px(42));
+        title.SetBounds(pad + Px(40), Px(4), Px(136), Px(46));
+        totals.SetBounds(title.Right + Px(12), Px(6), w - Px(558), Px(42));
         close.SetBounds(right - Px(76), Px(12), Px(76), Px(30));
         redo.SetBounds(close.Left - Px(85), Px(12), Px(66), Px(30));
         undo.SetBounds(redo.Left - Px(70), Px(12), Px(66), Px(30));
@@ -247,8 +247,14 @@ internal sealed partial class LootEditor : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        ControlPaint.DrawBorder(e.Graphics, ClientRectangle, LootTheme.Edge, ButtonBorderStyle.Solid);
-        if (Icon != null) e.Graphics.DrawIcon(Icon, new Rectangle(Px(17), Px(13), Px(28), Px(28)));
+        var g = e.Graphics;
+        ControlPaint.DrawBorder(g, ClientRectangle, LootTheme.Edge, ButtonBorderStyle.Solid);
+        using (var line = new Pen(LootTheme.Edge))
+            g.DrawLine(line, title.Right, title.Top + Px(13), title.Right, title.Bottom - Px(13));
+        if (Icon != null) g.DrawIcon(Icon, new Rectangle(title.Left - Px(38), title.Top + Px(8), Px(30), Px(30)));
+        int inset = Px(3);
+        DeskTheme.Box(g, Rectangle.Inflate(browser.Bounds, inset, inset), Px(9), LootTheme.Panel, LootTheme.Edge);
+        DeskTheme.Box(g, Rectangle.Inflate(inspector.Bounds, inset, inset), Px(9), LootTheme.Panel, LootTheme.Edge);
     }
 
     private void OpenFilterFolder()

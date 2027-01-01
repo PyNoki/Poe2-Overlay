@@ -1,18 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {pools}=require('../../src/Resources/CraftData.json');
+const data=require('./tiers.json');
 const TradeTiers=require('./lookup');
-const rows=pools.map(p=>({
-  name:p.name,bases:p.bases,mods:[
-    ...p.mods,
-    ...p.desecrated.map(m=>({...m,source:'Desecrated'})),
-    ...p.replacements.map(r=>({...r.mod,source:'Essence'})),
-    ...p.essences.map(e=>({...p.mods.find(m=>m.id===e.id),source:'Essence'})),
-    ...p.augments.flatMap(a=>a.mods.map(m=>({...m,source:'Augment: '+a.name})))
-  ]
-}));
-const {lookup,resolve}=TradeTiers.create(rows);
+const rows=data.rows.map(([family,tier,text,name,level,groups,side,source])=>
+  ({family,tier,text,name,level,groups,side,source}));
+const pools=data.pools.map(([name,bases,ids])=>({name,bases,mods:ids.map(i=>rows[i])}));
+const {lookup,resolve}=TradeTiers.create(pools);
 const swords={category:'One-Handed Sword'};
 const local='#% increased Attack Speed (Local)',global='#% increased Attack Speed';
 const bounds=(group,tier=1)=>{
