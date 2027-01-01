@@ -62,7 +62,7 @@ The infusion tests also check Shroud readiness, cooldown shading, tracker select
 
 For Eclipse, run `.\Tests\InfusionTest.exe --eclipse-replay <ready.png> <dim.png>` with the local 74×88 ready and 72×75 unavailable crops. This checks both states at 19 heights with horizontal and vertical shifts.
 
-For Verisium Remnants, run `.\Tests\InfusionTest.exe --verisium-replay <buff.png>` with the local 88×119 crop showing **0:14**. The replay checks both buff rows at 14 heights with three scaling methods. At 720p it also accepts the icon with unreadable digits. Offline tests cover expiry, interrupted readings and badge spacing alongside Sand, Shroud and Eclipse.
+For Rain, run `.\Tests\InfusionTest.exe --rain-of-blades-replay <buff.png>` with the local 88×119 crop showing **0:14**. The replay checks both buff rows at 14 heights with three scaling methods. At 720p it also accepts the icon with unreadable digits. Offline tests cover expiry, interrupted readings and badge spacing alongside Sand, Shroud and Eclipse.
 
 For Tear Through Reality, the offline tests cover the charge digits, including a thick zero, empty and missing slots, shared captures, settings, previews and left-side split layout. Run `.\Tests\InfusionTest.exe --tear-replay <one.png> <two.png> [zero.png] [secondZero.png]` with the local 276×93 one-charge and 264×99 two-charge crops. Optionally include either or both zero-charge captures (234×91 and 1551×799). This checks the counter at 20 display heights with small shifts and rejects neighbouring skills.
 

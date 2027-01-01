@@ -13,7 +13,7 @@ internal sealed class InfusionOverlay : GameOverlay
     private InfusionStacks lastStacks;
     private InfusionSettings lastSettings;
     private readonly SandCountdown sand = new SandCountdown();
-    private readonly SandCountdown verisium = new SandCountdown();
+    private readonly SandCountdown rainOfBlades = new SandCountdown();
     private readonly Stopwatch clock = Stopwatch.StartNew();
 
     public InfusionOverlay() : base("PoE2 buff rings") { }
@@ -22,7 +22,7 @@ internal sealed class InfusionOverlay : GameOverlay
     {
         revision++;
         sand.Clear();
-        verisium.Clear();
+        rainOfBlades.Clear();
         if (Visible)
             Hide();
     }
@@ -62,16 +62,16 @@ internal sealed class InfusionOverlay : GameOverlay
             }
             bool reset = client != lastClient || lastSettings != settings;
             if (!settings.TrackSand || reset) sand.Clear();
-            if (!settings.TrackVerisium || reset) verisium.Clear();
+            if (!settings.TrackRainOfBlades || reset) rainOfBlades.Clear();
             long time = clock.ElapsedMilliseconds;
             int seconds = sand.Observe(stacks.SandSample, time);
-            int remnants = verisium.ObserveVisible(stacks.VerisiumSample, time);
+            int bladeSeconds = rainOfBlades.ObserveVisible(stacks.RainOfBladesSample, time);
             if (Visible && lastClient == client && lastSettings == settings && lastStacks.SandSeconds > 1 &&
                 seconds == 0 && settings.TrackSand && stacks.SandSample == 0)
                 DebugLog.Write("Sand", "Icon missing for over 1.6 seconds. Countdown cleared.");
-            if (seconds != stacks.SandSeconds || remnants != stacks.VerisiumSample)
+            if (seconds != stacks.SandSeconds || bladeSeconds != stacks.RainOfBladesSample)
                 stacks = new InfusionStacks(stacks.Ice, stacks.Lightning, stacks.Fire, stacks.Frenzy,
-                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud, stacks.Tear, stacks.Eclipse, remnants);
+                    stacks.Rage, stacks.Glory, seconds, stacks.Shroud, stacks.Tear, stacks.Eclipse, bladeSeconds);
             Present(client, settings, stacks);
         }
         catch (InvalidOperationException) { ClearRings(); }
@@ -86,7 +86,7 @@ internal sealed class InfusionOverlay : GameOverlay
         InfusionStacks buffs = InfusionStacks.Empty;
         if (settings.ReadBuffRow)
         {
-            var strip = new Rectangle(Point.Empty, InfusionReader.StripSize(client, settings.TrackSand || settings.TrackVerisium));
+            var strip = new Rectangle(Point.Empty, InfusionReader.StripSize(client, settings.TrackSand || settings.TrackRainOfBlades));
             using (var image = capture(strip))
                 if (image != null) buffs = InfusionReader.Read(image, client.Height, settings);
         }
@@ -123,7 +123,7 @@ internal sealed class InfusionOverlay : GameOverlay
             }
         }
         return new InfusionStacks(buffs.Ice, buffs.Lightning, buffs.Fire, buffs.Frenzy, rage, glory,
-            buffs.SandSample, shroud, tear, eclipse, buffs.VerisiumSample);
+            buffs.SandSample, shroud, tear, eclipse, buffs.RainOfBladesSample);
     }
 
     internal static Bitmap CaptureRegion(IntPtr game, Rectangle client, Rectangle screen, Rectangle area)

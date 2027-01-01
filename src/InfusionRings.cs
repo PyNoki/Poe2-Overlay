@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Globalization;
 
 public sealed class InfusionSettings
 {
@@ -26,7 +27,16 @@ public sealed class InfusionSettings
     public int ShroudSlot { get; set; }
     public bool TrackEclipse { get; set; }
     public int EclipseSlot { get; set; }
-    public bool TrackVerisium { get; set; }
+    // Keep the v1.31.0 XML key so upgrading preserves the user's selection.
+    [System.Xml.Serialization.XmlElement("TrackVerisium")]
+    public bool TrackRainOfBlades { get; set; }
+    // Optional #RRGGBB overrides. Leave unset to use the original badge colors.
+    public string RainColor { get; set; }
+    public string ShroudColor { get; set; }
+    public string EclipseColor { get; set; }
+    public string TearColor { get; set; }
+    public string RageColor { get; set; }
+    public string GloryColor { get; set; }
     public bool TrackTear { get; set; }
     public int TearSlot { get; set; }
     public int Scale { get; set; }
@@ -41,7 +51,7 @@ public sealed class InfusionSettings
 
     internal bool ReadBuffRow
     {
-        get { return TrackIce || TrackLightning || TrackFire || TrackFrenzy || TrackSand || TrackVerisium; }
+        get { return TrackIce || TrackLightning || TrackFire || TrackFrenzy || TrackSand || TrackRainOfBlades; }
     }
 
     internal bool ReadGlory
@@ -109,14 +119,25 @@ internal static class InfusionRings
     internal static readonly Color Fire = Color.FromArgb(255, 166, 61);
     internal static readonly Color Frenzy = Color.FromArgb(91, 255, 142);
     internal static readonly Color Sand = Color.FromArgb(255, 216, 120);
+    internal static readonly Color Rage = Color.FromArgb(255, 112, 93);
+    internal static readonly Color Glory = Color.FromArgb(255, 212, 100);
     internal static readonly Color Shroud = Color.FromArgb(88, 244, 209);
     internal static readonly Color Tear = Color.FromArgb(209, 113, 255);
     internal static readonly Color Eclipse = Color.FromArgb(155, 236, 255);
-    internal static readonly Color Verisium = Color.FromArgb(101, 164, 255);
+    internal static readonly Color Rain = Color.FromArgb(101, 164, 255);
     private const int FirstResource = 75, ResourceStep = 37;
     private const int TimerExtra = 10;
     private const int SandWarningSeconds = 5;
     private enum Element { Ice, Lightning, Fire, Frenzy }
+
+    internal static Color BadgeColor(string hex, Color fallback)
+    {
+        int rgb;
+        if (hex == null || hex.Length != 7 || hex[0] != '#' ||
+            !int.TryParse(hex.Substring(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out rgb))
+            return fallback;
+        return Color.FromArgb(255, Color.FromArgb(rgb));
+    }
 
     private sealed class Band
     {
@@ -170,7 +191,7 @@ internal static class InfusionRings
         float offset = HorizontalOffset(settings) * unit;
         int right = (int)Math.Ceiling((fourthArc ? 255 : 220) * scale + offset);
         bool resources = settings.TrackRage || settings.TrackGlory || settings.TrackShroud || settings.TrackTear ||
-            settings.TrackEclipse || settings.TrackVerisium;
+            settings.TrackEclipse || settings.TrackRainOfBlades;
         int inset = settings.TrackSand ? 8 : resources ? 16 : 49;
         int left = settings.Split ? -right : (int)Math.Floor(inset * scale + offset);
         int y = (int)Math.Round(VerticalOffset(settings) * unit);
@@ -209,23 +230,24 @@ internal static class InfusionRings
             DrawRing(g, Element.Fire, stacks.Fire, settings.FireMax, false,
                 settings.Split ? Middle : Inner, spacing, settings.HideEmpty);
         if (settings.TrackRage && stacks.Rage >= 0 && (stacks.Rage > 0 || !settings.HideEmpty))
-            DrawMeter(g, spacing + 73, -FirstResource, "RAGE " + stacks.Rage, Color.FromArgb(255, 112, 93),
+            DrawMeter(g, spacing + 73, -FirstResource, "RAGE " + stacks.Rage, BadgeColor(settings.RageColor, Rage),
                 (float)stacks.Rage / settings.RageMax);
         if (settings.TrackGlory && stacks.Glory >= 0 && (stacks.Glory > 0 || !settings.HideEmpty))
             DrawMeter(g, spacing + 73, -FirstResource - (settings.TrackRage ? ResourceStep : 0), "GLORY",
-                Color.FromArgb(255, 212, 100), stacks.Glory);
+                BadgeColor(settings.GloryColor, Glory), stacks.Glory);
         if (settings.TrackShroud && stacks.Shroud == 1)
-            DrawMeter(g, spacing + 73, -ShroudOffset(settings), "SHROUD", Shroud, 1);
+            DrawMeter(g, spacing + 73, -ShroudOffset(settings), "SHROUD", BadgeColor(settings.ShroudColor, Shroud), 1);
         if (settings.TrackTear && (stacks.Tear == 1 || stacks.Tear == 2))
         {
             float x = settings.Split ? -(spacing + 73) : spacing + 73;
             int row = settings.Split ? FirstResource : TearOffset(settings);
-            DrawMeter(g, x, -row, "TEAR " + stacks.Tear, Tear, stacks.Tear / 2f);
+            DrawMeter(g, x, -row, "TEAR " + stacks.Tear, BadgeColor(settings.TearColor, Tear), stacks.Tear / 2f);
         }
         if (settings.TrackEclipse && stacks.Eclipse == 1)
-            DrawMeter(g, spacing + 73, -EclipseOffset(settings), "ECLIPSE", Eclipse, 1);
-        if (settings.TrackVerisium && stacks.VerisiumActive)
-            DrawMeter(g, spacing + 73, -VerisiumOffset(settings) - TimerExtra, "VERISIUM", Verisium, 1, stacks.VerisiumSeconds);
+            DrawMeter(g, spacing + 73, -EclipseOffset(settings), "ECLIPSE", BadgeColor(settings.EclipseColor, Eclipse), 1);
+        if (settings.TrackRainOfBlades && stacks.RainOfBladesActive)
+            DrawMeter(g, spacing + 73, -RainOfBladesOffset(settings) - TimerExtra, "RAIN",
+                BadgeColor(settings.RainColor, Rain), 1, stacks.RainOfBladesSeconds);
         if (settings.TrackSand && stacks.SandSeconds > 0)
             DrawSand(g, spacing + 69, -SandOffset(settings), stacks.SandSeconds);
         g.Restore(state);
@@ -247,15 +269,15 @@ internal static class InfusionRings
         return TearOffset(settings) + (settings.TrackTear && !settings.Split ? ResourceStep : 0);
     }
 
-    private static int VerisiumOffset(InfusionSettings settings)
+    private static int RainOfBladesOffset(InfusionSettings settings)
     {
         return EclipseOffset(settings) + (settings.TrackEclipse ? ResourceStep : 0);
     }
 
-    // Keep space for the full two-line Verisium badge even if its timer is unreadable.
+    // Keep space for the full two-line Rain of Blades badge even if its timer is unreadable.
     private static int AfterResources(InfusionSettings settings)
     {
-        return VerisiumOffset(settings) + (settings.TrackVerisium ? ResourceStep + 2 * TimerExtra : 0);
+        return RainOfBladesOffset(settings) + (settings.TrackRainOfBlades ? ResourceStep + 2 * TimerExtra : 0);
     }
 
     private static int SandOffset(InfusionSettings settings)
@@ -305,7 +327,7 @@ internal static class InfusionRings
         g.Restore(state);
     }
 
-    private static void DrawMeter(Graphics g, float x, float y, string label, Color color, float fraction, int seconds = 0)
+    internal static void DrawMeter(Graphics g, float x, float y, string label, Color color, float fraction, int seconds = 0)
     {
         var state = g.Save();
         g.TranslateTransform(x, y);

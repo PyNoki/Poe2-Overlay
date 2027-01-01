@@ -352,7 +352,7 @@ Open **Infusions** in Poe2 Overlay or its tray menu. Check **Show buff rings in 
 
 With live tracking on, the selected buffs share a single check of the top two rows about six times a second while PoE2 has focus. The overlay reads the visible counts and discards the pixels. A single stack can show a 1 or a silver rim. Hidden icons, different HUD layouts, scaling and colour changes can affect detection.
 
-To read only the lower HUD, uncheck Ice, Lightning, Fire, Frenzy Charges, Sand timer and **Resources → Track Verisium Remnants**. Clearing **Show buff rings in PoE2** stops all live buff and resource checks without changing your selections. The wheel, **Pick loot** and manual price checks remain available.
+To read only the lower HUD, uncheck Ice, Lightning, Fire, Frenzy Charges, Sand timer and **Resources → Track Rain**. Clearing **Show buff rings in PoE2** stops all live buff and resource checks without changing your selections. The wheel, **Pick loot** and manual price checks remain available.
 
 ### Sand timer
 
@@ -362,16 +362,18 @@ While the icon stays visible, the countdown uses the last readable time if the d
 
 ### Skill and resource alerts
 
-**Infusions → Resources** offers six optional indicators. All start off. Select the ones you want, click **OK** and enable **Show buff rings in PoE2**. Use **Cycle stacks** to preview them. Keep the default lower-right keyboard and mouse HUD visible for skills and Rage. Verisium uses the top two buff rows.
+**Infusions → Resources** offers six optional indicators. All start off. Select the ones you want, click **OK** and enable **Show buff rings in PoE2**. Use **Cycle stacks** to preview them. Keep the default lower-right keyboard and mouse HUD visible for skills and Rage. Rain uses the top two buff rows.
 
-- Enable **Track Rage** and set **Maximum Rage** to match your character. The red badge estimates Rage from the filled portion of the bar above the skill buttons. Its accuracy depends on the cap and visibility of the bar.
-- Enable **Track Shroud readiness** and choose the slot that holds Shroud. The default is **Upper row · right**. A mint **SHROUD** badge appears beside your character when the skill icon looks ready. It disappears on cooldown or if the icon is covered. No calibration is needed. If you move the skill, update **Shroud skill position**.
-- Enable **Track Eclipse readiness** and select the position of the visible Eclipse icon. The default is **Bottom row · 4th from left**. The pale blue **ECLIPSE** badge appears when the icon lights up and hides when it dims. The reader uses the slot position regardless of your key binding. No calibration is needed.
-- Enable **Track Verisium Remnants** for a blue **VERISIUM** badge while the buff is active on either row. It shows the time under the icon and counts down from the last readable value if the digits become obscured. If the icon is visible before the first readable time, the badge shows just the name. It clears when the icon disappears or the timer expires.
-- Enable **Track Tear Through Reality charges**. The default **Tear skill position** is **Upper row · middle**. With **Split rings across both sides** checked, a violet **TEAR 1** or **TEAR 2** badge appears on the left. Otherwise it joins the resources on the right. Its fill is half or full. It disappears at zero and when the icon or its number cannot be read. The counter reads the visible digits directly and needs no calibration. Use **Cycle stacks** to preview it.
+Click a badge preview in **Resources** to open the Windows colour picker. Each badge has its own colour. The arrow beside the preview restores that badge’s default. Click **OK** in **Resources** to save. The border and fill update in the Infusions preview and in game. The text stays white for readability.
+
+- Enable **Track Rage** and set **Maximum Rage** to match your character. The **RAGE** badge estimates Rage from the filled portion of the bar above the skill buttons. Its accuracy depends on the cap and visibility of the bar.
+- Enable **Track Shroud readiness** and choose the slot that holds Shroud. The default is **Upper row · right**. A **SHROUD** badge appears beside your character when the skill icon looks ready. It disappears on cooldown or if the icon is covered. No calibration is needed. If you move the skill, update **Shroud skill position**.
+- Enable **Track Eclipse readiness** and select the position of the visible Eclipse icon. The default is **Bottom row · 4th from left**. The **ECLIPSE** badge appears when the icon lights up and hides when it dims. The reader uses the slot position regardless of your key binding. No calibration is needed.
+- Enable **Track Rain** to show **RAIN** while the Rain of Blades buff is active on either row. It shows the time under the icon and counts down from the last readable value if the digits become obscured. If the icon is visible before the first readable time, the badge shows just the name. It clears when the icon disappears or the timer expires.
+- Enable **Track Tear Through Reality charges**. The default **Tear skill position** is **Upper row · middle**. With **Split rings across both sides** checked, a **TEAR 1** or **TEAR 2** badge appears on the left. Otherwise it joins the resources on the right. Its fill is half or full. It disappears at zero and when the icon or its number cannot be read. The counter reads the visible digits directly and needs no calibration. Use **Cycle stacks** to preview it.
 - For Glory, put your skill in a visible slot. Enable **Track Glory readiness** and select its position, counting from the left on the chosen row. When the skill is ready, click **Learn ready icon**. The window hides. Return to PoE2 within five seconds and keep the pointer off the fully lit icon until the capture finishes.
 
-The gold **GLORY** badge lights when that slot resembles the learned icon. It shows readiness only. A cooldown, animation, weapon swap or covered slot can affect the match. Learn the icon again if you change skills, move it or alter the HUD. The overlay saves 36 average colours locally and discards the image.
+The **GLORY** badge lights when that slot resembles the learned icon. It shows readiness only. A cooldown, animation, weapon swap or covered slot can affect the match. Learn the icon again if you change skills, move it or alter the HUD. The overlay saves 36 average colours locally and discards the image.
 
 ## Vendor filters
 

@@ -137,7 +137,7 @@ internal sealed class InfusionPanel : UserControl
         fields.SetColumnSpan(hideEmpty, 2);
         main.Controls.Add(fields, 1, 1);
         var resources = ActionButton("Resources…", EditResources);
-        resources.AccessibleDescription = "Configure Shroud, Eclipse, Tear Through Reality, Glory, Verisium Remnants and Rage";
+        resources.AccessibleDescription = "Configure tracking and badge colors for Shroud, Eclipse, Tear Through Reality, Glory, Rain and Rage";
         resources.Anchor = AnchorStyles.Right;
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -328,11 +328,16 @@ internal sealed class InfusionPanel : UserControl
         private readonly ComboBox shroudSlot = SkillSlot("Shroud skill position");
         private readonly CheckBox eclipse = new DeskCheck { AutoSize = true, Text = "Track Eclipse readiness" };
         private readonly ComboBox eclipseSlot = SkillSlot("Eclipse skill position");
-        private readonly CheckBox verisium = new DeskCheck { AutoSize = true, Text = "Track Verisium Remnants" };
+        private readonly CheckBox rainOfBlades = new DeskCheck { AutoSize = true, Text = "Track Rain" };
         private readonly CheckBox tear = new DeskCheck { AutoSize = true, Text = "Track Tear Through Reality charges" };
         private readonly ComboBox tearSlot = SkillSlot("Tear skill position");
         private readonly CheckBox glory = new DeskCheck { AutoSize = true, Text = "Track Glory readiness" };
         private readonly ComboBox glorySlot = SkillSlot("Glory skill position");
+        private readonly BadgeButton shroudColor, eclipseColor, tearColor, gloryColor, rainColor, rageColor;
+        private readonly ToolTip tips = new ToolTip();
+        private int[] palette = Array.ConvertAll(new[] { InfusionRings.Shroud, InfusionRings.Eclipse, InfusionRings.Tear,
+            InfusionRings.Glory, InfusionRings.Rain, InfusionRings.Rage, DeskTheme.Accent, DeskTheme.Rose,
+            InfusionRings.Ice, InfusionRings.Lightning, InfusionRings.Fire, InfusionRings.Frenzy }, ColorTranslator.ToWin32);
         public bool LearnRequested { get; private set; }
 
         private static ComboBox SkillSlot(string name)
@@ -359,12 +364,13 @@ internal sealed class InfusionPanel : UserControl
             ForeColor = DeskTheme.Ink;
             Font = new Font("Segoe UI", 10F);
             DeskTheme.Dark(this);
+            Disposed += delegate { tips.Dispose(); };
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = MinimizeBox = ShowInTaskbar = false;
             var layout = new TableLayoutPanel
             {
-                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2,
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 4,
                 Padding = new Padding(18, 15, 18, 8)
             };
             int labelWidth = Math.Max(264, TextRenderer.MeasureText(tear.Text, Font).Width + 44);
@@ -373,15 +379,22 @@ internal sealed class InfusionPanel : UserControl
                 slotWidth = Math.Max(slotWidth, TextRenderer.MeasureText(name, Font).Width + SystemInformation.VerticalScrollBarWidth + 26);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, slotWidth));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Math.Max(128, Font.Height * 7)));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Math.Max(38, Font.Height * 2)));
 
             Section(layout, 0, "Skill bar");
-            Hint(layout, 1, "Choose each skill’s position on your bar and keep its icon visible.");
+            Section(layout, 0, "Badge color", 2);
+            Hint(layout, 1, "Keep each skill visible in its selected slot. Click a badge to change its color.");
             Skill(layout, 2, shroud, shroudSlot, current.TrackShroud, current.ShroudSlot);
+            shroudColor = Badge(layout, 2, "Shroud", current.ShroudColor, InfusionRings.Shroud);
             Skill(layout, 3, eclipse, eclipseSlot, current.TrackEclipse, current.EclipseSlot);
+            eclipseColor = Badge(layout, 3, "Eclipse", current.EclipseColor, InfusionRings.Eclipse);
             Hint(layout, 4, "SHROUD and ECLIPSE appear beside your character only when ready.");
             Skill(layout, 5, tear, tearSlot, current.TrackTear, current.TearSlot);
+            tearColor = Badge(layout, 5, "Tear", current.TearColor, InfusionRings.Tear);
             Hint(layout, 6, "TEAR shows 1 or 2 charges. Split mode moves it to the left.");
             Skill(layout, 7, glory, glorySlot, current.TrackGlory, current.GlorySlot);
+            gloryColor = Badge(layout, 7, "Glory", current.GloryColor, InfusionRings.Glory);
             var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(27, 0, 3, 0) };
             var learn = ActionButton("Learn ready icon", delegate
             {
@@ -391,7 +404,7 @@ internal sealed class InfusionPanel : UserControl
             learn.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             layout.Controls.Add(status, 0, 8);
             layout.Controls.Add(learn, 1, 8);
-            Hint(layout, 9, "At full Glory, choose Learn ready icon. Return to PoE2 within 5 seconds and keep your cursor off the icon.");
+            Hint(layout, 9, "At full Glory, click Learn ready icon. Return to PoE2 in 5 seconds with the cursor off the icon.");
 
             EventHandler refresh = delegate
             {
@@ -405,10 +418,12 @@ internal sealed class InfusionPanel : UserControl
             refresh(this, EventArgs.Empty);
 
             Section(layout, 10, "Buffs and resources");
-            verisium.Checked = current.TrackVerisium;
-            layout.Controls.Add(verisium, 0, 11);
-            layout.SetColumnSpan(verisium, 2);
-            Hint(layout, 12, "VERISIUM appears with the buff and shows its timer when readable.");
+            rainOfBlades.Checked = current.TrackRainOfBlades;
+            rainOfBlades.Anchor = AnchorStyles.Left;
+            layout.Controls.Add(rainOfBlades, 0, 11);
+            layout.SetColumnSpan(rainOfBlades, 2);
+            rainColor = Badge(layout, 11, "Rain", current.RainColor, InfusionRings.Rain);
+            Hint(layout, 12, "RAIN shows the buff timer when readable.");
 
             rage.Checked = maximum.Enabled = current.TrackRage;
             maximum.Value = current.RageMax;
@@ -421,6 +436,7 @@ internal sealed class InfusionPanel : UserControl
             limits.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Field(limits, 0, "Maximum Rage", maximum, ForeColor);
             layout.Controls.Add(limits, 1, 13);
+            rageColor = Badge(layout, 13, "Rage", current.RageColor, InfusionRings.Rage);
             Hint(layout, 14, "Keep your Rage bar visible and set the maximum for your character.");
 
             // Keep the buttons outside the scrolling content on short displays.
@@ -458,35 +474,120 @@ internal sealed class InfusionPanel : UserControl
             layout.Controls.Add(slot, 1, row);
         }
 
-        private static void Section(TableLayoutPanel layout, int row, string title)
+        private BadgeButton Badge(TableLayoutPanel layout, int row, string name, string hex, Color original)
+        {
+            var button = new BadgeButton(name, original);
+            var reset = new DeskButton
+            {
+                Name = "Reset" + name + "Color", AccessibleName = "Reset " + name + " color",
+                Glyph = "\uE777", Quiet = true, Size = new Size(31, 31), Anchor = AnchorStyles.None
+            };
+            tips.SetToolTip(reset, "Restore the default " + name + " color");
+            button.ColorChanged += delegate
+            {
+                reset.Enabled = button.SavedColor != null;
+                tips.SetToolTip(button, "Change " + name + " color  " + button.Hex);
+            };
+            button.SetColor(InfusionRings.BadgeColor(hex, original));
+            reset.Click += delegate { button.SetColor(original); };
+            button.Click += delegate
+            {
+                using (var picker = new ColorDialog { FullOpen = true, Color = button.Shade, CustomColors = palette })
+                {
+                    if (picker.ShowDialog(this) != DialogResult.OK) return;
+                    palette = picker.CustomColors;
+                    button.SetColor(picker.Color);
+                }
+            };
+            layout.Controls.Add(button, 2, row);
+            layout.Controls.Add(reset, 3, row);
+            return button;
+        }
+
+        // Draw the actual overlay badge so the tinted fill and white lettering
+        // can be checked before saving, even when tracking is off.
+        internal sealed class BadgeButton : Button
+        {
+            private readonly Color original;
+            internal Color Shade { get; private set; }
+            internal event EventHandler ColorChanged;
+            internal string Hex { get { return "#" + (Shade.ToArgb() & 0xFFFFFF).ToString("X6"); } }
+            internal string SavedColor { get { return Shade.ToArgb() == original.ToArgb() ? null : Hex; } }
+
+            internal BadgeButton(string label, Color original)
+            {
+                this.original = original;
+                Name = label + "Color";
+                Text = label.ToUpperInvariant();
+                AccessibleName = label + " badge color";
+                DoubleBuffered = true;
+                Cursor = Cursors.Hand;
+                FlatStyle = FlatStyle.Flat;
+                Anchor = AnchorStyles.Left | AnchorStyles.Right;
+                Height = Math.Max(38, Font.Height * 2);
+                Margin = new Padding(10, 1, 2, 1);
+            }
+
+            internal void SetColor(Color color)
+            {
+                Shade = color;
+                AccessibleDescription = "Choose a color. Current value " + Hex;
+                if (ColorChanged != null) ColorChanged(this, EventArgs.Empty);
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.Clear(Surface);
+                if ((Focused && ShowFocusCues) || ClientRectangle.Contains(PointToClient(Cursor.Position)))
+                    DeskTheme.Box(g, ClientRectangle, 7, DeskTheme.Hover, DeskTheme.Accent);
+                var state = g.Save();
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TranslateTransform(Width / 2f, Height / 2f);
+                float scale = Math.Min((Width - 6) / 106f, (Height - 4) / 36f);
+                g.ScaleTransform(scale, scale);
+                InfusionRings.DrawMeter(g, 0, 0, Text, Shade, 1);
+                g.Restore(state);
+            }
+        }
+
+        private static void Section(TableLayoutPanel layout, int row, string title, int column = 0)
         {
             var heading = new Label { Text = title, AutoSize = true, ForeColor = DeskTheme.Accent,
-                Font = new Font("Segoe UI Semibold", 12F), Margin = new Padding(3, row == 0 ? 0 : 8, 3, 5) };
-            layout.Controls.Add(heading, 0, row);
+                Font = new Font("Segoe UI Semibold", 12F), Margin = new Padding(column == 0 ? 3 : 20, row == 0 ? 0 : 8, 3, 5) };
+            layout.Controls.Add(heading, column, row);
             layout.SetColumnSpan(heading, 2);
         }
 
         private static void Hint(TableLayoutPanel layout, int row, string text)
         {
-            int width = (int)(layout.ColumnStyles[0].Width + layout.ColumnStyles[1].Width) - 8;
+            int width = 0;
+            foreach (ColumnStyle column in layout.ColumnStyles) width += (int)column.Width;
             var hint = new Label
             {
-                Text = text, AutoSize = true, MaximumSize = new Size(width, 0), ForeColor = Muted,
+                Text = text, AutoSize = true, MaximumSize = new Size(width - 8, 0), ForeColor = Muted,
                 Margin = new Padding(3, 2, 3, 11)
             };
             layout.Controls.Add(hint, 0, row);
-            layout.SetColumnSpan(hint, 2);
+            layout.SetColumnSpan(hint, layout.ColumnCount);
         }
 
         public void Apply(InfusionSettings value)
         {
+            value.ShroudColor = shroudColor.SavedColor;
+            value.EclipseColor = eclipseColor.SavedColor;
+            value.TearColor = tearColor.SavedColor;
+            value.GloryColor = gloryColor.SavedColor;
+            value.RainColor = rainColor.SavedColor;
+            value.RageColor = rageColor.SavedColor;
             value.TrackRage = rage.Checked;
             value.RageMax = (int)maximum.Value;
             value.TrackShroud = shroud.Checked;
             value.ShroudSlot = shroudSlot.SelectedIndex;
             value.TrackEclipse = eclipse.Checked;
             value.EclipseSlot = eclipseSlot.SelectedIndex;
-            value.TrackVerisium = verisium.Checked;
+            value.TrackRainOfBlades = rainOfBlades.Checked;
             value.TrackTear = tear.Checked;
             value.TearSlot = tearSlot.SelectedIndex;
             value.TrackGlory = glory.Checked;
@@ -517,7 +618,7 @@ internal sealed class InfusionPanel : UserControl
                 Options.TrackFire != value.TrackFire || Options.TrackFrenzy != value.TrackFrenzy || Options.TrackSand != value.TrackSand ||
                 Options.TrackRage != value.TrackRage || Options.TrackGlory != value.TrackGlory ||
                 Options.TrackShroud != value.TrackShroud || Options.TrackTear != value.TrackTear ||
-                Options.TrackEclipse != value.TrackEclipse || Options.TrackVerisium != value.TrackVerisium)
+                Options.TrackEclipse != value.TrackEclipse || Options.TrackRainOfBlades != value.TrackRainOfBlades)
                 step = 0;
             Options = value;
             int ice = value.TrackIce ? value.IceMax : 0;
@@ -532,9 +633,9 @@ internal sealed class InfusionPanel : UserControl
             samples.Clear();
             AddSample(new InfusionStacks((ice + 1) / 2, (lightning + 1) / 2, (fire + 1) / 2,
                 (frenzy + 1) / 2, (rage + 1) / 2, glory, value.TrackSand ? 16 : 0, shroud, tear,
-                eclipse, value.TrackVerisium ? 14 : 0));
+                eclipse, value.TrackRainOfBlades ? 14 : 0));
             AddSample(new InfusionStacks(ice, lightning, fire, frenzy, rage, glory, value.TrackSand ? 5 : 0,
-                shroud, 2 * tear, eclipse, value.TrackVerisium ? 3 : 0));
+                shroud, 2 * tear, eclipse, value.TrackRainOfBlades ? 3 : 0));
             AddSample(new InfusionStacks(Math.Min(1, ice), Math.Min(1, lightning), Math.Min(1, fire), Math.Min(1, frenzy)));
             AddSample(new InfusionStacks(ice, 0, 0));
             AddSample(new InfusionStacks(0, lightning, 0));
@@ -544,8 +645,8 @@ internal sealed class InfusionPanel : UserControl
             AddSample(new InfusionStacks(0, 0, 0, 0, rage, glory));
             if (value.TrackShroud) AddSample(new InfusionStacks(0, 0, 0, shroud: 1));
             if (value.TrackEclipse) AddSample(new InfusionStacks(0, 0, 0, eclipse: 1));
-            if (value.TrackVerisium) AddSample(new InfusionStacks(0, 0, 0, verisiumSeconds: -1));
-            if (value.TrackTear || value.TrackEclipse || value.TrackVerisium)
+            if (value.TrackRainOfBlades) AddSample(new InfusionStacks(0, 0, 0, rainOfBladesSeconds: -1));
+            if (value.TrackTear || value.TrackEclipse || value.TrackRainOfBlades)
                 samples.Add(InfusionStacks.Empty);
             if (step >= samples.Count) step = 0;
             Invalidate();

@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
-internal static class VerisiumReaderTest
+internal static class RainOfBladesReaderTest
 {
     // A rough diagonal highlight on a dark blue square, without game artwork.
     private static void DrawStreak(Graphics g, int x)
@@ -24,15 +24,15 @@ internal static class VerisiumReaderTest
     private static void Expect(Bitmap strip, int height, InfusionSettings settings, int expected)
     {
         var found = InfusionReader.Read(strip, height, settings);
-        if (found.VerisiumSample != expected || found.VerisiumSeconds != Math.Max(expected, 0) ||
-            found.VerisiumActive != (expected > 0 || expected == -1) || found.SandSample != 0)
-            throw new InvalidOperationException("Verisium at " + height + "p expected " + expected +
-                ", read " + found.VerisiumSample + ", Sand " + found.SandSample + ".");
+        if (found.RainOfBladesSample != expected || found.RainOfBladesSeconds != Math.Max(expected, 0) ||
+            found.RainOfBladesActive != (expected > 0 || expected == -1) || found.SandSample != 0)
+            throw new InvalidOperationException("Rain of Blades at " + height + "p expected " + expected +
+                ", read " + found.RainOfBladesSample + ", Sand " + found.SandSample + ".");
     }
 
     internal static void Run()
     {
-        var settings = new InfusionSettings { Enabled = true, TrackVerisium = true };
+        var settings = new InfusionSettings { Enabled = true, TrackRainOfBlades = true };
         foreach (int offset in new[] { 0, 110, 135 })
         using (var strip = new Bitmap(400, 240, PixelFormat.Format24bppRgb))
         {
@@ -59,9 +59,9 @@ internal static class VerisiumReaderTest
                     SandTimerTest.Plate(g, x, 0, seconds / 10, seconds % 10);
                 }
                 Expect(strip, 1360, settings, seconds == 0 ? SandTimer.Expired : seconds);
-                settings.TrackVerisium = false;
+                settings.TrackRainOfBlades = false;
                 Expect(strip, 1360, settings, 0);
-                settings.TrackVerisium = true;
+                settings.TrackRainOfBlades = true;
             }
         }
 
@@ -92,14 +92,14 @@ internal static class VerisiumReaderTest
             }
             return image;
         });
-        if (calls != 2 || result.VerisiumSeconds != 15 || result.SandSeconds != 16 || result.Eclipse != 1 || result.Tear != 0)
+        if (calls != 2 || result.RainOfBladesSeconds != 15 || result.SandSeconds != 16 || result.Eclipse != 1 || result.Tear != 0)
             throw new InvalidOperationException("Shared captures mixed up alerts. " + result);
     }
 
     // Optional local replay of the cropped 0:14 buff in both rows.
     internal static void Replay(string path)
     {
-        var settings = new InfusionSettings { Enabled = true, TrackVerisium = true };
+        var settings = new InfusionSettings { Enabled = true, TrackRainOfBlades = true };
         int cases = 0;
         using (var sample = new Bitmap(path))
         foreach (int height in new[] { 720, 800, 850, 900, 960, 1024, 1080, 1200, 1353, 1360, 1440, 1600, 1800, 2160 })
@@ -121,13 +121,13 @@ internal static class VerisiumReaderTest
                 }
                 var found = InfusionReader.Read(strip, height, settings);
                 // A tiny timer can lose the colon. Keep the presence badge even then.
-                bool legible = found.VerisiumSeconds == 14 || (height == 720 && found.VerisiumSample == -1);
-                if (!found.VerisiumActive || !legible || found.SandSample != 0 || found.Lightning != 0 || found.Ice != 0)
-                    throw new InvalidOperationException("Verisium replay at " + height + "p " + mode + " read " +
-                        found.VerisiumSample + ".");
+                bool legible = found.RainOfBladesSeconds == 14 || (height == 720 && found.RainOfBladesSample == -1);
+                if (!found.RainOfBladesActive || !legible || found.SandSample != 0 || found.Lightning != 0 || found.Ice != 0)
+                    throw new InvalidOperationException("Rain of Blades replay at " + height + "p " + mode + " read " +
+                        found.RainOfBladesSample + ".");
                 cases++;
             }
         }
-        Console.WriteLine("Verisium replay passed for {0} scaled and wrapped icons.", cases);
+        Console.WriteLine("Rain of Blades replay passed for {0} scaled and wrapped icons.", cases);
     }
 }

@@ -12,7 +12,7 @@ internal sealed class SandCountdown
 
     internal void Clear() { last = candidate = 0; }
 
-    // Remnants is an icon alert first. Estimate the countdown only while the
+    // Rain of Blades is an icon alert first. Estimate the countdown only while the
     // icon is visible, and allow a label without digits until the first read.
     internal int ObserveVisible(int sample, long now)
     {

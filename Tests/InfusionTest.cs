@@ -23,7 +23,7 @@ internal static class InfusionTest
         try
         {
             bool tearReplay = args.Length > 0 && args[0] == "--tear-replay";
-            bool verisiumReplay = args.Length == 2 && args[0] == "--verisium-replay";
+            bool rainOfBladesReplay = args.Length == 2 && args[0] == "--rain-of-blades-replay";
             if (tearReplay && (args.Length < 3 || args.Length > 5))
                 throw new ArgumentException("Expected --tear-replay <one> <two> [zero] [secondZero].");
             int? fire = null, frenzy = null, sand = null;
@@ -40,7 +40,7 @@ internal static class InfusionTest
                     throw new ArgumentException("Unknown or duplicate option " + option);
                 Array.Resize(ref args, args.Length - 2);
             }
-            if (!tearReplay && !verisiumReplay && args.Length != 0 && args.Length != 3 && args.Length != 4)
+            if (!tearReplay && !rainOfBladesReplay && args.Length != 0 && args.Length != 3 && args.Length != 4)
                 throw new ArgumentException("Expected screenshot path, Ice, Lightning, [original height] [--fire N] [--frenzy N] [--sand N].");
             TestSettings();
             TestTrackerSelection();
@@ -51,12 +51,13 @@ internal static class InfusionTest
             TestBuffVisibility();
             TestFrenzyRings();
             TestResourceBadges();
-            TestEclipseAndVerisium();
+            TestResourceColors();
+            TestEclipseAndRainOfBlades();
             RageReaderTest.Run();
             GloryReaderTest.Run();
             ShroudReaderTest.Run();
             EclipseReaderTest.Run();
-            VerisiumReaderTest.Run();
+            RainOfBladesReaderTest.Run();
             TearReaderTest.Run();
             TearDisplayTest.Run();
             TearOptionsTest.Run();
@@ -78,8 +79,8 @@ internal static class InfusionTest
                 ShroudReaderTest.Replay(args[1], args[2]);
             else if (args.Length == 3 && args[0] == "--eclipse-replay")
                 EclipseReaderTest.Replay(args[1], args[2]);
-            else if (verisiumReplay)
-                VerisiumReaderTest.Replay(args[1]);
+            else if (rainOfBladesReplay)
+                RainOfBladesReaderTest.Replay(args[1]);
             else if (tearReplay)
                 TearReaderTest.Replay(args[1], args[2], args.Length > 3 ? args[3] : null, args.Length > 4 ? args[4] : null);
             else if (args.Length > 0)
@@ -104,21 +105,28 @@ internal static class InfusionTest
         Check(!settings.TrackGlory && settings.GlorySlot == 0 && settings.GloryReference == "",
             "Glory should start disabled without a reference.");
         Check(!settings.TrackShroud && settings.ShroudSlot == 7, "Shroud should default off in the upper-right slot.");
-        Check(!settings.TrackEclipse && settings.EclipseSlot == 3 && !settings.TrackVerisium,
-            "Eclipse and Verisium should default off with Eclipse in the fourth bottom slot.");
+        Check(!settings.TrackEclipse && settings.EclipseSlot == 3 && !settings.TrackRainOfBlades,
+            "Eclipse and Rain of Blades should default off with Eclipse in the fourth bottom slot.");
         Check(!settings.TrackTear && settings.TearSlot == 6, "Tear should default off in the upper middle slot.");
     }
 
     private static void TestSettings()
     {
         var xml = new XmlSerializer(typeof(ShopSettings));
+        using (var input = new StringReader("<ShopSettings><Infusions><TrackVerisium>true</TrackVerisium>" +
+            "</Infusions></ShopSettings>"))
+        {
+            var existing = ((ShopSettings)xml.Deserialize(input)).Infusions;
+            Check(existing.TrackRainOfBlades && !existing.Enabled,
+                "The v1.31.0 buff selection should survive the rename without enabling tracking.");
+        }
         using (var input = new StringReader("<ShopSettings><Infusions><Enabled>true</Enabled>" +
             "<TrackSand>false</TrackSand></Infusions></ShopSettings>"))
         {
             var existing = ((ShopSettings)xml.Deserialize(input)).Infusions;
             Check(existing.CanTrack && existing.TrackIce && existing.TrackLightning && existing.TrackFire &&
                 !existing.TrackSand && !existing.TrackShroud && existing.ShroudSlot == 7 &&
-                !existing.TrackTear && existing.TearSlot == 6 && !existing.TrackEclipse && !existing.TrackVerisium,
+                !existing.TrackTear && existing.TearSlot == 6 && !existing.TrackEclipse && !existing.TrackRainOfBlades,
                 "An upgrade must preserve enabled tracking and prior choices.");
         }
         using (var input = new StringReader("<ShopSettings><Infusions><Scale>115</Scale></Infusions></ShopSettings>"))
@@ -155,10 +163,16 @@ internal static class InfusionTest
             old.Infusions.GloryReference = "AAEC/w==";
             old.Infusions.TrackShroud = true;
             old.Infusions.ShroudSlot = 3;
-            old.Infusions.TrackEclipse = old.Infusions.TrackVerisium = true;
+            old.Infusions.TrackEclipse = old.Infusions.TrackRainOfBlades = true;
             old.Infusions.EclipseSlot = 1;
             old.Infusions.TrackTear = true;
             old.Infusions.TearSlot = 4;
+            old.Infusions.RageColor = "#FF0033";
+            old.Infusions.GloryColor = "#FF7722";
+            old.Infusions.ShroudColor = "#115599";
+            old.Infusions.TearColor = "#000000";
+            old.Infusions.EclipseColor = "#FFFFFF";
+            old.Infusions.RainColor = "#13AA90";
             old.Infusions.Transparency = 37;
             xml.Serialize(stream, old);
             stream.Position = 0;
@@ -175,9 +189,13 @@ internal static class InfusionTest
             Check(saved.Infusions.TrackGlory && saved.Infusions.GlorySlot == 5 && saved.Infusions.GloryReference == "AAEC/w==",
                 "Glory slot or reference did not round trip.");
             Check(saved.Infusions.TrackShroud && saved.Infusions.ShroudSlot == 3, "Shroud settings did not round trip.");
-            Check(saved.Infusions.TrackEclipse && saved.Infusions.EclipseSlot == 1 && saved.Infusions.TrackVerisium,
-                "Eclipse and Verisium settings did not round trip.");
+            Check(saved.Infusions.TrackEclipse && saved.Infusions.EclipseSlot == 1 && saved.Infusions.TrackRainOfBlades,
+                "Eclipse and Rain of Blades settings did not round trip.");
             Check(saved.Infusions.TrackTear && saved.Infusions.TearSlot == 4, "Tear settings did not round trip.");
+            Check(saved.Infusions.RageColor == "#FF0033" && saved.Infusions.GloryColor == "#FF7722" &&
+                saved.Infusions.ShroudColor == "#115599" && saved.Infusions.TearColor == "#000000" &&
+                saved.Infusions.EclipseColor == "#FFFFFF" && saved.Infusions.RainColor == "#13AA90",
+                "Custom resource colors did not round trip.");
             saved.Infusions.FireMax = 0;
             saved.Infusions.FrenzyMax = 0;
             saved.Infusions.RageMax = -1;
@@ -230,15 +248,15 @@ internal static class InfusionTest
         read();
         Check(captures.Count == 1 && captures[0] == SkillBar.Area(client, 7), "Eclipse should share a skill capture.");
         settings.TrackShroud = settings.TrackEclipse = false;
-        settings.TrackVerisium = true;
+        settings.TrackRainOfBlades = true;
         foreach (bool sand in new[] { true, false })
         {
             settings.TrackSand = sand;
             read();
             Check(captures.Count == 1 && captures[0] == new Rectangle(Point.Empty, InfusionReader.StripSize(client, true)),
-                "Verisium requires one timed strip with or without Sand.");
+                "Rain of Blades requires one timed strip with or without Sand.");
         }
-        settings.TrackVerisium = false;
+        settings.TrackRainOfBlades = false;
         settings.TrackGlory = true;
         read();
         Check(captures.Count == 0, "Glory must wait for calibration.");
@@ -330,14 +348,14 @@ internal static class InfusionTest
                 "Shroud must preserve Glory calibration and the master switch.");
             var eclipse = Find<CheckBox>(dialog, "Track Eclipse readiness");
             var position = Find<ComboBox>(dialog, "Eclipse skill position");
-            var verisium = Find<CheckBox>(dialog, "Track Verisium Remnants");
-            Check(!eclipse.Checked && !verisium.Checked && !position.Enabled && position.SelectedIndex == 3,
+            var rainOfBlades = Find<CheckBox>(dialog, "Track Rain");
+            Check(!eclipse.Checked && !rainOfBlades.Checked && !position.Enabled && position.SelectedIndex == 3,
                 "New tracker defaults missing in Resources.");
-            eclipse.Checked = verisium.Checked = true;
+            eclipse.Checked = rainOfBlades.Checked = true;
             Check(position.Enabled && position.Items.Count == 8, "Missing Eclipse skill positions.");
             position.SelectedIndex = 6;
             dialog.Apply(options);
-            Check(options.TrackEclipse && options.EclipseSlot == 6 && options.TrackVerisium &&
+            Check(options.TrackEclipse && options.EclipseSlot == 6 && options.TrackRainOfBlades &&
                 options.TrackShroud && options.ShroudSlot == 4 && options.GloryReference == "saved" && !options.Enabled,
                 "New resources should apply independently of existing skills.");
         }
@@ -552,22 +570,57 @@ internal static class InfusionTest
         }
     }
 
-    private static void TestEclipseAndVerisium()
+    private static void TestResourceColors()
+    {
+        var client = new Size(3240, 1360);
+        var options = new InfusionSettings { TrackRage = true, TrackGlory = true, TrackShroud = true,
+            TrackTear = true, TrackEclipse = true, TrackRainOfBlades = true, HideEmpty = true };
+        var full = new InfusionStacks(0, 0, 0, rage: 30, glory: 1, shroud: 1, tear: 2, eclipse: 1, rainOfBladesSeconds: 14);
+        var rect = InfusionRings.Bounds(client, options);
+        // Sample the rim and fill just below the text on each fully lit badge.
+        int[] bottoms = { -60, -97, -134, -171, -208, -245 };
+        string[] defaults = { "#FF705D", "#FFD464", "#58F4D1", "#D171FF", "#9BECFF", "#65A4FF" };
+        Action<InfusionSettings, string>[] set = {
+            (s, c) => s.RageColor = c, (s, c) => s.GloryColor = c, (s, c) => s.ShroudColor = c,
+            (s, c) => s.TearColor = c, (s, c) => s.EclipseColor = c, (s, c) => s.RainColor = c
+        };
+        using (var original = InfusionRings.Render(client, options, full))
+        for (int target = 0; target < set.Length; target++)
+        foreach (var color in new[] { "#00FF00", "#nothex", defaults[target] })
+        {
+            var custom = options.Copy();
+            set[target](custom, color);
+            custom.Normalize();
+            using (var image = InfusionRings.Render(client, custom, full))
+            for (int row = 0; row < bottoms.Length; row++)
+            foreach (int inset in new[] { 0, 4 })
+            {
+                int x = 73 - rect.Left, y = bottoms[row] - inset - rect.Top;
+                Color pixel = image.GetPixel(x, y);
+                if (row == target && color == "#00FF00")
+                    Check(pixel.G > pixel.R + 50 && pixel.G > pixel.B + 50, "Missing custom color on row " + row);
+                else
+                    Check(pixel == original.GetPixel(x, y), "Default badge color changed on row " + row);
+            }
+        }
+    }
+
+    private static void TestEclipseAndRainOfBlades()
     {
         var options = new InfusionSettings { Enabled = true, HideEmpty = true, TrackSand = false };
         var eclipse = new InfusionStacks(0, 0, 0, eclipse: 1);
-        var verisium = new InfusionStacks(0, 0, 0, verisiumSeconds: 14);
-        var untimed = new InfusionStacks(0, 0, 0, verisiumSeconds: -1);
-        Check(!eclipse.HasActiveBuff(options) && !verisium.HasActiveBuff(options), "Disabled alerts became visible.");
-        options.TrackEclipse = options.TrackVerisium = true;
+        var rainOfBlades = new InfusionStacks(0, 0, 0, rainOfBladesSeconds: 14);
+        var untimed = new InfusionStacks(0, 0, 0, rainOfBladesSeconds: -1);
+        Check(!eclipse.HasActiveBuff(options) && !rainOfBlades.HasActiveBuff(options), "Disabled alerts became visible.");
+        options.TrackEclipse = options.TrackRainOfBlades = true;
         Check(eclipse.HasActiveBuff(options) && eclipse != InfusionStacks.Empty &&
             !new InfusionStacks(0, 0, 0, eclipse: -1).HasActiveBuff(options), "Only ready Eclipse should appear.");
-        Check(verisium.HasActiveBuff(options) && untimed.HasActiveBuff(options) &&
-            verisium != untimed && untimed != InfusionStacks.Empty &&
-            verisium != new InfusionStacks(0, 0, 0, verisiumSeconds: 13), "Missing Verisium redraw.");
-        var expired = new InfusionStacks(0, 0, 0, verisiumSeconds: SandTimer.Expired);
+        Check(rainOfBlades.HasActiveBuff(options) && untimed.HasActiveBuff(options) &&
+            rainOfBlades != untimed && untimed != InfusionStacks.Empty &&
+            rainOfBlades != new InfusionStacks(0, 0, 0, rainOfBladesSeconds: 13), "Missing Rain of Blades redraw.");
+        var expired = new InfusionStacks(0, 0, 0, rainOfBladesSeconds: SandTimer.Expired);
         Check(!expired.HasActiveBuff(options) && expired == InfusionStacks.Empty &&
-            expired.GetHashCode() == InfusionStacks.Empty.GetHashCode(), "Expired Verisium must disappear.");
+            expired.GetHashCode() == InfusionStacks.Empty.GetHashCode(), "Expired Rain of Blades must disappear.");
 
         var timer = new SandCountdown();
         Check(timer.ObserveVisible(-1, 0) == -1 && timer.ObserveVisible(14, 150) == 14 &&
@@ -576,9 +629,19 @@ internal static class InfusionTest
         Check(timer.ObserveVisible(0, 1700) == 0 && timer.ObserveVisible(-1, 1850) == -1,
             "The previous timer must clear as soon as the icon disappears.");
         Check(timer.ObserveVisible(1, 2000) == 1 && timer.ObserveVisible(SandTimer.Expired, 2150) == 0,
-            "A real zero must hide the Verisium badge.");
+            "A real zero must hide the Rain of Blades badge.");
 
         var client = new Size(3240, 1360);
+        // Check both the name-only and timed labels against the 100px badge.
+        foreach (var sample in new[] { untimed, rainOfBlades })
+        using (var image = InfusionRings.Render(client, options, sample))
+        {
+            var bounds = InfusionRings.Bounds(client, options);
+            for (int y = 0; y < image.Height; y++)
+            for (int x = 0; x < image.Width; x++)
+                if (Math.Abs(x + bounds.Left - 73) > 53)
+                    Check(image.GetPixel(x, y).A == 0, "Rain of Blades text overflowed its badge.");
+        }
         options.TrackShroud = options.TrackTear = options.TrackRage = options.TrackGlory = true;
         foreach (bool split in new[] { false, true })
         foreach (int scale in new[] { 65, 100, 150 })
@@ -597,12 +660,12 @@ internal static class InfusionTest
             {
                 Check(active.GetPixel(x, 0).A == 0 && active.GetPixel(x, y(0)).A > 0 &&
                     active.GetPixel(x, y(47)).A > 0 && active.GetPixel(x, y(19)).A == 0,
-                    "Eclipse and Verisium badges overlap or clip.");
+                    "Eclipse and Rain of Blades badges overlap or clip.");
                 Check(alone.GetPixel(x, y(0)).A == 0 && alone.GetPixel(x, y(47)).A > 0,
-                    "Verisium must keep its row when Eclipse and the timer are hidden.");
+                    "Rain of Blades must keep its row when Eclipse and the timer are hidden.");
                 if (sand)
                     Check(active.GetPixel(x, y(103)).A > 0 && active.GetPixel(x, y(76)).A == 0,
-                        "Sand must remain above Verisium.");
+                        "Sand must remain above Rain of Blades.");
             }
             options.Vertical = -240;
             Check(InfusionRings.Bounds(client, options).Top + client.Height * 7 / 16 >= -1,

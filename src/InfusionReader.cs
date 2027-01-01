@@ -7,14 +7,14 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 {
     public static readonly InfusionStacks Empty = new InfusionStacks();
     public readonly int Ice, Lightning, Fire, Frenzy, Rage, Glory, Shroud, Tear, Eclipse;
-    internal readonly int SandSample, VerisiumSample;
+    internal readonly int SandSample, RainOfBladesSample;
     public int SandSeconds { get { return SandSample == SandTimer.Expired ? 0 : SandSample; } }
-    // A visible Remnants icon still merits a badge when its digits are unreadable.
-    public bool VerisiumActive { get { return VerisiumSample == -1 || VerisiumSample > 0; } }
-    public int VerisiumSeconds { get { return Math.Max(0, VerisiumSample); } }
+    // A visible Rain of Blades icon still merits a badge when its digits are unreadable.
+    public bool RainOfBladesActive { get { return RainOfBladesSample == -1 || RainOfBladesSample > 0; } }
+    public int RainOfBladesSeconds { get { return Math.Max(0, RainOfBladesSample); } }
 
     public InfusionStacks(int ice, int lightning, int fire, int frenzy = 0, int rage = 0, int glory = 0,
-        int sandSeconds = 0, int shroud = 0, int tear = 0, int eclipse = 0, int verisiumSeconds = 0)
+        int sandSeconds = 0, int shroud = 0, int tear = 0, int eclipse = 0, int rainOfBladesSeconds = 0)
     {
         Ice = ice;
         Lightning = lightning;
@@ -26,7 +26,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         Shroud = shroud;
         Tear = tear;
         Eclipse = eclipse;
-        VerisiumSample = verisiumSeconds;
+        RainOfBladesSample = rainOfBladesSeconds;
     }
 
     public bool HasActiveBuff(InfusionSettings settings)
@@ -36,7 +36,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
             (settings.TrackRage && Rage > 0) || (settings.TrackGlory && Glory > 0) ||
             (settings.TrackSand && SandSeconds > 0) || (settings.TrackShroud && Shroud == 1) ||
             (settings.TrackTear && (Tear == 1 || Tear == 2)) ||
-            (settings.TrackEclipse && Eclipse == 1) || (settings.TrackVerisium && VerisiumActive);
+            (settings.TrackEclipse && Eclipse == 1) || (settings.TrackRainOfBlades && RainOfBladesActive);
     }
 
     public bool Equals(InfusionStacks other)
@@ -44,7 +44,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
         return Ice == other.Ice && Lightning == other.Lightning && Fire == other.Fire &&
             Frenzy == other.Frenzy && Rage == other.Rage && Glory == other.Glory &&
             SandSeconds == other.SandSeconds && Shroud == other.Shroud && Tear == other.Tear &&
-            Eclipse == other.Eclipse && VerisiumActive == other.VerisiumActive && VerisiumSeconds == other.VerisiumSeconds;
+            Eclipse == other.Eclipse && RainOfBladesActive == other.RainOfBladesActive && RainOfBladesSeconds == other.RainOfBladesSeconds;
     }
 
     public override bool Equals(object obj)
@@ -56,7 +56,7 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
     {
         int buffs = ((Ice * 31 + Lightning) * 31 + Fire) * 31 + Frenzy;
         int resources = ((((buffs * 31 + Rage) * 31 + Glory) * 31 + SandSeconds) * 31 + Shroud) * 31 + Tear;
-        return (resources * 31 + Eclipse) * 31 + (VerisiumActive ? VerisiumSample : 0);
+        return (resources * 31 + Eclipse) * 31 + (RainOfBladesActive ? RainOfBladesSample : 0);
     }
 
     public static bool operator ==(InfusionStacks a, InfusionStacks b) { return a.Equals(b); }
@@ -64,8 +64,8 @@ internal struct InfusionStacks : IEquatable<InfusionStacks>
 
     public override string ToString()
     {
-        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s, Shroud {7}, Tear {8}, Eclipse {9}, Verisium {10}",
-            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds, Shroud, Tear, Eclipse, VerisiumSample);
+        return String.Format("Ice {0}, Lightning {1}, Fire {2}, Frenzy {3}, Rage {4}, Glory {5}, Sand {6}s, Shroud {7}, Tear {8}, Eclipse {9}, Rain {10}",
+            Ice, Lightning, Fire, Frenzy, Rage, Glory, SandSeconds, Shroud, Tear, Eclipse, RainOfBladesSample);
     }
 }
 
@@ -111,9 +111,9 @@ internal static class InfusionReader
         { -11, 13,  42, 122,  0 }, {  -6,   8, 215, 225,  0 }
     };
 
-    // Verisium's diagonal blue streak is bright at the upper left and centre.
+    // The diagonal blue streak of Rain of Blades is bright at the upper left and centre.
     // Check the shadows below it and to its right to reject blue skill buffs.
-    private static readonly int[,] Verisium =
+    private static readonly int[,] RainOfBlades =
     {
         { -14,-19, 177, 221, 240 }, { 13,   0,   5,   8,   9 }, {  -7,-11, 168, 221, 239 },
         { -21, 21,   4,   1,   2 }, {  1,   1, 148, 207, 236 }, {  -1, 21,   6,   9,  15 },
@@ -171,13 +171,13 @@ internal static class InfusionReader
             var frenzy = settings.TrackFrenzy ? new Icon(Frenzy, scale, stride) : null;
             var scaled = settings.TrackFrenzy ? new Icon(ScaledFrenzy, scale, stride) : null;
             var sand = settings.TrackSand ? new Icon(SandIcon.Signature, scale, stride) : null;
-            var verisium = settings.TrackVerisium ? new Icon(Verisium, scale, stride) : null;
-            FindIcons(pixels, scale, ice, lightning, fire, frenzy, scaled, sand, verisium);
+            var rainOfBlades = settings.TrackRainOfBlades ? new Icon(RainOfBlades, scale, stride) : null;
+            FindIcons(pixels, scale, ice, lightning, fire, frenzy, scaled, sand, rainOfBlades);
             if (frenzy != null && frenzy.Center.IsEmpty) frenzy = scaled;
             return new InfusionStacks(Count(pixels, scale, ice), Count(pixels, scale, lightning),
                 Count(pixels, scale, fire), Count(pixels, scale, frenzy),
                 sandSeconds: sand == null ? 0 : SandTimer.Read(pixels, scale, sand.Center),
-                verisiumSeconds: verisium == null ? 0 : SandTimer.Read(pixels, scale, verisium.Center));
+                rainOfBladesSeconds: rainOfBlades == null ? 0 : SandTimer.Read(pixels, scale, rainOfBlades.Center));
         }
         finally { strip.UnlockBits(pixels); }
     }

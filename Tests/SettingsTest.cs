@@ -463,13 +463,13 @@ internal static class SettingsTest
         using (var probe = new PaintProbe())
         using (var desk = new DeskWindow(settings, () => true))
         {
-            var options = new InfusionSettings { TrackEclipse = true, TrackVerisium = true, TrackShroud = true };
+            var options = new InfusionSettings { TrackEclipse = true, TrackRainOfBlades = true, TrackShroud = true };
             if (saveImages)
             {
                 var badges = options.Copy();
                 badges.TrackSand = false;
                 badges.HideEmpty = true;
-                var sample = new InfusionStacks(0, 0, 0, shroud: 1, eclipse: 1, verisiumSeconds: 14);
+                var sample = new InfusionStacks(0, 0, 0, shroud: 1, eclipse: 1, rainOfBladesSeconds: 14);
                 using (var image = new Bitmap(206, 214))
                 using (var g = Graphics.FromImage(image))
                 {
@@ -491,6 +491,27 @@ internal static class SettingsTest
                 {
                     dialog.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
                     if (saveImages) image.Save(".build/Preview/Resources.png", System.Drawing.Imaging.ImageFormat.Png);
+                }
+                var colors = new[] { "Shroud", "Eclipse", "Tear", "Glory", "Rain", "Rage" };
+                foreach (string badgeName in colors)
+                {
+                    var badge = (InfusionPanel.ResourceOptionsDialog.BadgeButton)dialog.Controls.Find(badgeName + "Color", true)[0];
+                    var reset = (Button)dialog.Controls.Find("Reset" + badgeName + "Color", true)[0];
+                    Check(!reset.Enabled && badge.SavedColor == null, "New profile overrides " + badgeName);
+                    badge.SetColor(Color.FromArgb(255, 73, 181));
+                    Check(reset.Enabled && badge.SavedColor == "#FF49B5", "Cannot edit " + badgeName);
+                    if (badgeName != "Rain") reset.PerformClick();
+                }
+                var applied = options.Copy();
+                dialog.Apply(applied);
+                Check(options.RainColor == null && applied.RainColor == "#FF49B5" && applied.TrackRainOfBlades &&
+                    applied.ShroudColor == null && applied.EclipseColor == null && applied.TearColor == null &&
+                    applied.GloryColor == null && applied.RageColor == null && !applied.Enabled,
+                    "Color edits must apply independently when confirmed.");
+                using (var reopened = new InfusionPanel.ResourceOptionsDialog(applied))
+                {
+                    var rain = (InfusionPanel.ResourceOptionsDialog.BadgeButton)reopened.Controls.Find("RainColor", true)[0];
+                    Check(rain.Text == "RAIN" && rain.SavedColor == "#FF49B5", "Saved Rain preview is incorrect.");
                 }
             }
             using (var loot = new LootInspector("") { Size = new Size(420, 600) })
