@@ -224,6 +224,8 @@ internal sealed class DeskCheck : CheckBox
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        // Flat checkboxes can reuse another control's buffer without erasing it.
+        g.Clear(BackColor);
         int top = (Height - 15) / 2;
         Color ink = Enabled ? ForeColor : Color.FromArgb(164, 154, 181);
         Color stroke = Enabled && (Checked || Focused) ? DeskTheme.Accent : DeskTheme.Muted;

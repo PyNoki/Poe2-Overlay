@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -410,6 +411,47 @@ internal static class SettingsTest
         finally { Directory.Delete(root, true); }
     }
 
+    // DrawToBitmap can supply a clean background. Real paints reuse buffers that
+    // still contain pixels from other controls, so exercise the paint pass alone.
+    private sealed class PaintProbe : Control
+    {
+        private void PaintOver(DeskCheck check, Bitmap frame, Color previous)
+        {
+            using (var g = Graphics.FromImage(frame))
+            using (var args = new PaintEventArgs(g, check.ClientRectangle))
+            {
+                g.Clear(previous);
+                InvokePaint(check, args);
+            }
+        }
+
+        internal int VerifyChecks(Control parent)
+        {
+            int count = 0;
+            foreach (Control child in parent.Controls)
+            {
+                if (!child.Visible) continue;
+                var check = child as DeskCheck;
+                if (check == null) { count += VerifyChecks(child); continue; }
+                using (var a = new Bitmap(check.Width, check.Height))
+                using (var b = new Bitmap(check.Width, check.Height))
+                {
+                    PaintOver(check, a, Color.Magenta);
+                    PaintOver(check, b, Color.Lime);
+                    for (int y = 0; y < a.Height; y++)
+                        for (int x = 0; x < a.Width; x++)
+                            if (a.GetPixel(x, y) != b.GetPixel(x, y))
+                                throw new InvalidOperationException("Stale pixels behind " + check.Text);
+                    // Sample the gap between the box and its label.
+                    Check(a.GetPixel(19, a.Height / 2).ToArgb() == check.BackColor.ToArgb(),
+                        "Wrong checkbox background for " + check.Text);
+                }
+                count++;
+            }
+            return count;
+        }
+    }
+
     private static void Preview(bool saveImages)
     {
         Application.EnableVisualStyles();
@@ -418,8 +460,27 @@ internal static class SettingsTest
         if (saveImages) Directory.CreateDirectory(".build/Preview");
         foreach (string resource in typeof(DeskWindow).Assembly.GetManifestResourceNames())
             Check(!resource.EndsWith(".js") && resource != "planner.html" && resource != "CraftData.json", "Unexpected calculator resource");
+        using (var probe = new PaintProbe())
         using (var desk = new DeskWindow(settings, () => true))
         {
+            using (var loot = new LootInspector("") { Size = new Size(420, 600) })
+            {
+                loot.CreateControl();
+                loot.Inspect(new FilterEntry { Name = "Chaos Orb", Stackable = true }, new LootRule { Mute = true }, 1);
+                Check(probe.VerifyChecks(loot) == 1, "Missing loot sound checkbox");
+                loot.Inspect(new FilterEntry { Key = "Gear:Aberrant Sledge", Name = "Aberrant Sledge", Gear = true },
+                    new LootRule { Sound = 3 }, 1, true);
+                Check(probe.VerifyChecks(loot) == 8, "Missing gear or sound checkboxes");
+                if (saveImages)
+                    using (var image = new Bitmap(loot.Width, loot.Height))
+                    {
+                        loot.DrawToBitmap(image, loot.ClientRectangle);
+                        image.Save(".build/Preview/Loot.png", System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                loot.Width = LootInspector.MinimumLogicalSize.Width;
+                loot.MarkMixedProtection();
+                Check(probe.VerifyChecks(loot) == 8, "Missing gear checkboxes after resize");
+            }
             desk.Opacity = 0;
             desk.ShowInTaskbar = false;
             desk.StartPosition = FormStartPosition.Manual;
@@ -433,6 +494,9 @@ internal static class SettingsTest
                     var nav = (DeskNav)desk.Controls.Find("NavigateTo" + tab, true)[0];
                     nav.PerformClick();
                     Application.DoEvents();
+                    int checks = probe.VerifyChecks(desk);
+                    if (tab == DeskTab.Vendor || tab == DeskTab.Seller || tab == DeskTab.Infusions)
+                        Check(checks > 0, "Missing checkboxes on " + tab);
                     Check(desk.SelectedPage == tab && nav.Selected && nav.Visible, "Navigation failed on " + tab);
                     Check(desk.Presets.Visible == (tab == DeskTab.Vendor), "Vendor pane visibility on " + tab);
                     if (tab == DeskTab.Favorites)
@@ -474,5 +538,6 @@ internal static class SettingsTest
             Check(settings.ShowGameButton, "In-game button preference lost");
         }
         Console.WriteLine("PASS  Rendered all sidebar pages in normal and compact windows.");
+        Console.WriteLine("PASS  Verified checkbox repaints across the main window and loot editor.");
     }
 }
